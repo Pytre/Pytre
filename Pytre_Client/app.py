@@ -3,13 +3,13 @@ import sys
 import tkinter as tk
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from queue import Queue as ThreadQueue
 from threading import Thread
 from tkinter import Event as tkEvent, ttk, messagebox, font
 from types import TracebackType
 
+from Pytre_Client.app_parameters import ParamsFrame
 from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME, AppVersion, app_image_file
 from Pytre_Core.app_folders import get_cache_folder, get_config_folder, prepare_user_folders, UserFolderError
@@ -24,7 +24,6 @@ from Pytre_Core.user_prefs import PrefEnum
 from Pytre_Core.users import AuthType
 
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.parameters import SqlParam
 from Pytre_Core.sql_query.loader import build_queries_from_remote, get_queries, orphan_queries, filter_queries
 
 import Pytre_Client.ui_utils as ui_utils
@@ -53,22 +52,6 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
     utils.log(msg, level=level, sublogger=sublogger)
 
 
-@dataclass(frozen=True)
-class ParamWidgetGroup:
-    label: ttk.Label
-    entry_var: tk.StringVar | None = None
-    entry: ttk.Widget | None = None
-    check: ttk.Label | None = None
-
-    def contains_widget(self, widget: tk.Misc) -> bool:
-        return widget in (self.label, self.entry, self.check)
-
-    def destroy_widgets(self) -> None:
-        for widget in (self.label, self.entry, self.check):
-            if widget:
-                widget.destroy()
-
-
 class App(tk.Toplevel):
     def __init__(self, mode: AppMode = AppMode.CLIENT):
         super().__init__()
@@ -91,7 +74,6 @@ class App(tk.Toplevel):
         self.queries_all_local: list[Query] = []
         self.queries: list[Query] = []
         self.query: Query | None = Query(self.app_ctx, self.user_ctx)
-        self.params_widgets: dict[str, ParamWidgetGroup] = {}
 
         self.setup_app_identity()
         self.check_database_access()
@@ -432,7 +414,7 @@ class App(tk.Toplevel):
         self.setup_ui_params()
         self.setup_ui_output_and_btn()
 
-        self.right_panned.add(self.params_outer, weight=1)
+        self.right_panned.add(self.params_frame, weight=1)
         self.right_panned.add(self.output_and_btn_frame, weight=0)
 
     def setup_ui_right_panned(self):
@@ -442,26 +424,8 @@ class App(tk.Toplevel):
         self.right_panned.columnconfigure(0, weight=1)
 
     def setup_ui_params(self):
-        self.params_outer = ttk.LabelFrame(self.right_panned, borderwidth=2)
-        self.params_label = ttk.Label(self.params_outer, text="Saisie des paramètres", style=self.s_header)
-        self.params_outer.config(labelwidget=self.params_label)
-
-        self.params_outer.rowconfigure(0, weight=1)
-        self.params_outer.columnconfigure(0, weight=1)
-
-        self.params_canvas = tk.Canvas(self.params_outer, highlightthickness=0)
-        self.params_canvas.rowconfigure(0, weight=1)
-        self.params_canvas.columnconfigure(0, weight=1)
-
-        self.params_scrollbar = ttk.Scrollbar(self.params_outer, orient="vertical", command=self.params_canvas.yview)
-        self.params_canvas["yscrollcommand"] = self.params_scrollbar.set
-
-        self.params_inner = ttk.Frame(self.params_canvas)
-
-        self.params_outer.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
-        self.params_canvas.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
-        self.params_scrollbar.grid(row=0, column=1, sticky="ns")
-        self._windows = self.params_canvas.create_window((0, 0), window=self.params_inner, anchor="nw")
+        self.params_frame = ParamsFrame(self.right_panned, output=self, title_style=self.s_header)
+        self.params_frame.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
 
     def setup_ui_output_and_btn(self):
         self.output_and_btn_frame = ttk.Frame(self.right_panned, borderwidth=0)
@@ -533,94 +497,6 @@ class App(tk.Toplevel):
         ui_utils.ui_center(self)
 
     # ------------------------------------------------------------------------------------------
-    # Gestion de l'interface pour la frame de saisie des paramètres
-    # ------------------------------------------------------------------------------------------
-    def ui_params_reset(self):
-        for _, param_group in self.params_widgets.items():
-            param_group.destroy_widgets()
-
-        self.params_widgets = {}
-
-    def ui_params_update(self, params: dict[str, SqlParam] | None = None):
-        self.ui_params_reset()
-
-        count_shown = 0
-        if params is not None:
-            count_shown = len([p for p in params.values() if p.is_shown])
-
-        if params is None or count_shown == 0:
-            self._ui_no_param_update()
-        else:
-            self._ui_with_params_update(params)
-
-    def _ui_with_params_update(self, params: dict[str, SqlParam]):
-        for i, key in enumerate(params):
-            if not params[key].is_shown:
-                continue
-
-            label = ttk.Label(self.params_inner, text=params[key].description + " : ", justify=tk.LEFT)
-            if params[key].is_hidden:
-                label["text"] = "(*) " + params[key].description + " : "
-                label["foreground"] = "red"
-
-            entry_var = tk.StringVar(name=key, value=params[key].display_value)
-
-            entry: ttk.Widget
-            if params[key].ui_control == "check":
-                entry = ttk.Checkbutton(self.params_inner, variable=entry_var)
-                entry["onvalue"] = "on"
-                entry["offvalue"] = "off"
-                entry_var.trace_add("write", self.param_input_trace)
-
-            elif params[key].ui_control == "list":
-                widget_entry = ttk.Combobox(self.params_inner, textvariable=entry_var)
-                entry = widget_entry
-                entry["state"] = "readonly"
-                entry["values"] = tuple(params[key].authorized_values.values())
-                entry_var.trace_add("write", self.param_input_trace)
-                entry.bind("<FocusOut>", lambda _: widget_entry.selection_clear())
-
-            else:
-                entry = ttk.Entry(self.params_inner, textvariable=entry_var)
-                entry.bind("<FocusIn>", self.param_focus_event)
-                entry.bind("<FocusOut>", self.param_input_event)
-                entry.bind("<Return>", self.param_input_event)
-                entry.bind("<KP_Enter>", self.param_input_event)
-
-            check = ttk.Label(self.params_inner, text="", width=3, relief="groove", justify=tk.LEFT, background="red")
-
-            label.grid(row=i, column=0, padx=2, pady=2, sticky="nswe")
-            entry.grid(row=i, column=1, padx=2, pady=2, sticky="nswe")
-            check.grid(row=i, column=2, padx=2, pady=2, sticky="nswe")
-
-            self.params_widgets[key] = ParamWidgetGroup(label=label, entry_var=entry_var, entry=entry, check=check)
-
-        self.params_get_input()  # pour mise à jour aussi des widgets pour les checks
-
-        # paramètrage des poids des lignes et colonnes
-        for row in range(self.params_inner.grid_size()[1]):
-            self.params_inner.rowconfigure(row, weight=0)
-
-        self.params_inner.columnconfigure(0, weight=0)
-        self.params_inner.columnconfigure(1, weight=1)
-        self.params_inner.columnconfigure(2, weight=0)
-
-    def _ui_no_param_update(self):
-        label = ttk.Label(
-            self.params_inner,
-            text="Pas de paramètres à renseigner pour cette requête",
-            font=("TkDefaultFont", 0, "bold"),
-            wraplength=350,
-            justify=tk.CENTER,
-        )
-        label.grid(row=0, column=0, columnspan=2, sticky="ns")
-
-        self.params_widgets["no_param"] = ParamWidgetGroup(label=label)
-
-        self.params_inner.rowconfigure(0, weight=1)
-        self.params_inner.columnconfigure(0, weight=1)
-
-    # ------------------------------------------------------------------------------------------
     # Définition des évènements générer par les traitements
     # ------------------------------------------------------------------------------------------
     def setup_events_binds(self):
@@ -628,12 +504,6 @@ class App(tk.Toplevel):
         self.servers_cb.bind("<FocusOut>", lambda _: self.servers_cb.selection_clear())
         self.queries_entry_filter.bind("<KeyRelease>", lambda _: self.queries_filter(self.queries_filter_text.get()))
         self.queries_tree.bind("<<TreeviewSelect>>", self.tree_selection_change)
-
-        self.params_canvas.bind("<Configure>", self.params_resize)
-        self.params_canvas.bind(
-            "<Enter>", lambda _: self.params_canvas.bind_all("<MouseWheel>", self.params_scrolling)
-        )
-        self.params_canvas.bind("<Leave>", lambda _: self.params_canvas.unbind_all("<MouseWheel>"))
 
         self.bind("<Control-f>", lambda _: self.queries_filter_focus())
         self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
@@ -655,11 +525,7 @@ class App(tk.Toplevel):
         self.queries_entry_filter["state"] = "disable"
         self.queries_btn_refresh["state"] = "disable"
         self.queries_tree["selectmode"] = "none"
-
-        for key in self.params_widgets:
-            widget_entry = self.params_widgets[key].entry
-            if widget_entry:
-                widget_entry["state"] = "disable"
+        self.params_frame.set_enabled(False)
 
     def unlock_ui(self, query_exec: bool = False):
         if query_exec:
@@ -675,11 +541,7 @@ class App(tk.Toplevel):
         self.queries_entry_filter["state"] = "enable"
         self.queries_btn_refresh["state"] = "enable"
         self.queries_tree["selectmode"] = "browse"
-
-        for key in self.params_widgets:
-            widget_entry = self.params_widgets[key].entry
-            if widget_entry:
-                widget_entry["state"] = "enable" if not isinstance(widget_entry, ttk.Combobox) else "readonly"
+        self.params_frame.set_enabled(True)
 
     # ------------------------------------------------------------------------------------------
     # Traitements
@@ -698,7 +560,7 @@ class App(tk.Toplevel):
         overlay = MsgOverlay.display(self, "Chargement des requêtes...", 1500)
 
         self.lock_ui()
-        self.ui_params_reset()
+        self.params_frame.clear()
         self.query = Query(self.app_ctx, self.user_ctx)
         self.output_msg("")
         self.queries_filter_text.set("")
@@ -901,36 +763,10 @@ class App(tk.Toplevel):
             return
 
         self.output_msg("")
-        if self.params_get_input():
+        if self.params_frame.read_values():
             self.query_exec.start(self.server_id, self.query)
         else:
             self.output_msg("Impossible d'executer, tant que des paramètres ne sont pas valides :\n", "1.0", "1.0")
-
-    def params_get_input(self):
-        if self.query is None:
-            return True
-
-        for key in self.params_widgets:
-            w_entry_var = self.params_widgets[key].entry_var
-            w_check = self.params_widgets[key].check
-
-            if w_entry_var is not None and w_check is not None:
-                self.query.parameters.params[key].display_value = w_entry_var.get()
-                try:
-                    self.query.update_values(key)
-                    if self.query.parameters.params[key].ctrl_pattern_is_ok:
-                        w_check["background"] = "green"
-                    else:
-                        w_check["background"] = "darkorange"
-                        ctrl_pattern = self.query.parameters.params[key].ctrl_pattern
-                        msg = f"{w_entry_var.get()} ne correspond pas au format attendu : {ctrl_pattern}"
-                        self.output_msg(msg)
-                except ValueError as err:
-                    w_check["background"] = "red"
-                    msg = "    - " + self.query.parameters.params[key].description + " : " + str(err) + "\n"
-                    self.output_msg(msg, "end")
-
-        return self.query.values_ok()
 
     def get_central_logs(self) -> CentralLogs | None:
         if self._central_logs:
@@ -1037,7 +873,7 @@ class App(tk.Toplevel):
         for item in self.queries_tree.get_children():
             self.queries_tree.delete(item)
 
-        self.ui_params_reset()
+        self.params_frame.clear()
         self.query = None
         self.output_msg("")
         self.update_window_title()
@@ -1086,96 +922,17 @@ class App(tk.Toplevel):
             self.menu_query.entryconfig("Debug...", state="disable")
             self.btn_execute["state"] = "disable"
             self.btn_debug["state"] = "disable"
-            self.params_label["text"] = "Saisie des paramètres"
+            self.params_frame.show(query=None)
         else:
             self.menu_query.entryconfig("Executer", state="normal")
             self.menu_query.entryconfig("Debug...", state="normal")
             self.btn_execute["state"] = "enable"
             self.btn_debug["state"] = "enable"
-            self.params_label["text"] = "Saisie des paramètres pour " + selected_values[0]
             for query in self.queries:
                 if selected_iid == str(id(query)):
                     self.query = query
-                    self.ui_params_update(self.query.parameters.params)
+                    self.params_frame.show(query=query, query_name=selected_values[0])
                     break
-
-        self.params_canvas.yview_moveto(0)
-        self.params_resize()
-
-    def param_focus_event(self, event: tkEvent):
-        widget = event.widget
-
-        if isinstance(widget, ttk.Entry) and not isinstance(widget, ttk.Combobox):
-            widget.icursor("end")
-            widget.select_range("0", "end")
-
-    def param_input_event(self, event: tkEvent):
-        widget = event.widget
-
-        if event.type == tk.EventType.FocusOut:
-            widget.selection_clear()
-
-        key = ""
-        for param_key, param_group in self.params_widgets.items():
-            if param_group.contains_widget(widget):
-                key = param_key
-                break
-
-        self._param_input(key)
-
-        if event.keysym == "Return":
-            self.param_focus_event(event)
-
-    def param_input_trace(self, name, *_):
-        self._param_input(name)
-
-    def _param_input(self, key: str):
-        if self.query is None:
-            return
-
-        entry_w = self.params_widgets[key].entry
-        entry_var = self.params_widgets[key].entry_var
-        check_w = self.params_widgets[key].check
-
-        if entry_var:
-            self.query.parameters.params[key].display_value = entry_var.get()
-
-        try:
-            self.query.update_values(key)
-            color = "green"
-            correct_display = ""
-
-            # verif si affichage correcte, sinon MAJ (cas des saisies dates notamment)
-            if isinstance(entry_w, ttk.Entry) and not isinstance(entry_w, ttk.Combobox):
-                correct_display = self.query.parameters.params[key].display_value
-                if entry_var and entry_var.get() != correct_display:
-                    entry_var.set(correct_display)
-
-            # si valeur ne correspond pas au pattern de ctrl alors couleur orange
-            if not self.query.parameters.params[key].ctrl_pattern_is_ok:
-                color = "darkorange"
-                ctrl_pattern = self.query.parameters.params[key].ctrl_pattern
-                msg = f"{correct_display} ne correspond pas au format attendu : {ctrl_pattern}"
-                self.output_msg(msg)
-
-        except ValueError as e:
-            color = "red"
-            self.output_msg(str(e))
-
-        if check_w:
-            check_w["background"] = color
-
-    def params_resize(self, _: tkEvent | None = None):
-        self.update_idletasks()
-
-        size_width = max(self.params_canvas.winfo_width(), self.params_inner.winfo_reqwidth())
-        size_height = max(self.params_canvas.winfo_height(), self.params_inner.winfo_reqheight())
-        self.params_canvas.itemconfig(self._windows, width=size_width, height=size_height)
-
-        self.params_canvas.configure(scrollregion=self.params_canvas.bbox("all"))
-
-    def params_scrolling(self, event: tkEvent):
-        self.params_canvas.yview_scroll(int(-1 * event.delta / 120), "units")
 
     # ------------------------------------------------------------------------------------------
     # Sous-fenêtres

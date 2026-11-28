@@ -1,6 +1,6 @@
 """
-Tests for Pytre_Client/app.py app_start() and install_update() - App and Updater are replaced by mocks,
-so these tests never start a UI nor touch a real executable
+Tests for Pytre_Client/app.py app_start() and Pytre_Client/app_updater.py install_update() - App and Updater are
+replaced by mocks, so these tests never start a UI nor touch a real executable
 """
 
 from pathlib import Path
@@ -8,7 +8,8 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-from Pytre_Client.app import app_start, install_update
+from Pytre_Client.app import app_start
+from Pytre_Client.app_updater import install_update
 from Pytre_Core.about import AppVersion
 from Pytre_Core.app_folders import UserFolderError
 from Pytre_Core.context import AppMode
@@ -20,8 +21,9 @@ NEW_EXE = Path("C:/Apps/Pytre.exe.new")
 
 @pytest.fixture(autouse=True)
 def mock_updater():
-    """Never let app_start() rename or restart the real sys.executable - not an official build by default"""
-    with patch("Pytre_Client.app.Updater") as updater:
+    """Never let app_start() rename or restart the real sys.executable - not an official build by default.
+    The same mock where app.py and app_updater.py look the Updater up."""
+    with patch("Pytre_Client.app.Updater") as updater, patch("Pytre_Client.app_updater.Updater", new=updater):
         updater.is_updatable.return_value = False
         updater.is_onedir.return_value = False
         updater.cleanup_previous.return_value = True
@@ -40,8 +42,8 @@ def mock_prepare_user_folders():
 def app_without_pending_update():
     """App mock whose UI loop ends without any downloaded update - a bare Mock attribute would be truthy"""
     with patch("Pytre_Client.app.App") as mock_app:
-        mock_app.return_value.pending_update = None
-        mock_app.return_value.restart_after_update = False
+        mock_app.return_value.app_updater.pending = None
+        mock_app.return_value.app_updater.restart_after = False
         yield mock_app
 
 
@@ -162,8 +164,8 @@ def test_app_start_installs_the_pending_update_once_the_ui_loop_has_ended(
 ):
     mock_updater.is_updatable.return_value = True
     my_app = app_without_pending_update.return_value
-    my_app.pending_update = NEW_EXE
-    my_app.restart_after_update = restart
+    my_app.app_updater.pending = NEW_EXE
+    my_app.app_updater.restart_after = restart
     calls = MagicMock()
     my_app.mainloop.side_effect = lambda: calls.mainloop()
     mock_updater.install.side_effect = lambda current, new: calls.install(current, new)
@@ -194,8 +196,8 @@ def test_app_start_never_installs_outside_an_official_build(mock_updater, app_wi
     """Run from sources or a build with the key: the running executable is the Python interpreter or an
     administrator-managed build, it must never be renamed even if a pending update is somehow set"""
     my_app = app_without_pending_update.return_value
-    my_app.pending_update = NEW_EXE
-    my_app.restart_after_update = True
+    my_app.app_updater.pending = NEW_EXE
+    my_app.app_updater.restart_after = True
 
     with patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT):
         app_start()
@@ -227,8 +229,8 @@ def test_install_update_failure_shows_an_error_and_does_not_restart(mock_updater
     mock_updater.install.side_effect = UpdateError("Pytre.exe is locked")
 
     with (
-        patch("Pytre_Client.app.tk.Tk") as mock_tk,
-        patch("Pytre_Client.app.messagebox.showerror") as mock_showerror,
+        patch("Pytre_Client.app_updater.tk.Tk") as mock_tk,
+        patch("Pytre_Client.app_updater.messagebox.showerror") as mock_showerror,
     ):
         install_update(NEW_EXE, restart=True)
 

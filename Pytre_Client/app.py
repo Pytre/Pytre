@@ -2,7 +2,6 @@ import logging
 import sys
 import tkinter as tk
 import traceback
-import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -12,9 +11,8 @@ from threading import Thread
 from tkinter import Event as tkEvent, ttk, messagebox, font
 from types import TracebackType
 
-
 from Pytre_Core import utils
-from Pytre_Core.about import APP_NAME, CLIENT_BASENAME, AppVersion, app_image_file, full_version
+from Pytre_Core.about import APP_NAME, AppVersion, app_image_file
 from Pytre_Core.app_folders import get_cache_folder, get_config_folder, prepare_user_folders, UserFolderError
 from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
 from Pytre_Core.credentials import secret_key_available
@@ -22,8 +20,7 @@ from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.old_files import delete_files, list_old_files
 from Pytre_Core.remotes import Remote, RemoteServer, RemoteAuthError, RemoteSsoRequiredError
 from Pytre_Core.servers import Server
-from Pytre_Core.policy import UpdatePolicy
-from Pytre_Core.updater import Release, Updater, UpdateError
+from Pytre_Core.updater import Updater
 from Pytre_Core.user_prefs import PrefEnum
 from Pytre_Core.users import AuthType
 
@@ -42,16 +39,17 @@ from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
-from Pytre_Client.app_logs import LogsWindow
+from Pytre_Client.app_about import AboutWindow
+from Pytre_Client.app_console import ConsoleWindow
 from Pytre_Client.app_debug import DebugWindow
-from Pytre_Client.app_users import UsersWindow
+from Pytre_Client.app_logs import LogsWindow
+from Pytre_Client.app_password import PasswordWindow
 from Pytre_Client.app_remotes import RemotesWindow
 from Pytre_Client.app_servers import ServersWindow
 from Pytre_Client.app_settings import SettingsWindow, UserPrefsWindow
-from Pytre_Client.app_password import PasswordWindow
-from Pytre_Client.app_console import ConsoleWindow
-from Pytre_Client.app_about import AboutWindow
 from Pytre_Client.app_theme import set_theme, set_menus, theme_is_on
+from Pytre_Client.app_updater import AppUpdater, cleanup_previous_update, install_update
+from Pytre_Client.app_users import UsersWindow
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -103,15 +101,19 @@ class App(tk.Toplevel):
         self.check_database_access()
         self.ensure_admin_exists()  # on hybrid mode create an admin if none exists
 
-        self.updatable: bool = Updater.is_updatable()
-        self.update_policy: UpdatePolicy = UpdatePolicy.load() if self.updatable else UpdatePolicy.ALLOWED
-        self.pending_update: Path | None = None  # downloaded executable, installed once the UI loop has ended
-        self.restart_after_update: bool = False
-
         self.process_running: bool = False
         self.exec_runner: ExecutionRunner = ExecutionRunner(self.app_ctx.mode)
         self.start_time: datetime | None = None
         self._timer_after_id: str | None = None
+
+        self.app_updater: AppUpdater = AppUpdater(
+            parent=self,
+            user_prefs=self.user_ctx.user_prefs,
+            is_busy=lambda: self.process_running,
+            lock_ui=self.lock_ui,
+            unlock_ui=self.unlock_ui,
+            restart=self.app_exit,
+        )
 
         self.date_format = PRINT_DATE_FORMAT
 
@@ -363,10 +365,8 @@ class App(tk.Toplevel):
         menu_about = tk.Menu(menubar, tearoff=False)
         menu_about.add_command(label="Ouvrir la console...", command=self.console)
         menu_about.add_separator()
-        if self.updatable and self.update_policy is UpdatePolicy.ALLOWED:
-            menu_about.add_command(
-                label="Recherche de mise à jour...", command=lambda: self.check_for_update(manual=True)
-            )
+        if self.app_updater.can_update:
+            menu_about.add_command(label="Recherche de mise à jour...", command=self.app_updater.check_manually)
         menu_about.add_command(label=f"À propos de {APP_NAME}...", command=self.about_info)
         menubar.add_cascade(label="?", menu=menu_about)
 
@@ -950,7 +950,7 @@ class App(tk.Toplevel):
                 if not self.app_ctx.acts_as_server and not self.user_ctx.remotes.remotes_dict:
                     self.output_msg("Aucune remote, ajouter en une : Préférences -> Remotes...\n", "end")
 
-                self.after_idle(lambda: self.ask_for_remote_logins(on_end=self.check_for_update_at_startup))
+                self.after_idle(lambda: self.ask_for_remote_logins(on_end=self.app_updater.check_at_startup))
 
             # liste des erreurs si problèmes rencontrés
             errors_msg: list[str] = errors.get("local", []) + errors.get("remote", [])
@@ -1185,147 +1185,6 @@ class App(tk.Toplevel):
                 self.output_msg(f"{orphan.name}\n", "end")
 
     # ------------------------------------------------------------------------------------------
-    # Mise à jour de l'application
-    # ------------------------------------------------------------------------------------------
-    def check_for_update_at_startup(self):
-        if (
-            self.updatable
-            and self.user_ctx.user_prefs.get(PrefEnum.UPDATE_CHECK)
-            and self.update_policy is UpdatePolicy.ALLOWED
-        ):
-            self.check_for_update(manual=False)
-
-    def check_for_update(self, manual: bool = False):
-        """Looks for a newer release in a background thread. The automatic check stays silent unless an
-        update is found and skips the version the user chose to ignore - the manual one reports every outcome."""
-        if self.update_policy is UpdatePolicy.DISABLED:
-            return
-
-        user_prefs = self.user_ctx.user_prefs
-
-        updater = Updater(CLIENT_BASENAME, user_prefs.get(PrefEnum.UPDATE_CHANNEL))
-
-        skipped_txt: str = user_prefs.get(PrefEnum.UPDATE_SKIPPED)
-        skipped = AppVersion.build_from_string(skipped_txt) if skipped_txt and not manual else None
-
-        overlay = MsgOverlay.display(self, "Recherche mise à jour...", 500) if manual else None
-
-        def worker():
-            try:
-                update = updater.find_update(skipped)
-                result_queue.put((update, None))
-            except UpdateError as e:
-                result_queue.put((None, e))
-
-        def check_end(release: Release | None, error: UpdateError | None):
-            if overlay:
-                overlay.hide()
-
-            if error:
-                log(f"Update check failed: {error}", logging.WARNING)
-                if manual:
-                    msg = f"Impossible de vérifier les mises à jour :\n{error}"
-                    messagebox.showerror("Mise à jour", msg, parent=self)
-            elif release:
-                self.propose_update(release)
-            elif manual:
-                msg = f"Vous utilisez déjà la dernière version disponible ({full_version()})."
-                messagebox.showinfo("Mise à jour", msg, parent=self)
-
-        result_queue: ThreadQueue[tuple[Release | None, UpdateError | None]] = ThreadQueue()
-        Thread(target=worker, daemon=True).start()
-        tk_call_when_ready(self, result_queue, check_end)
-
-    def propose_update(self, release: Release):
-        answer = MsgDialog.ask(
-            "Mise à jour",
-            f"Version {release.version} disponible.\nVersion utilisée : {full_version()}",
-            buttons_txt=("Mettre à jour", "Plus tard", "Ignorer cette version"),
-            parent=self,
-        )
-        if answer == "Ignorer cette version":
-            self.user_ctx.user_prefs.set(PrefEnum.UPDATE_SKIPPED, str(release.version))
-        elif answer == "Mettre à jour":
-            self.download_update(release)
-
-    def download_update(self, release: Release):
-        if self.process_running:
-            msg = "Une requête est en cours d'exécution, relancez la mise à jour une fois terminée."
-            messagebox.showwarning("Mise à jour", msg, parent=self)
-            return
-
-        # if update can be done automatically, do it and return
-        current_exe = Updater.current_exe()
-        if Updater.can_replace_exe(current_exe):
-            self._download_update(release, current_exe)
-            return
-
-        # if update can't be done automatically propose to open release webpage
-        msg = (
-            f"{current_exe.name} ne peut pas être remplacé dans son dossier.\n"
-            "Ouvrir la page de téléchargement pour faire l'installation manuellement ?"
-        )
-        answer = MsgDialog.ask("Mise à jour", msg, buttons_txt=("Oui", "Non"), parent=self)
-        if answer == "Oui":
-            webbrowser.open_new_tab(release.page_url)
-
-    def _download_update(self, release: Release, current_exe: Path):
-        title = f"Téléchargement de la version {release.version}..."
-        overlay = MsgOverlay.display(self, title)
-        self.lock_ui()
-        progress = {"received": 0, "done": False}
-
-        def on_progress(received: int, _total: int):
-            progress["received"] = received  # worker thread: no Tk call here, show_progress() displays it
-
-        def show_progress():
-            if progress["done"]:
-                return
-
-            if release.onedir and progress["received"] >= release.asset_size:
-                overlay.update_msg(f"Installation de la version {release.version}...")
-            else:
-                percent = progress["received"] * 100 // max(release.asset_size, 1)
-                overlay.update_msg(f"{title} {percent} %")
-
-            self.after(250, show_progress)
-
-        def worker():
-            try:
-                dl_file: Path = release.download_update(current_exe, on_progress=on_progress)
-                result_queue.put((dl_file, None))
-            except UpdateError as e:
-                result_queue.put((None, e))
-
-        def download_end(new_exe: Path | None, error: UpdateError | None):
-            progress["done"] = True
-            overlay.hide(callback=self.unlock_ui)
-
-            if error or new_exe is None:
-                log(f"Update download failed: {error}", logging.ERROR)
-                messagebox.showerror("Mise à jour", f"Le téléchargement a échoué :\n{error}", parent=self)
-                return
-
-            self.pending_update = new_exe
-            if self.process_running:
-                msg = f"La version {release.version} est prête, elle sera installée à la fermeture de l'application."
-                messagebox.showinfo("Mise à jour", msg, parent=self)
-                return
-
-            msg = (
-                f"La version {release.version} est prête.\n"
-                "Redémarrer maintenant pour l'installer ?\n\n(sinon, elle sera installée à la fermeture)"
-            )
-            if MsgDialog.ask("Mise à jour", msg, buttons_txt=("Oui", "Non"), parent=self) == "Oui":
-                self.restart_after_update = True
-                self.app_exit()
-
-        result_queue: ThreadQueue[tuple[Path | None, UpdateError | None]] = ThreadQueue()
-        Thread(target=worker, daemon=True).start()
-        tk_call_when_ready(self, result_queue, download_end)
-        show_progress()
-
-    # ------------------------------------------------------------------------------------------
     # Mise à jour de l'interface et des variables d'instances quand évènement
     # ------------------------------------------------------------------------------------------
     def update_window_title(self) -> None:
@@ -1535,7 +1394,7 @@ class App(tk.Toplevel):
         self.console_app.deiconify()
 
     def about_info(self):
-        AboutWindow(parent=self, user_prefs=self.user_ctx.user_prefs, update_policy=self.update_policy)
+        AboutWindow(parent=self, user_prefs=self.user_ctx.user_prefs, update_policy=self.app_updater.policy)
 
 
 def app_start(mode: AppMode | None = None):
@@ -1550,42 +1409,20 @@ def app_start(mode: AppMode | None = None):
         show_hybrid_unavailable()
         return
 
-    updatable = Updater.is_updatable()
-    if updatable:
-        current_exe = Updater.current_exe()
-        if Updater.cleanup_previous(current_exe) and Updater.is_onedir():
-            Updater.cleanup_contents_folders(current_exe, AppVersion.current())
+    cleanup_previous_update()
 
     pending_update: Path | None = None
     restart = False
     try:
         my_app = App(mode)
         my_app.mainloop()
-        pending_update = my_app.pending_update
-        restart = my_app.restart_after_update
+        pending_update = my_app.app_updater.pending
+        restart = my_app.app_updater.restart_after
     except SystemExit:
         pass
 
-    if updatable and pending_update:  # never rename the running executable outside a real updatable build
+    if Updater.is_updatable() and pending_update:  # never rename the running executable outside a real updatable build
         install_update(pending_update, restart)
-
-
-def install_update(new_exe: Path, restart: bool):
-    """Swaps in the downloaded executable once the UI loop has ended - the running one can only be renamed,
-    and no new execution process must start from the swapped path - then starts it if asked"""
-    current_exe = Updater.current_exe()
-    try:
-        Updater.install(current_exe, new_exe)
-    except UpdateError as e:
-        log(f"Update install failed: {e}", logging.ERROR)
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror(APP_NAME, f"La mise à jour n'a pas pu être installée :\n{e}", parent=root)
-        root.destroy()
-        return
-
-    if restart:
-        Updater.restart(current_exe)
 
 
 def show_hybrid_unavailable():

@@ -13,6 +13,7 @@ from Pytre_Core.context import AppContext, AppMode
 from Pytre_Core.logs_central import ServerDriven
 from Pytre_Core.utils import log as _log
 
+from Pytre_Server.jobs import ZSTD_AVAILABLE
 from Pytre_Server.log_buffer import BUFFER_MAX_SIZE_MB, setup_log_buffer
 from Pytre_Server.logs import LOG_BACKUP_COUNT
 from Pytre_Server.query_catalog import QueryCatalog
@@ -115,6 +116,9 @@ def create_app(
 
     # exception handler for storage errors not handled by the routes
     app.add_exception_handler(OSError, os_error_handler)
+
+    if not ZSTD_AVAILABLE:
+        log("No zstd module: the batches of the jobs will be sent uncompressed", logging.WARNING)
 
     log("Server started", logging.INFO)
 

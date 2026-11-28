@@ -24,6 +24,15 @@ from Pytre_Core.sql_query.query_drivers_server import (
 )
 
 
+try:
+    from compression import zstd
+except ImportError:  # optional module, can be missing from a Python built without libzstd
+    zstd = None
+
+
+BATCH_ENCODING = "zstd"  # Content-Encoding of the batches, for a client announcing it, see Job
+ZSTD_AVAILABLE = zstd is not None
+
 CLEANUP_INTERVAL_SECS = 10  # how often abandoned jobs are looked for
 CLOSE_ALL_SECS = 10  # at shutdown, longest wait for the jobs to give their connections back
 
@@ -60,9 +69,10 @@ class JobRegistry:
         template: str,
         params: dict[str, Any],
         semaphore: asyncio.Semaphore,
+        compress: bool = False,
     ) -> Job:
         """Creates and starts a job, see Job.start()"""
-        job = Job(log_entry, batch_size, execution_logs)
+        job = Job(log_entry, batch_size, execution_logs, compress)
         job.start(driver, template, params, semaphore)
         self._jobs[job.id] = job
         return job
@@ -113,11 +123,19 @@ class JobRegistry:
 
 
 @dataclass(frozen=True)
+class JobAnswer:
+    """Body of a response of /jobs, and its Content-Encoding if it's compressed"""
+
+    body: bytes
+    content_encoding: str | None = None
+
+
+@dataclass(frozen=True)
 class _EncodedBatch:
     """A batch ready to be sent, kept as is to be sent again if asked again"""
 
     n: int
-    body: bytes
+    answer: JobAnswer
     last: bool
 
     def is_asked_again_by(self, n: int) -> bool:
@@ -133,22 +151,30 @@ class Job:
     """A query executed for a user, then read by batches of `batch_size` rows, each one only once the client asked
     for the previous one. Holds its driver and the user's execution slot until its result is fully read, it fails or
     it's closed. Keeps at most two batches: the last one sent, sent again if asked again after a lost response, and
-    the next one, prepared while the client handles the current one."""
+    the next one, prepared while the client handles the current one.
+    With `compress`, the batches are compressed in BATCH_ENCODING, if this Python has the module."""
 
-    def __init__(self, log_entry: ExecutionLogEntry, batch_size: int, execution_logs: ServerDriven | None) -> None:
+    def __init__(
+        self,
+        log_entry: ExecutionLogEntry,
+        batch_size: int,
+        execution_logs: ServerDriven | None,
+        compress: bool = False,
+    ) -> None:
         self.id: str = secrets.token_urlsafe(nbytes=24)
         self.username: str = log_entry.user_id
         self.log_entry: ExecutionLogEntry = log_entry
         self.batch_size: int = batch_size
         self.execution_logs: ServerDriven | None = execution_logs
         self.nb_rows: int = 0
+        self.compress: bool = compress  # not done if the zstd module is missing, see _encode_batch()
 
         self._to_release: AsyncExitStack[bool | None] = AsyncExitStack()  # driver used and user semaphore
         self._execution: asyncio.Task[None] | None = None
         self._result: AsyncSqlResult | None = None
         self._error: dict[str, str] | None = None
 
-        self._latest_sent: _EncodedBatch = _EncodedBatch(n=0, body=b"", last=False)  # batch 0 before the first one
+        self._latest_sent: _EncodedBatch = _EncodedBatch(n=0, answer=JobAnswer(b""), last=False)  # batch 0
         self._next_preparation: asyncio.Task[_EncodedBatch | None] | None = None  # preparation of next batch
 
         self._lock = asyncio.Lock()  # one batch request at a time, e.g. a retry while the first one still waits
@@ -172,13 +198,13 @@ class Job:
     @staticmethod
     def json_response(
         status: JobStatus, error: dict[str, str] | None = None, extra: dict[str, Any] | None = None
-    ) -> bytes:
+    ) -> JobAnswer:
         """JSON response of /jobs that carries no batch: a status, an error, or the job's id at its creation.
-        A response carrying a batch is Batch.encode()'s."""
+        Never compressed: a few dozen bytes. A response carrying a batch is _encode_batch()'s."""
         body: dict[str, Any] = {JobKey.STATUS: status} | (extra or {})
         if error is not None:
             body[JobKey.ERROR] = error
-        return json.dumps(body, separators=(",", ":")).encode()
+        return JobAnswer(body=json.dumps(body, separators=(",", ":")).encode())
 
     # ------------------------------------------------------------------------------------------
     # execution
@@ -207,9 +233,9 @@ class Job:
             await self._release()
             return
 
-        self._next_preparation = asyncio.create_task(self._prepare(1))  # prepare first batch
+        self._next_preparation = asyncio.create_task(self._prepare_batch(1))  # prepare first batch
 
-    async def wait_status(self) -> bytes:
+    async def wait_status(self) -> JobAnswer:
         """Response telling the job's status, once the execution is over or at most JOB_WAIT_SECS later"""
         if self._execution is not None:
             await self._wait_for(self._execution)
@@ -218,7 +244,7 @@ class Job:
     # ------------------------------------------------------------------------------------------
     # batches
     # ------------------------------------------------------------------------------------------
-    async def get_batch(self, n: int) -> bytes:
+    async def get_batch(self, n: int) -> JobAnswer:
         """Response carrying batch `n`: asking for it acknowledges batch n - 1, which is let go, and the preparation
         of batch n + 1 starts. The last batch sent is sent again if asked again. Answers JobStatus.PENDING if batch
         `n` isn't ready within JOB_WAIT_SECS, its preparation goes on. Raises JobSequenceError for another `n`, or
@@ -233,7 +259,7 @@ class Job:
 
             # if asked again return the batch sent most recently: its response was lost
             if self._latest_sent.is_asked_again_by(n):
-                return self._latest_sent.body
+                return self._latest_sent.answer
 
             # otherwise only the next batch can be asked for
             preparation = self._next_preparation
@@ -250,16 +276,16 @@ class Job:
                 return self.json_response(self.status, self._error)
 
             prepared = preparation.result()
-            if prepared is None:  # the reading failed, see _prepare(): its error is the job's
+            if prepared is None:  # the reading failed, see _prepare_batch(): its error is the job's
                 return self.json_response(JobStatus.ERROR, self._error)
 
             # once ready, keep the batch to send it again if asked again, and start preparing the next one
             self._latest_sent = prepared
-            self._next_preparation = None if prepared.last else asyncio.create_task(self._prepare(n + 1))
+            self._next_preparation = None if prepared.last else asyncio.create_task(self._prepare_batch(n + 1))
 
-            return prepared.body
+            return prepared.answer
 
-    async def _prepare(self, n: int) -> _EncodedBatch | None:
+    async def _prepare_batch(self, n: int) -> _EncodedBatch | None:
         """Reads and encodes batch `n`. After the last one, logs the execution and frees what the job holds.
         On a failure, sets the job's error and returns None."""
         assert self._result is not None
@@ -267,7 +293,7 @@ class Job:
             rows = await self._result.fetch(self.batch_size)
             last = len(rows) < self.batch_size  # a full batch may be followed by an empty last one
             columns = self._result.columns() if n == 1 else None
-            body = await asyncio.to_thread(Batch(n, rows, last, columns).encode)  # JSON of thousands of rows
+            answer = await asyncio.to_thread(self._encode_batch, Batch(n, rows, last, columns))  # thousands of rows
         except Exception as e:
             self._fail(e, step=f"batch {n}")
             await self._release()
@@ -278,7 +304,16 @@ class Job:
             self._log_execution()  # before an await: a job closed meanwhile still logs a fully read result
             await self._release()
 
-        return _EncodedBatch(n=n, body=body, last=last)
+        return _EncodedBatch(n=n, answer=answer, last=last)
+
+    def _encode_batch(self, batch: Batch) -> JobAnswer:
+        """Response carrying `batch`, compressed once here to be sent again as is"""
+        body = batch.encode()
+
+        if not self.compress or zstd is None:
+            return JobAnswer(body=body)
+
+        return JobAnswer(body=zstd.compress(body), content_encoding=BATCH_ENCODING)
 
     # ------------------------------------------------------------------------------------------
     # requests, to detect an abandoned job

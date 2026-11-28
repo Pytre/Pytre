@@ -6,6 +6,7 @@ import asyncio
 import json
 import threading
 import time
+from compression import zstd
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime, timezone
 from unittest.mock import Mock
@@ -16,7 +17,7 @@ from Pytre_Core.logs_central import ExecutionLogEntry
 from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, Batch, JobKey, JobStatus
 from Pytre_Core.sql_query.query_drivers_server import AsyncSqlConnectionError, AsyncSqlExecutionError
 from Pytre_Server import jobs as jobs_module
-from Pytre_Server.jobs import Job, JobNotFound, JobRegistry, JobSequenceError
+from Pytre_Server.jobs import BATCH_ENCODING, Job, JobAnswer, JobNotFound, JobRegistry, JobSequenceError
 
 
 @pytest.fixture
@@ -131,23 +132,30 @@ async def _start(
     fetch_delay: float = 0,
     fetch_error: Exception | None = None,
     execution_logs: Mock | None = None,
+    compress: bool = False,
 ) -> _Started:
     result = _FakeResult(rows or [], ["id"], fetch_delay=fetch_delay, fetch_error=fetch_error)
     context = _FakeDriverContext(_FakeDriver(result, delay=execute_delay, error=execute_error))
     semaphore = asyncio.Semaphore(1)
     await semaphore.acquire()
 
-    job = Job(_log_entry(), batch_size, execution_logs)
+    job = Job(_log_entry(), batch_size, execution_logs, compress)
     job.start(context, "SELECT 1", {}, semaphore)
     return _Started(job, semaphore, context, result)
 
 
+def _decoded(answer: JobAnswer) -> dict:
+    """JSON of `answer`, decompressed as the client's HTTP library does"""
+    body = zstd.decompress(answer.body) if answer.content_encoding == BATCH_ENCODING else answer.body
+    return json.loads(body)
+
+
 async def _status(job: Job) -> dict:
-    return json.loads(await job.wait_status())
+    return _decoded(await job.wait_status())
 
 
 async def _batch(job: Job, n: int) -> dict:
-    return json.loads(await job.get_batch(n))
+    return _decoded(await job.get_batch(n))
 
 
 async def _ready(started: _Started) -> _Started:
@@ -340,6 +348,66 @@ async def test_a_batch_is_encoded_outside_the_event_loop(monkeypatch):
 
 @pytest.mark.unit
 @pytest.mark.anyio
+@pytest.mark.parametrize("n", [1, 2])
+async def test_a_job_asked_to_compress_sends_its_batches_in_zstd(n):
+    """Once decompressed, the very JSON a job not compressing sends"""
+    compressed = await _ready(await _start(rows=[(1,), (2,), (3,)], compress=True))
+    plain = await _ready(await _start(rows=[(1,), (2,), (3,)]))
+    for job in (compressed.job, plain.job):
+        for previous in range(1, n):
+            await job.get_batch(previous)
+
+    answer, plain_answer = await compressed.job.get_batch(n), await plain.job.get_batch(n)
+
+    assert answer.content_encoding == BATCH_ENCODING == "zstd"
+    assert zstd.decompress(answer.body) == plain_answer.body
+    assert plain_answer.content_encoding is None
+    assert json.loads(plain_answer.body)[JobKey.STATUS] == JobStatus.OK
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_a_compressed_batch_asked_again_is_sent_again_as_is():
+    started = await _ready(await _start(rows=[(1,), (2,), (3,)], compress=True))
+
+    first = await started.job.get_batch(1)
+
+    assert await started.job.get_batch(1) is first
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_answers_carrying_no_batch_are_never_compressed():
+    """A status, a pending batch, an error: a few dozen bytes"""
+    running = await _start(execute_delay=0.2, compress=True)
+    pending = await _ready(await _start(rows=[(1,)], fetch_delay=0.2, compress=True))
+    failed = await _start(rows=[(1,)], fetch_error=AsyncSqlExecutionError("conversion failed"), compress=True)
+    await asyncio.sleep(0.01)
+
+    answers = [await running.job.wait_status(), await pending.job.get_batch(1), await failed.job.get_batch(1)]
+
+    assert [answer.content_encoding for answer in answers] == [None, None, None]
+    statuses = [json.loads(answer.body)[JobKey.STATUS] for answer in answers]
+    assert statuses == [JobStatus.RUNNING, JobStatus.PENDING, JobStatus.ERROR]
+    await running.job.close()
+    await pending.job.close()
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_a_job_asked_to_compress_without_the_zstd_module_sends_plain_json(monkeypatch):
+    """compression.zstd is optional in Python 3.14: the batches are then sent as they are"""
+    monkeypatch.setattr(jobs_module, "zstd", None)
+    started = await _ready(await _start(rows=[(1,)], compress=True))
+
+    answer = await started.job.get_batch(1)
+
+    assert answer.content_encoding is None
+    assert json.loads(answer.body)[JobKey.ROWS] == [[1]]
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
 async def test_reading_the_last_batch_frees_everything_and_logs_the_execution():
     execution_logs = Mock()
     started = await _ready(await _start(rows=[(1,), (2,), (3,)], execution_logs=execution_logs))
@@ -382,7 +450,7 @@ async def test_closing_wakes_up_a_waiting_request(monkeypatch):
 
     begin = time.monotonic()
     await started.job.close()
-    body = json.loads(await waiting)
+    body = _decoded(await waiting)
 
     assert body[JobKey.STATUS] == JobStatus.CANCELLED
     assert time.monotonic() - begin < 1
@@ -449,13 +517,15 @@ async def test_the_abandon_delay_starts_once_the_response_is_sent():
 # ------------------------------------------------------------------------------
 
 
-async def _create(registry: JobRegistry, user_id: str = "u1", execute_delay: float = 10) -> _Started:
+async def _create(
+    registry: JobRegistry, user_id: str = "u1", execute_delay: float = 10, compress: bool = False
+) -> _Started:
     result = _FakeResult([(1,)], ["id"])
     context = _FakeDriverContext(_FakeDriver(result, delay=execute_delay))
     semaphore = asyncio.Semaphore(1)
     await semaphore.acquire()
 
-    job = registry.create(_log_entry(user_id), 2, None, context, "SELECT 1", {}, semaphore)
+    job = registry.create(_log_entry(user_id), 2, None, context, "SELECT 1", {}, semaphore, compress=compress)
     return _Started(job, semaphore, context, result)
 
 
@@ -475,6 +545,19 @@ async def test_registry_finds_a_job_of_its_user_only():
         registry.get(started.job.id, "u2")
     with pytest.raises(JobNotFound):
         registry.get("unknown", "u1")
+
+    await registry.close_all()
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+@pytest.mark.parametrize("compress", [True, False])
+async def test_registry_creates_a_job_compressing_as_asked(compress):
+    registry = JobRegistry()
+    started = await _create(registry, execute_delay=0, compress=compress)
+    await _ready(started)
+
+    assert (await started.job.get_batch(1)).content_encoding == (BATCH_ENCODING if compress else None)
 
     await registry.close_all()
 

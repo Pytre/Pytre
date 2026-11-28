@@ -6,6 +6,7 @@ import json
 import logging
 import threading
 import time
+from compression import zstd
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -2131,7 +2132,8 @@ def test_remote_server_deserialize_without_user_infos_defaults_to_none(address):
 class _FakeJobsServer:
     """Answers the requests of a RemoteJob through httpx2.MockTransport, from scripted answers per method and path:
     each answer is used once, the last one again for every following request. An answer is (status, body) - body a
-    dict sent as JSON, bytes sent as is, or None - or an exception raised instead of answering."""
+    dict sent as JSON, bytes sent as is, or None - an httpx2.Response sent as is, or an exception raised instead of
+    answering."""
 
     def __init__(self) -> None:
         self.requests: list[httpx2.Request] = []
@@ -2156,6 +2158,8 @@ class _FakeJobsServer:
             answer = answer(request)
         if isinstance(answer, BaseException):
             raise answer
+        if isinstance(answer, httpx2.Response):
+            return answer
 
         status, body = answer
         if isinstance(body, bytes):
@@ -2247,6 +2251,28 @@ def test_execute_decodes_wrapped_datetime_date_and_decimal(remote_server, jobs_s
     _columns, rows = _run(remote_server)
 
     assert rows == [tuple(values)]
+
+
+@pytest.mark.unit
+def test_execute_announces_zstd_when_creating_the_job(remote_server, jobs_server):
+    """The server compresses the batches only for a client announcing it: httpx2 does if it can decode zstd, which a
+    Python, or a compiled client, without the compression.zstd module can't"""
+    _run(remote_server)
+
+    creation = jobs_server.requests[0]
+    assert "zstd" in creation.headers["accept-encoding"]
+
+
+@pytest.mark.unit
+def test_execute_reads_batches_sent_in_zstd(remote_server, jobs_server):
+    body = Batch(1, [(1, "a"), (2, "b")], last=True, columns=["id", "name"]).encode()
+    headers = {"content-type": "application/json", "content-encoding": "zstd"}
+    jobs_server.script("GET", "/jobs/j1/batches/1", httpx2.Response(200, content=zstd.compress(body), headers=headers))
+
+    columns, rows = _run(remote_server)
+
+    assert columns == ("id", "name")
+    assert rows == [(1, "a"), (2, "b")]
 
 
 @pytest.mark.unit

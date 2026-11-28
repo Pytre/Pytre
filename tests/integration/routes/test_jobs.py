@@ -10,14 +10,16 @@ so a job created by a request goes on running between two requests.
 import asyncio
 import hashlib
 import json
+import logging
 import time
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
 import Pytre_Core.kee as kee_module
 from Pytre_Core.sql_query.query_drivers_server import AsyncSqlConnectionError, PyMssqlDriver
-from Pytre_Server import jobs as jobs_module
+from Pytre_Server import app as app_module, jobs as jobs_module
 from Pytre_Server.app import create_app
 from tests.integration.conftest import (
     TEST_DB_PASSWORD,
@@ -345,6 +347,64 @@ def test_a_job_with_a_stale_hash_is_refused_once_the_exemption_expired(jobs_clie
     body = _request_body(jobs_client, headers, template_hash="stale_hash_value")
 
     assert jobs_client.post("/jobs", json=body, headers=headers).status_code == 409
+
+
+# ------------------------------------------------------------------------------
+# Compression of the batches
+# ------------------------------------------------------------------------------
+
+
+def _first_batch(client: TestClient, headers: dict, creation_headers: dict) -> httpx2.Response:
+    """Response carrying the first batch of a job created with `creation_headers` added"""
+    response = client.post("/jobs", json=_request_body(client, headers), headers=headers | creation_headers)
+    assert response.headers.get("content-encoding") is None  # the creation answer is never compressed
+    job_id = response.json()["job_id"]
+
+    status = client.get(f"/jobs/{job_id}", headers=headers)
+    assert status.headers.get("content-encoding") is None
+    assert status.json() == {"status": "ready"}
+
+    return client.get(f"/jobs/{job_id}/batches/1", headers=headers)
+
+
+def test_the_batches_are_sent_in_zstd_to_a_client_announcing_it(jobs_client, headers, fake_execution):
+    """httpx2 announces zstd, as the TestClient does, and decompresses it on its own"""
+    assert "zstd" in jobs_client.headers["accept-encoding"]
+
+    response = _first_batch(jobs_client, headers, {})
+
+    assert response.headers["content-encoding"] == "zstd"
+    assert int(response.headers["content-length"]) == response.num_bytes_downloaded
+    assert response.json()["rows"] == [list(fake_execution.rows[0])]
+
+
+def test_the_batches_are_sent_as_json_to_a_client_not_announcing_zstd(jobs_client, headers, fake_execution):
+    """The choice is made at the creation of the job: the batch requests announcing zstd don't change it"""
+    response = _first_batch(jobs_client, headers, {"Accept-Encoding": "gzip, deflate"})
+
+    assert response.headers.get("content-encoding") is None
+    assert response.json()["rows"] == [list(fake_execution.rows[0])]
+
+
+def test_the_batches_are_sent_as_json_by_a_server_without_zstd(jobs_client, headers, fake_execution, monkeypatch):
+    monkeypatch.setattr(jobs_module, "zstd", None)
+
+    response = _first_batch(jobs_client, headers, {})
+
+    assert response.headers.get("content-encoding") is None
+    assert response.json()["rows"] == [list(fake_execution.rows[0])]
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_the_start_warns_only_a_server_without_zstd(monkeypatch, caplog, available):
+    monkeypatch.setattr(kee_module, "KEE_FILE", TEST_DB_PATH)
+    monkeypatch.setattr(app_module, "ZSTD_AVAILABLE", available)
+
+    with caplog.at_level(logging.WARNING):
+        create_app(master_key=TEST_DB_PASSWORD)
+
+    warnings = [r for r in caplog.records if "zstd" in r.message and r.levelno == logging.WARNING]
+    assert len(warnings) == (0 if available else 1)
 
 
 # ------------------------------------------------------------------------------

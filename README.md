@@ -160,6 +160,8 @@ The proxy must also be listed in `--forwarded-allow-ips`. Failed sign-ins are co
 
 The web administration (`/admin`) shares its port with the client API: the proxy can also restrict `/admin` to the networks admins work from.
 
+The result batches of the queries are compressed by the server: there is no need to enable compression in the proxy for them, a proxy doesn't compress a response that already is.
+
 ### Sign-in throttling
 
 Failed sign-ins, to the client API and to the web administration alike, are counted over the last 15 minutes. Past a threshold, sign-ins are refused (HTTP 429) without checking the password:
@@ -309,6 +311,8 @@ python -m Pytre_Server --help
 ```
 
 On first start the master password of the settings database is asked in the terminal and stored in the system keyring (see [Server options](#server-options) to manage it afterwards). The web administration is available at `/admin`; the first admin account can only be created from the server itself (localhost). Behind a reverse proxy, see [Server security](#server-security).
+
+The result batches are compressed in zstd for the clients that support it, with the `compression.zstd` module. The builds from python.org and uv and the usual Linux distributions include it, a Python compiled without libzstd (e.g. with pyenv) doesn't: the server then warns at startup and sends the batches uncompressed.
 
 ### Building executables
 

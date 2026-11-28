@@ -1,0 +1,384 @@
+"""
+Tests for the execution of a query seen from the main window (Pytre_Client/app_execution.py). The execution process,
+the window's event loop and its output area are faked: the scheduled calls are run one by one by the test, no window
+is built and no process is started.
+"""
+
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from queue import Queue
+from typing import Any, cast
+from unittest.mock import Mock
+
+import pytest
+
+import Pytre_Client.app_execution as app_execution_module
+from Pytre_Client.app_execution import PROCESS_WAIT_TRIES, TIMER_TAG, QueryExecution
+from Pytre_Core import utils
+from Pytre_Core.context import AppMode
+from Pytre_Core.sql_query.execution_msg import ExecResultMsg
+
+pytestmark = pytest.mark.unit
+
+EXTRACTED = Path("C:/Users/u/AppData/Local/Pytre/cache/Q1.csv")
+
+
+class _FakeRunner:
+    """Stands for ExecutionRunner: a process ready at once by default, the tasks it got recorded"""
+
+    def __init__(self, app_mode: AppMode) -> None:
+        self.process_ready = True
+        self.creating_process = False
+        self.queue_result: Queue = Queue()
+        self.stop_requested = threading.Event()
+        self.task_killed = False
+        self.sent: list[tuple[str, Any]] = []
+        self.created = 0
+        self.killed = 0
+
+    def input_task(self, server_id: str, query_data: Any) -> None:
+        self.task_killed = False
+        self.stop_requested.clear()
+        self.sent.append((server_id, query_data))
+
+    def create_process(self) -> None:
+        self.created += 1
+        self.creating_process = True
+
+    def kill_and_restart(self) -> None:
+        self.killed += 1
+        self.task_killed = True
+
+
+class _FakeParent:
+    """Stands for the window's event loop: the calls after() schedules wait until the test runs them"""
+
+    def __init__(self) -> None:
+        self.scheduled: dict[str, tuple[str, Callable, tuple]] = {}  # after id -> name of the method, method, args
+        self._next_id = 0
+
+    def after(self, _ms: int, func: Callable, *args: Any) -> str:
+        self._next_id += 1
+        after_id = f"after#{self._next_id}"
+        self.scheduled[after_id] = (getattr(func, "__name__", ""), func, args)
+        return after_id
+
+    def after_cancel(self, after_id: str) -> None:
+        self.scheduled.pop(after_id, None)
+
+    def is_scheduled(self, name: str) -> bool:
+        return any(scheduled_name == name for scheduled_name, _func, _args in self.scheduled.values())
+
+    def run(self, name: str) -> None:
+        """Runs the scheduled call of the method `name`, as the event loop would once its delay is over"""
+        [after_id] = [key for key, (scheduled_name, _func, _args) in self.scheduled.items() if scheduled_name == name]
+        _name, func, args = self.scheduled.pop(after_id)
+        func(*args)
+
+
+class _FakeOutput:
+    """Stands for the output area: its text, the elapsed time shown under TIMER_TAG"""
+
+    def __init__(self, text: str = "") -> None:
+        self.text = text
+        self.timer = ""
+
+    def output_msg(self, txt_message: str, start_pos: str = "1.0", end_pos: str = "end", tag: str = "") -> None:
+        if tag == TIMER_TAG:
+            self.timer = txt_message
+        elif start_pos == f"{TIMER_TAG}.first":
+            self.timer = ""
+        elif start_pos == "end":
+            self.text += txt_message
+        else:
+            self.text = txt_message
+
+    def output_is_empty(self) -> bool:
+        return not self.text
+
+    def output_at_line_start(self) -> bool:
+        return not self.text or self.text.endswith("\n")
+
+    def output_has_tag(self, tag: str) -> bool:
+        return tag == TIMER_TAG and bool(self.timer)
+
+
+@dataclass
+class _Env:
+    execution: QueryExecution
+    runner: _FakeRunner
+    parent: _FakeParent
+    output: _FakeOutput
+    lock_ui: Mock
+    unlock_ui: Mock
+    central_logs: Mock
+    dialogs: Mock
+    query: Mock = field(default_factory=lambda: Mock(serialize=Mock(return_value="serialized query")))
+
+    def send(self, msg_type: ExecResultMsg, data: Any = None) -> None:
+        self.runner.queue_result.put((msg_type, data))
+
+    def check(self) -> None:
+        """The next check of the messages of the execution process"""
+        self.parent.run("_check_queue")
+
+
+@pytest.fixture
+def env(monkeypatch) -> _Env:
+    monkeypatch.setattr(app_execution_module, "ExecutionRunner", _FakeRunner)
+    dialogs = Mock()
+    monkeypatch.setattr(app_execution_module, "messagebox", dialogs.messagebox)
+    monkeypatch.setattr(app_execution_module, "MsgDialog", dialogs.msg_dialog)
+    monkeypatch.setattr(app_execution_module, "save_as", dialogs.save_as)
+    monkeypatch.setattr(utils, "startfile", dialogs.startfile)
+
+    parent, output, central_logs = _FakeParent(), _FakeOutput(), Mock()
+    lock_ui, unlock_ui = Mock(), Mock()
+    execution = QueryExecution(
+        parent=cast(Any, parent),
+        app_mode=AppMode.CLIENT,
+        output=output,
+        user_prefs=Mock(),
+        lock_ui=lock_ui,
+        unlock_ui=unlock_ui,
+        central_logs=lambda: central_logs,
+    )
+    runner = cast(_FakeRunner, execution._runner)
+    return _Env(execution, runner, parent, output, lock_ui, unlock_ui, central_logs, dialogs)
+
+
+def _run_to_the_end(env: _Env, rows: int = 0) -> None:
+    """Starts the query, the process extracts `rows` rows then tells it's done"""
+    env.execution.start("SRV1", env.query)
+    if rows:
+        env.send(ExecResultMsg.RESULT, (rows, EXTRACTED))
+    env.send(ExecResultMsg.DONE)
+    env.check()
+
+
+# ================================================================================
+# Start and end
+# ================================================================================
+
+
+def test_start_sends_the_query_to_a_ready_process_and_locks_the_ui(env):
+    env.execution.start("SRV1", env.query)
+
+    assert env.runner.sent == [("SRV1", "serialized query")]
+    assert env.execution.is_running
+    env.lock_ui.assert_called_once()
+    assert env.parent.is_scheduled("_check_queue")
+
+
+def test_done_ends_the_execution_and_unlocks_the_ui(env):
+    _run_to_the_end(env, rows=12)
+
+    assert not env.execution.is_running
+    assert (env.execution.rows_number, env.execution.output_file) == (12, EXTRACTED)
+    env.unlock_ui.assert_called_once()
+    assert not env.parent.scheduled  # neither a check nor the timer left
+
+
+def test_two_executions_in_a_row_both_run(env):
+    """The second one finds the process ready: the timer is reset before anything was timed"""
+    _run_to_the_end(env)
+    _run_to_the_end(env)
+
+    assert env.runner.sent == [("SRV1", "serialized query")] * 2
+    assert not env.execution.is_running
+
+
+def test_messages_after_done_are_still_handled(env):
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.DONE)
+    env.send(ExecResultMsg.UI_OUTPUT, "last words")
+    env.check()
+
+    assert "last words" in env.output.text
+    assert not env.execution.is_running
+
+
+def test_a_message_that_cant_be_read_ends_the_execution(env):
+    env.execution.start("SRV1", env.query)
+    env.runner.queue_result = Mock(empty=Mock(return_value=False), get_nowait=Mock(side_effect=EOFError))
+
+    env.check()
+
+    assert not env.execution.is_running
+    env.unlock_ui.assert_called_once()
+
+
+# ================================================================================
+# Messages of the execution process
+# ================================================================================
+
+
+@pytest.mark.parametrize("before, expected", [("", "rows read"), ("query started", "query started\nrows read")])
+def test_an_output_goes_on_its_own_line_after_an_earlier_one(env, before, expected):
+    env.output.text = before
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.UI_OUTPUT, "rows read")
+
+    env.check()
+
+    assert env.output.text == expected
+
+
+def test_an_unhandled_error_of_the_process_is_shown(env):
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.ERROR, "Traceback ...")
+
+    env.check()
+
+    assert "Erreur non gérée :\nTraceback ..." in env.output.text
+
+
+def test_a_log_message_of_the_process_is_logged_with_its_level_and_logger(env, monkeypatch):
+    log = Mock()
+    monkeypatch.setattr(app_execution_module, "log", log)
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.LOG, ("connected", 20, "Pytre_Core.sql_query"))
+
+    env.check()
+
+    log.assert_any_call("connected", 20, "Pytre_Core.sql_query")
+
+
+def test_a_central_log_message_syncs_the_central_logs(env):
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.CENTRAL_LOG, {"entry_id": 7})
+
+    env.check()
+
+    env.central_logs.trigger_sync.assert_called_once_with(entry_id=7)
+
+
+def test_the_timer_runs_between_start_timer_and_stop_timer(env):
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.START_TIMER)
+    env.check()
+    assert env.parent.is_scheduled("_timer")
+
+    env.send(ExecResultMsg.STOP_TIMER)
+    env.check()
+    assert not env.parent.is_scheduled("_timer")
+
+
+def test_the_elapsed_time_is_shown_once_the_wait_is_long_enough(env, monkeypatch):
+    monkeypatch.setattr(app_execution_module, "TIMER_WAIT_SECS", 0)
+    env.execution.start("SRV1", env.query)
+    env.send(ExecResultMsg.START_TIMER)
+
+    env.check()
+
+    assert env.output.timer == " (00:00)"
+
+
+# ================================================================================
+# Stop
+# ================================================================================
+
+
+@pytest.mark.parametrize("before", ["partial", "partial\n"], ids=["mid-line", "line start"])
+def test_a_stop_asked_kills_the_task_and_tells_it_on_its_own_line(env, before):
+    env.execution.start("SRV1", env.query)
+    env.output.text = before
+
+    env.execution.request_stop()
+    env.check()
+
+    assert env.runner.killed == 1
+    assert env.output.text.startswith("partial\n") and "\n\n" not in env.output.text
+    assert env.output.text.endswith(" - Requête interrompue")
+    assert not env.execution.is_running
+    env.dialogs.messagebox.showwarning.assert_called_once()
+
+
+# ================================================================================
+# Waiting for the execution process
+# ================================================================================
+
+
+def test_a_query_waits_for_the_process_being_created(env):
+    env.runner.process_ready = False
+    env.execution.start("SRV1", env.query)
+
+    assert env.runner.created == 1
+    assert "En attente de la création d'un nouveau sous processus..." in env.output.text
+    assert env.parent.is_scheduled("_send_query")
+
+    env.runner.process_ready, env.runner.creating_process = True, False
+    env.parent.run("_send_query")
+
+    assert env.runner.sent == [("SRV1", "serialized query")]
+
+
+def test_a_stop_while_waiting_for_the_process_kills_nothing(env):
+    env.runner.process_ready = False
+    env.execution.start("SRV1", env.query)
+
+    env.execution.request_stop()
+    env.parent.run("_send_query")
+
+    assert env.runner.killed == 0
+    assert env.runner.sent == []
+    assert not env.execution.is_running
+
+
+def test_a_process_never_ready_cancels_the_query(env):
+    env.runner.process_ready = False
+    env.execution.start("SRV1", env.query)
+
+    for _ in range(PROCESS_WAIT_TRIES):
+        env.parent.run("_send_query")
+
+    assert "Lancement de la requête annulée !" in env.output.text
+    assert env.runner.sent == []
+    assert not env.execution.is_running
+
+
+# ================================================================================
+# Outcome
+# ================================================================================
+
+
+def test_no_extracted_row_is_told(env):
+    _run_to_the_end(env, rows=0)
+
+    env.dialogs.messagebox.showinfo.assert_called_once_with(
+        "Fin execution", "Aucune donnée extraite !", parent=env.parent
+    )
+
+
+def test_the_extracted_file_can_be_opened(env):
+    env.dialogs.msg_dialog.ask.return_value = "Ouvrir"
+
+    _run_to_the_end(env, rows=12)
+
+    env.dialogs.startfile.assert_called_once_with(EXTRACTED)
+
+
+@pytest.mark.parametrize("answer, opened", [("Oui", True), ("Non", False)])
+def test_a_copy_of_the_extracted_file_can_be_saved_then_opened(env, tmp_path, answer, opened):
+    copy = tmp_path / "copy.csv"
+    copy.write_text("id\n1\n")
+    env.dialogs.msg_dialog.ask.side_effect = ["Enregistrer", answer]
+    env.dialogs.save_as.return_value = copy
+
+    _run_to_the_end(env, rows=12)
+
+    assert env.dialogs.startfile.called is opened
+    if opened:
+        env.dialogs.startfile.assert_called_once_with(copy)
+
+
+def test_a_copy_that_was_not_written_is_an_error(env, tmp_path):
+    env.dialogs.msg_dialog.ask.return_value = "Enregistrer"
+    env.dialogs.save_as.return_value = tmp_path / "missing.csv"
+
+    _run_to_the_end(env, rows=12)
+
+    env.dialogs.messagebox.showerror.assert_called_once()
+    env.dialogs.startfile.assert_not_called()

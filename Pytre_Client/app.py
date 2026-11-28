@@ -4,7 +4,6 @@ import tkinter as tk
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from queue import Queue as ThreadQueue
 from threading import Thread
@@ -24,24 +23,22 @@ from Pytre_Core.updater import Updater
 from Pytre_Core.user_prefs import PrefEnum
 from Pytre_Core.users import AuthType
 
-from Pytre_Core.sql_query.execution_runner import ExecutionRunner
-from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.sql_query.parameters import SqlParam
-from Pytre_Core.sql_query.query_execute import PRINT_DATE_FORMAT
 from Pytre_Core.sql_query.loader import build_queries_from_remote, get_queries, orphan_queries, filter_queries
 
 import Pytre_Client.ui_utils as ui_utils
-from Pytre_Client.ui_utils_thread import tk_call_when_ready
-from Pytre_Client.save_as import save_as
 from Pytre_Client.InputDialog import InputDialog
 from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
+from Pytre_Client.ui_utils_thread import tk_call_when_ready
+
 from Pytre_Client.app_about import AboutWindow
 from Pytre_Client.app_console import ConsoleWindow
 from Pytre_Client.app_debug import DebugWindow
+from Pytre_Client.app_execution import QueryExecution
 from Pytre_Client.app_logs import LogsWindow
 from Pytre_Client.app_password import PasswordWindow
 from Pytre_Client.app_remotes import RemotesWindow
@@ -95,27 +92,29 @@ class App(tk.Toplevel):
         self.queries: list[Query] = []
         self.query: Query | None = Query(self.app_ctx, self.user_ctx)
         self.params_widgets: dict[str, ParamWidgetGroup] = {}
-        self.output_file: Path | None = None
 
         self.setup_app_identity()
         self.check_database_access()
         self.ensure_admin_exists()  # on hybrid mode create an admin if none exists
 
-        self.process_running: bool = False
-        self.exec_runner: ExecutionRunner = ExecutionRunner(self.app_ctx.mode)
-        self.start_time: datetime | None = None
-        self._timer_after_id: str | None = None
+        self.query_exec: QueryExecution = QueryExecution(
+            parent=self,
+            app_mode=self.app_ctx.mode,
+            output=self,
+            user_prefs=self.user_ctx.user_prefs,
+            lock_ui=lambda: self.lock_ui(query_exec=True),
+            unlock_ui=lambda: self.unlock_ui(query_exec=True),
+            central_logs=self.get_central_logs,
+        )
 
         self.app_updater: AppUpdater = AppUpdater(
             parent=self,
             user_prefs=self.user_ctx.user_prefs,
-            is_busy=lambda: self.process_running,
+            is_busy=lambda: self.query_exec.is_running,
             lock_ui=self.lock_ui,
             unlock_ui=self.unlock_ui,
             restart=self.app_exit,
         )
-
-        self.date_format = PRINT_DATE_FORMAT
 
         self.setup_style()
         self.setup_ui()
@@ -640,192 +639,6 @@ class App(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
 
     # ------------------------------------------------------------------------------------------
-    # Execution de requête
-    # ------------------------------------------------------------------------------------------
-    def exec_start(self):
-        def init_query_run(try_counter: int = 0):
-            # initaliser l'execution de la requête si le worker est disponible
-            try:
-                if self.query is None:
-                    raise RuntimeError("self.query can't be None")
-
-                if self.exec_runner.process_ready:
-                    self.exec_timer(stop=True)  # reset timer si démarré pour création worker
-                    serialized_query = self.query.serialize()
-                    self.exec_runner.input_task(self.server_id, serialized_query)
-                    self.exec_check_queue()
-                    return
-            except RuntimeError as e:
-                log(f"Erreur lors du lancement de la requête : {e}", logging.ERROR)
-
-            if not self.exec_runner.creating_process:
-                self.exec_runner.create_process()
-
-            # sinon attendre la création du worker
-            if try_counter == 0:
-                self.start_time = datetime.now()
-                self.output_msg("En attente de la création d'un nouveau sous processus...", "end")
-                self.exec_timer(wait_in_sec=15)
-
-            # demander l'arrêt si l'attente est anormalement longue (timeout creation worker à 90 secondes)
-            if try_counter == 95:
-                self.output_msg(
-                    "\nEchec ! Le sous processus ne semble pas disponible...\n" +
-                    "Lancement de la requête annulée !",
-                    "end",
-                )  # fmt: skip
-                self.exec_runner.stop_requested.set()
-
-            # procéder à l'arrêt si demandé
-            if self.exec_runner.stop_requested.is_set():
-                self.exec_force_stop(kill_worker=False)
-                return
-
-            self.after(1000, init_query_run, try_counter + 1)
-
-        # reset parameters
-        self.rows_number: int = 0
-        self.output_file = None
-        self.start_time = None
-        self.process_running = True
-
-        log("UI - Execution starting")
-        self.lock_ui(query_exec=True)
-        init_query_run()
-
-    def exec_timer(self, stop: bool = False, wait_in_sec: int = 0):
-        timer_tag = "timer_tag"
-        elapsed = (datetime.now() - self.start_time).total_seconds() if self.start_time else 0
-        timer_str = f" ({int(elapsed) // 60:02d}:{int(elapsed) % 60:02d})"
-
-        # clear previous timer display
-        if self.output_textbox.tag_ranges(timer_tag):
-            self.output_msg("", f"{timer_tag}.first", f"{timer_tag}.last")
-
-        # cancel previous scheduled timer to avoid multiple timers
-        if self._timer_after_id is not None:
-            self.after_cancel(self._timer_after_id)
-            self._timer_after_id = None
-
-        # stop timer if requested (no rescheduling)
-        if stop:
-            self.start_time = None
-            return
-
-        # display timer if wait time exceeded
-        if elapsed >= wait_in_sec:
-            self.output_msg(timer_str, "end-1c", "", timer_tag)
-
-        # schedule next timer update
-        self._timer_after_id = self.after(1000, self.exec_timer, stop, wait_in_sec)
-
-    def exec_check_queue(self):
-        done: bool = False
-        try:
-            while not self.exec_runner.queue_result.empty():
-                msg_type, data = self.exec_runner.queue_result.get_nowait()
-                if msg_type == ExecResultMsg.PRINT:
-                    log(data)
-                elif msg_type == ExecResultMsg.UI_OUTPUT:
-                    log(data)
-                    # si output pas vide, rajout retour à la ligne
-                    if self.output_textbox.get("1.0", "end-1c"):
-                        data = "\n" + data
-                    self.output_msg(data, "end")
-                elif msg_type == ExecResultMsg.LOG:
-                    msg, level, sublogger = data
-                    log(msg, level, sublogger)
-                elif msg_type == ExecResultMsg.START_TIMER:
-                    self.start_time = datetime.now()
-                    self.exec_timer(wait_in_sec=15)
-                elif msg_type == ExecResultMsg.STOP_TIMER:
-                    self.exec_timer(stop=True)
-                elif msg_type == ExecResultMsg.RESULT:
-                    self.rows_number, self.output_file = data
-                elif msg_type == ExecResultMsg.ERROR:
-                    msg = f"Erreur non gérée :\n{data}"
-                    log(msg, level=logging.ERROR)
-                    self.output_msg(msg, "end")
-                elif msg_type == ExecResultMsg.CENTRAL_LOG and (logs := self.get_central_logs()):
-                    logs.trigger_sync(**data)
-                elif msg_type == ExecResultMsg.DONE:
-                    self.exec_timer(stop=True)
-                    done = True
-        except Exception as e:
-            log(f"Error reading queue: {e}", logging.ERROR)
-            done = True
-
-        # si traitement fini ou erreur alors passer aux étapes de fin
-        if done:
-            self.exec_finish()
-            return
-
-        # si demande d'interruption et que l'execution n'est pas déjà finie
-        if self.exec_runner.stop_requested.is_set() and self.process_running:
-            self.exec_force_stop()
-            return
-
-        # auto relance toutes les x ms
-        self.after(100, self.exec_check_queue)
-
-    def exec_force_stop(self, kill_worker: bool = True):
-        if kill_worker:
-            self.exec_runner.kill_and_restart()
-        msg = datetime.now().strftime(self.date_format) + " - Requête interrompue"
-        if not self.output_textbox.index("end-1c").split(".")[1] == "0":  # si on est pas en début de ligne
-            msg = "\n" + msg
-        self.output_msg(msg, "end")
-        self.exec_finish()
-
-    def exec_finish(self):
-        self.exec_timer(stop=True)
-        self.unlock_ui(query_exec=True)
-        self.process_running = False
-        log("UI - Execution ending")
-
-        # si arrêt forcé
-        if self.exec_runner.task_killed:
-            messagebox.showwarning("Fin execution", "Execution interrompue !", parent=self)
-            return
-
-        # si aucune ligne extraite
-        if self.rows_number == 0 or self.output_file is None:
-            messagebox.showinfo("Fin execution", "Aucune donnée extraite !", parent=self)
-            return
-
-        # si des lignes ont été extraites proposer d'ouvrir ou enregistrer ailleurs le fichier
-        answer = MsgDialog.ask(
-            "Fin execution",
-            "Le fichier extrait a été enregisté.\nVoulez-vous l'ouvrir ou enregistrer une copie ailleurs ?",
-            buttons_txt=("Ouvrir", "Enregistrer", "Annuler"),
-            parent=self,
-        )
-
-        # Ouverture directe du fichier
-        if answer == "Ouvrir":
-            utils.startfile(self.output_file)
-            return
-
-        # Enregistrement d'une copie
-        if answer == "Enregistrer":
-            file_copy = save_as(self.user_ctx.user_prefs, self, self.output_file)
-
-            if not file_copy:
-                return
-            if not Path(file_copy).exists():
-                messagebox.showerror("Fichier enregistrer sous", "Erreur copie fichier !", parent=self)
-                return
-
-            answer = MsgDialog.ask(
-                "Fichier enregistrer sous",
-                "La copie du fichier extrait a bien été enregistée.\nVoulez-vous l'ouvrir ?",
-                buttons_txt=("Oui", "Non"),
-                parent=self,
-            )
-            if answer == "Oui":
-                utils.startfile(file_copy)
-
-    # ------------------------------------------------------------------------------------------
     # Verrouillage / Déverrouillage de l'UI
     # ------------------------------------------------------------------------------------------
     def lock_ui(self, query_exec: bool = False):
@@ -1078,19 +891,18 @@ class App(tk.Toplevel):
             self.servers_cb.grid()
             self.left_frame.columnconfigure(1, weight=1)
 
-    def execute_query(self):
+    def execute_query(self) -> None:
         if self.query is None:
             messagebox.showwarning("Warning", "Aucune requête de sélectionnée !", parent=self)
-            return False
+            return
 
-        # si une requête est en cours d'execution alors la stopper
-        if self.exec_runner.process and self.process_running:
-            self.exec_runner.stop_requested.set()
-            return False
+        if self.query_exec.is_running:  # if a query is already running stop it
+            self.query_exec.request_stop()
+            return
 
         self.output_msg("")
         if self.params_get_input():
-            self.exec_start()
+            self.query_exec.start(self.server_id, self.query)
         else:
             self.output_msg("Impossible d'executer, tant que des paramètres ne sont pas valides :\n", "1.0", "1.0")
 
@@ -1142,20 +954,6 @@ class App(tk.Toplevel):
         self.destroy()
         self.quit()
 
-    def output_msg(self, txt_message: str, start_pos: str = "1.0", end_pos: str = "end", tag: str = ""):
-        try:  # erreur à l'initialisation quand le ctrl n'existe pas encore
-            self.output_textbox["state"] = "normal"
-
-            if not tag:
-                self.output_textbox.replace(start_pos, end_pos, txt_message)
-            else:
-                self.output_textbox.insert(start_pos, txt_message, tag)
-
-            self.output_textbox.see(tk.END)
-            self.output_textbox["state"] = "disabled"
-        except AttributeError:
-            pass
-
     def open_folder(self, folder: str | Path):
         """Opens `folder` in the file manager. For the cache folder, selects the last extracted file if
         it still exists"""
@@ -1166,8 +964,9 @@ class App(tk.Toplevel):
             if is_cache:
                 cache_folder.mkdir(parents=True, exist_ok=True)  # created on first extraction, may not exist yet
 
-            if is_cache and self.output_file and self.output_file.exists():
-                utils.showfile(self.output_file)
+            output_file = self.query_exec.output_file
+            if is_cache and output_file and output_file.exists():
+                utils.showfile(output_file)
             else:
                 utils.showfile(folder)
         except (OSError, ValueError) as e:
@@ -1183,6 +982,32 @@ class App(tk.Toplevel):
             self.output_msg("Liste des requêtes orphelines :\n")
             for orphan in orphans:
                 self.output_msg(f"{orphan.name}\n", "end")
+
+    # ------------------------------------------------------------------------------------------
+    # Message et méthode pour la textbox des messages utilisateurs
+    # ------------------------------------------------------------------------------------------
+    def output_msg(self, txt_message: str, start_pos: str = "1.0", end_pos: str = "end", tag: str = ""):
+        try:  # erreur à l'initialisation quand le ctrl n'existe pas encore
+            self.output_textbox["state"] = "normal"
+
+            if not tag:
+                self.output_textbox.replace(start_pos, end_pos, txt_message)
+            else:
+                self.output_textbox.insert(start_pos, txt_message, tag)
+
+            self.output_textbox.see(tk.END)
+            self.output_textbox["state"] = "disabled"
+        except AttributeError:
+            pass
+
+    def output_is_empty(self) -> bool:
+        return not self.output_textbox.get("1.0", "end-1c")
+
+    def output_at_line_start(self) -> bool:
+        return self.output_textbox.index("end-1c").split(".")[1] == "0"
+
+    def output_has_tag(self, tag: str) -> bool:
+        return bool(self.output_textbox.tag_ranges(tag))
 
     # ------------------------------------------------------------------------------------------
     # Mise à jour de l'interface et des variables d'instances quand évènement

@@ -80,7 +80,8 @@ def test_open_folder_shows_an_error_when_the_folder_cant_be_opened(tmp_path):
 def test_open_cache_folder_creates_it_when_missing(tmp_path):
     """The cache folder is created on first extraction: it may not exist yet"""
     cache = tmp_path / "cache"
-    app = Mock(output_file=None)
+    app = Mock()
+    app.query_exec.output_file = None  # nothing extracted yet
 
     with (
         patch("Pytre_Client.app.get_cache_folder", return_value=cache),
@@ -101,7 +102,8 @@ def test_open_cache_folder_selects_the_last_extract_only_if_it_still_exists(tmp_
     extract = cache / "query_20261107.csv"
     if extract_exists:
         extract.write_text("a;b", encoding="utf-8")
-    app = Mock(output_file=extract)
+    app = Mock()
+    app.query_exec.output_file = extract
 
     with (
         patch("Pytre_Client.app.get_cache_folder", return_value=cache),

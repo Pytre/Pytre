@@ -11,7 +11,7 @@ from types import TracebackType
 
 from Pytre_Client.app_parameters import ParamsFrame
 from Pytre_Core import utils
-from Pytre_Core.about import APP_NAME, AppVersion, app_image_file
+from Pytre_Core.about import AppImage, APP_NAME, AppVersion
 from Pytre_Core.app_folders import get_cache_folder, get_config_folder, prepare_user_folders, UserFolderError
 from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
 from Pytre_Core.credentials import secret_key_available
@@ -264,9 +264,15 @@ class App(tk.Toplevel):
     def setup_app_identity(self):
         self.title(self.get_default_title())
 
-        self.icon_imgs = (tk.PhotoImage(file=app_image_file()), tk.PhotoImage(file=app_image_file(small=True)))
-        self.iconphoto(True, *self.icon_imgs)
-        self.console_app.iconphoto(True, *self.icon_imgs)  # setting icon for console is also needed
+        if sys.platform == "win32":  # a standard .ico: Tk takes its 16 and 32 px images, for every window
+            self.iconbitmap(default=AppImage.ICON.file())
+        else:
+            self.icon_imgs = (
+                tk.PhotoImage(file=AppImage.FULL.file()),
+                tk.PhotoImage(file=AppImage.SMALL.file()),
+            )
+            self.iconphoto(True, *self.icon_imgs)
+            self.console_app.iconphoto(True, *self.icon_imgs)  # setting icon for console is also needed
 
     def setup_style(self):
         set_theme(self)

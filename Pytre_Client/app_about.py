@@ -79,7 +79,7 @@ class AboutWindow(tk.Toplevel):
         self.top_frame.rowconfigure(0, weight=1)
         self.top_frame.columnconfigure(2, weight=1)
 
-        self.logo_img = tk.PhotoImage(file=about.app_image_file(small=True))
+        self.logo_img = tk.PhotoImage(file=about.AppImage.SMALL.file())
 
         logo_label = ttk.Label(self.top_frame, image=self.logo_img, justify="center")
         app_label = ttk.Label(self.top_frame, text=about.APP_NAME, font=("TkDefaultFont", 20, "bold"), anchor="sw")

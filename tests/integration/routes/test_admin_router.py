@@ -48,8 +48,8 @@ def test_admin_logo_is_the_seasonal_one_during_a_season(client, monkeypatch):
 
     from Pytre_Core import about
 
-    seasonal = about.app_image_file(day=date(2026, 12, 24))
-    monkeypatch.setattr("Pytre_Server.routes.admin_router.app_image_file", lambda: seasonal)
+    seasonal = about.AppImage.FULL.file(day=date(2026, 12, 24))
+    monkeypatch.setattr(about.AppImage, "file", lambda self, day=None: seasonal)
 
     response = client.get("/admin/static/logo.png")
 

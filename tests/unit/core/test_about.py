@@ -3,12 +3,14 @@ Tests for Pytre_Core/about.py - AppVersion parsing, formatting and ordering
 """
 
 import dataclasses
+import struct
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from Pytre_Core import about
-from Pytre_Core.about import AppStage, AppVersion, Season, app_image_file, expected_git_tag, full_version
+from Pytre_Core.about import AppImage, AppStage, AppVersion, Season, expected_git_tag, full_version
 
 
 # ================================================================================
@@ -304,31 +306,97 @@ def test_season_of_a_day(day, expected):
 
 
 @pytest.mark.unit
-def test_every_season_has_its_images():
+@pytest.mark.parametrize("image", list(AppImage))
+def test_every_season_has_its_images(image):
     """The images are looked for by the season's value: a missing one would silently show the usual image"""
     for season in Season:
-        for size_suffix in ("", "_64"):
-            assert (about.get_resources_folder() / f"app_{season}{size_suffix}.png").is_file()
+        assert (about.get_resources_folder() / f"app_{season}{image.size_suffix}{image.extension}").is_file()
+
+
+_ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256]  # every size Windows shows an icon at, see tools/build_ico.py
+
+
+def _ico_files() -> list[Path]:
+    resources = about.get_resources_folder()
+    return [resources / f"app{AppImage.ICON.extension}"] + [
+        resources / f"app_{season}{AppImage.ICON.extension}" for season in Season
+    ]
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("small, expected", [(False, "app_christmas.png"), (True, "app_christmas_64.png")])
-def test_app_image_file_is_the_seasonal_one_during_a_season(small, expected):
-    assert app_image_file(small, day=date(2026, 12, 24)).name == expected
+@pytest.mark.parametrize("ico_file", _ico_files(), ids=lambda path: path.name)
+def test_every_icon_is_a_standard_one(ico_file):
+    """BMP images up to 64 px, a PNG one for 256 px only, as Windows expects: Tk reads only the BMP images of an
+    .ico (a 16 px image stretched in the taskbar otherwise), and so do the tools showing the icon of an .exe file.
+    Build an icon with tools/build_ico.py."""
+    data = ico_file.read_bytes()
+    reserved, kind, count = struct.unpack_from("<HHH", data)
+    assert (reserved, kind) == (0, 1)
+
+    sizes, formats = [], []
+    for i in range(count):
+        entry = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        width, height, bpp, size, offset = entry[0], entry[1], entry[5], entry[6], entry[7]
+        image = data[offset : offset + size]
+        sizes.append(width or 256)
+        if image.startswith(b"\x89PNG\r\n\x1a\n"):
+            formats.append("png")
+        else:
+            header_size, bmp_width, bmp_height, _planes, bmp_bpp = struct.unpack_from("<IiiHH", image)
+            assert (header_size, bmp_width, bmp_height, bmp_bpp, bpp) == (40, width, height * 2, 32, 32), width
+            formats.append("bmp")
+
+    assert sizes == _ICO_SIZES
+    assert formats == ["bmp"] * 7 + ["png"]
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("small, expected", [(False, "app.png"), (True, "app_64.png")])
-def test_app_image_file_is_the_usual_one_out_of_every_season(small, expected):
-    path = app_image_file(small, day=date(2026, 7, 14))
+@pytest.mark.parametrize("image", list(AppImage))
+def test_the_usual_image_exists(image):
+    assert image.file(day=date(2026, 7, 14)).is_file()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "image, expected",
+    [
+        (AppImage.FULL, "app_christmas.png"),
+        (AppImage.SMALL, "app_christmas_64.png"),
+        (AppImage.ICON, "app_christmas.ico"),
+    ],
+)
+def test_app_image_is_the_seasonal_one_during_a_season(image, expected):
+    assert image.file(day=date(2026, 12, 24)).name == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "image, expected", [(AppImage.FULL, "app.png"), (AppImage.SMALL, "app_64.png"), (AppImage.ICON, "app.ico")]
+)
+def test_app_image_is_the_usual_one_out_of_every_season(image, expected):
+    path = image.file(day=date(2026, 7, 14))
 
     assert path.name == expected
     assert path.is_file()
 
 
 @pytest.mark.unit
-def test_app_image_file_falls_back_to_the_usual_one_if_the_seasonal_one_is_missing(tmp_path, monkeypatch):
-    (tmp_path / "app.png").write_bytes(b"png")
+@pytest.mark.parametrize("image", list(AppImage))
+def test_app_image_falls_back_to_the_usual_one_if_the_seasonal_one_is_missing(tmp_path, monkeypatch, image):
+    usual = tmp_path / f"app{image.size_suffix}{image.extension}"
+    usual.write_bytes(b"image")
     monkeypatch.setattr(about, "get_resources_folder", lambda: tmp_path)
 
-    assert app_image_file(day=date(2026, 12, 24)) == tmp_path / "app.png"
+    assert image.file(day=date(2026, 12, 24)) == usual
+
+
+@pytest.mark.unit
+def test_app_image_is_today_s_by_default(monkeypatch):
+    class _ChristmasEve(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 24)
+
+    monkeypatch.setattr(about, "date", _ChristmasEve)
+
+    assert AppImage.ICON.file().name == "app_christmas.ico"

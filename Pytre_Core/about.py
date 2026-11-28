@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
-from enum import IntEnum, StrEnum
+from enum import Enum, IntEnum, StrEnum
 from pathlib import Path
 from typing import ClassVar
 
@@ -134,16 +134,16 @@ class Season(StrEnum):
         """Season of `day`, None out of every season"""
         easter = cls.easter_sunday(day.year)
 
+        if (day.month, day.day) == (4, 1):
+            return cls.APRIL_FOOL
+        if (day.month, day.day) == (2, 14):
+            return cls.VALENTINE
         if (day.month, day.day) >= (12, 20):
             return cls.CHRISTMAS
         if (10, 25) <= (day.month, day.day) <= (11, 1):
             return cls.HALLOWEEN
         if easter - timedelta(days=6) <= day <= easter + timedelta(days=1):
             return cls.EASTER
-        if (day.month, day.day) == (4, 1):
-            return cls.APRIL_FOOL
-        if (day.month, day.day) == (2, 14):
-            return cls.VALENTINE
 
         return None
 
@@ -163,14 +163,24 @@ class Season(StrEnum):
         return date(year, month, day + 1)
 
 
-def app_image_file(small: bool = False, day: date | None = None) -> Path:
-    """PNG image of the app, 512 px or 64 px when `small`: the seasonal one of the season of `day` (today by
-    default), the usual one out of every season or if the seasonal one is missing"""
-    size_suffix = "_64" if small else ""
-    resources = get_resources_folder()
+class AppImage(Enum):
+    """Images of the app: their name ends with the season of the day they're shown on, if a seasonal one exists"""
 
-    season = Season.of(day or date.today())
-    if season is not None and (seasonal := resources / f"app_{season}{size_suffix}.png").exists():
-        return seasonal
+    ICON = ("", ".ico")  # every size of the title bar and taskbar, for Windows
+    SMALL = ("_64", ".png")  # 64 px
+    FULL = ("", ".png")  # 512 px
 
-    return resources / f"app{size_suffix}.png"
+    def __init__(self, size_suffix: str, extension: str) -> None:
+        self.size_suffix: str = size_suffix
+        self.extension: str = extension
+
+    def file(self, day: date | None = None) -> Path:
+        """The seasonal image of the season of `day` (today by default), the usual one out of every season or if the
+        seasonal one is missing"""
+        resources = get_resources_folder()
+
+        season = Season.of(day or date.today())
+        if season is not None and (seasonal := resources / f"app_{season}{self.size_suffix}{self.extension}").exists():
+            return seasonal
+
+        return resources / f"app{self.size_suffix}{self.extension}"

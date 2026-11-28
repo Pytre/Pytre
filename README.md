@@ -325,7 +325,7 @@ pyinstaller Pytre_Server.spec
 
 Executables are written to `dist/`, the client folder to `dist/Pytre_Client/`: `Pytre_Client.exe` and its `_internal_<version>` folder, a new version being extracted next to the running one when the client updates itself.  
 The MSI is built from that folder with WiX 7 and `Pytre_Client.wxs`, see the "Build client installer" step of `.github/workflows/build.yml`.  
-`requirements-build.lock` pins the exact versions used for releases, regenerate it with `requirements-update_lock.sh` after changing `requirements*.txt`.  
+`requirements-build.lock` pins the exact versions used for releases, regenerate it with `tools/requirements-update_lock.sh` after changing `requirements*.txt`.
 For development, `pip install -r requirements-dev.txt` installs the client's and the server's dependencies, plus the tools to build and test.
 
 ## License

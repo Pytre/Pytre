@@ -1,45 +1,47 @@
 #!/bin/bash
 
-# Définir le fichier de changelog
+cd "$(dirname "$0")/.." # the repository root, wherever the script is run from
+
+# Changelog file
 CHANGELOG_FILE="changelog.txt"
 
-# Commencer avec un en-tête pour le changelog
+# Start the changelog with a header
 echo "Changelog" > $CHANGELOG_FILE
 echo "=========" >> $CHANGELOG_FILE
 
-# Obtenir la liste des tags, les plus récents en premier
+# List the tags, newest first
 #tags=$(git tag --sort=-creatordate)
 
-# Obtenir la liste des tags, les plus récents en premier
-unsorted_tags=$(git tag) # Obtenir la liste des tags
-declare -A tag_dates # Créer un tableau associatif pour stocker les dates des commits
-for tag in $unsorted_tags; do # Parcourir chaque tag et obtenir la date du commit associé
+# List the tags, newest first
+unsorted_tags=$(git tag) # list the tags
+declare -A tag_dates # associative array of the commit date of each tag
+for tag in $unsorted_tags; do # go through each tag and get the date of its commit
   commit_date=$(git log -1 --format=%ai "$tag")
   tag_dates["$tag"]=$commit_date
 done
 tags=$(for tag in "${!tag_dates[@]}"; do echo "$tag ${tag_dates[$tag]}"; done | sort -k2 -r | awk '{print $1}')
 
-# Si aucun tag n'existe, générer le changelog à partir de tous les commits
+# Without any tag, build the changelog from every commit
 if [ -z "$tags" ]; then
   echo "" >> $CHANGELOG_FILE
   echo "Version initiale" >> $CHANGELOG_FILE
   echo "" >> $CHANGELOG_FILE
   git log --pretty=format:"- %s" >> $CHANGELOG_FILE
 else
-  # Parcourir chaque tag
+  # Go through each tag
   for tag in $tags; do
     echo "" >> $CHANGELOG_FILE
-    # Obtenir la date du tag
+    # Date of the tag
     tag_date=$(git log -1 --format=%ai $tag)
     echo "## $tag - Date: $tag_date" >> $CHANGELOG_FILE
     echo "" >> $CHANGELOG_FILE
 
-    # Si ce n'est pas le premier tag, comparer avec le tag précédent
+    # Unless it's the first tag, compare with the previous one
     previous_tag=$(git describe --tags --abbrev=0 $tag^ 2>/dev/null)
     if [ -n "$previous_tag" ]; then
       git log $previous_tag..$tag --invert-grep --grep="^Version" --pretty=format:"- %s" >> $CHANGELOG_FILE
     else
-      # Si c'est le premier tag, obtenir tous les commits jusqu'à ce tag
+      # First tag: every commit up to it
       git log $tag --invert-grep --grep="^Version" --pretty=format:"- %s" >> $CHANGELOG_FILE
     fi
 

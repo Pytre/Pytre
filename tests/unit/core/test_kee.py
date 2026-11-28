@@ -6,12 +6,15 @@ REGRESSION TESTS:
 - Database access error handling
 """
 
+import shutil
+
 import pytest
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
 from pykeepass.group import Group
 
+import Pytre_Core.kee as kee_module
 from Pytre_Core.app_folders import get_resources_folder
 from Pytre_Core.kee import Kee, KEE_FILE, BLANK_FILE, BLANK_PWD
 
@@ -563,3 +566,92 @@ def test_pwd_change_rekeys_and_saves_even_if_password_looks_unchanged_when_force
 @pytest.mark.unit
 def test_blank_template_ships_with_the_resources():
     assert (get_resources_folder() / BLANK_FILE).is_file()
+
+
+# ================================================================================
+# Groups found once per tree (real KeePass database)
+# ================================================================================
+
+TEST_DB_PATH = Path(__file__).parent.parent.parent / "resources" / "Pytre_test.db"
+TEST_DB_PASSWORD = "password"
+
+
+@pytest.fixture
+def real_kee(monkeypatch, tmp_path) -> Kee:
+    """Kee over a per-test copy of the test KeePass database"""
+    db_copy = tmp_path / "Pytre_test.db"
+    shutil.copy(TEST_DB_PATH, db_copy)
+    monkeypatch.setattr(kee_module, "KEE_FILE", db_copy)
+    return Kee(password=TEST_DB_PASSWORD)
+
+
+def _count_find_groups(monkeypatch, kee: Kee) -> list[str]:
+    """Names of the groups kee.db is asked for from now on"""
+    assert kee.db is not None
+    asked: list[str] = []
+    find_groups = kee.db.find_groups
+
+    def counting_find_groups(**kwargs):
+        asked.append(kwargs["name"])
+        return find_groups(**kwargs)
+
+    monkeypatch.setattr(kee.db, "find_groups", counting_find_groups)
+    return asked
+
+
+def _groups(kee: Kee) -> tuple:
+    return kee.grp_settings, kee.grp_servers, kee.grp_users, kee.grp_oidc
+
+
+def _is_in_db(kee: Kee, group) -> bool:
+    """Whether an entry added to `group` is in kee.db: a group of a previous tree isn't"""
+    assert kee.db is not None
+    entry = kee.db.add_entry(group, "probe", "probe_user", "")
+    return kee.db.find_entries(uuid=entry.uuid, first=True) is not None
+
+
+@pytest.mark.unit
+def test_open_db_finds_the_groups_only_once_per_tree(monkeypatch, real_kee):
+    """Finding a group searches the whole tree: open_db() is called before every lookup of a user"""
+    groups = _groups(real_kee)
+    asked = _count_find_groups(monkeypatch, real_kee)
+
+    real_kee.open_db()
+    real_kee.open_db()
+
+    assert asked == []
+    assert all(after is before for after, before in zip(_groups(real_kee), groups))
+
+
+@pytest.mark.unit
+def test_open_db_finds_the_groups_again_after_a_reload(monkeypatch, real_kee):
+    groups = _groups(real_kee)
+    asked = _count_find_groups(monkeypatch, real_kee)
+
+    real_kee.open_db(reload=True)
+
+    assert sorted(asked) == sorted(group.value for group in kee_module.KeeGroup)
+    assert all(after is not before for after, before in zip(_groups(real_kee), groups))
+    assert _is_in_db(real_kee, real_kee.grp_users)
+
+
+@pytest.mark.unit
+def test_open_db_finds_the_groups_of_the_database_pwd_try_opened(real_kee):
+    """pwd_try() replaces the database: the groups of the previous one must not be kept"""
+    previous_users_group = real_kee.grp_users
+
+    assert real_kee.pwd_try(TEST_DB_PASSWORD)
+    real_kee.open_db()
+
+    assert real_kee.grp_users is not previous_users_group
+    assert _is_in_db(real_kee, real_kee.grp_users)
+
+
+@pytest.mark.unit
+def test_open_db_finds_the_groups_of_a_newly_created_database(monkeypatch, tmp_path):
+    monkeypatch.setattr(kee_module, "KEE_FILE", tmp_path / "missing.db")
+
+    kee = Kee(password="new_password")
+
+    assert all(group is not None for group in _groups(kee))
+    assert _is_in_db(kee, kee.grp_users)

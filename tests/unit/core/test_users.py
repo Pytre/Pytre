@@ -18,6 +18,7 @@ from unittest.mock import Mock, call, patch
 from uuid import UUID
 
 from pykeepass.entry import Entry
+from pykeepass.group import Group
 
 import Pytre_Core.kee as kee_module
 from Pytre_Core.kee import Kee
@@ -3110,3 +3111,128 @@ def test_user_audit_fields_never_hold_the_password_hash():
     user.password_hash = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA"
 
     assert user.password_hash not in str(user.audit_fields())
+
+
+# ================================================================================
+# Index of the entries by username (real KeePass database)
+# ================================================================================
+
+
+def _saved_user(users: Users, username: str, save_db: bool = True) -> User:
+    user = User(users, detect_user=False)
+    user.username = username
+    user.save(save_db=save_db)
+    return user
+
+
+def _usernames_in_group(users: Users) -> list[str]:
+    assert users.kee_grp is not None
+    return [str(entry.username) for entry in users.kee_grp.entries]
+
+
+@pytest.mark.unit
+def test_find_entry_by_username_ignores_the_case(real_users):
+    _saved_user(real_users, "jdupont")
+
+    entry = real_users.find_entry_by_username("JDupont")
+
+    assert entry is not None and entry.username == "jdupont"
+
+
+@pytest.mark.unit
+def test_find_entry_by_username_gives_the_first_entry_of_a_name_used_twice_and_skips_the_excluded_one(real_users):
+    """A name can be used twice only by editing the KeePass database outside Pytre"""
+    assert real_users.kee.db is not None and real_users.kee_grp is not None
+    first = real_users.kee.db.add_entry(real_users.kee_grp, "First", "twice", "")
+    second = real_users.kee.db.add_entry(real_users.kee_grp, "Second", "twice", "")
+    real_users.kee.save_db()
+    real_users.open_db(reload=True)
+
+    found = real_users.find_entry_by_username("twice")
+    other = real_users.find_entry_by_username("twice", exclude_uuid=str(first.uuid))
+
+    assert found is not None and found.uuid == first.uuid
+    assert other is not None and other.uuid == second.uuid
+
+
+@pytest.mark.unit
+def test_a_created_user_is_found_once_the_index_was_built(real_users):
+    assert real_users.find_entry_by_username("jdupont") is None  # builds the index
+
+    _saved_user(real_users, "jdupont", save_db=False)  # no reload: only the index reset makes it found
+
+    assert real_users.find_entry_by_username("jdupont") is not None
+
+
+@pytest.mark.unit
+def test_a_renamed_user_is_found_by_its_new_name_only(real_users):
+    user = _saved_user(real_users, "jdupont")
+    assert real_users.find_entry_by_username("jdupont") is not None  # builds the index
+
+    user.username = "jdupond"
+    user.save(save_db=False)  # no reload: only the index reset makes the new name found
+
+    assert real_users.find_entry_by_username("jdupont") is None
+    found = real_users.find_entry_by_username("jdupond")
+    assert found is not None and str(found.uuid) == user.uuid
+
+
+@pytest.mark.unit
+def test_a_deleted_user_is_not_found(real_users):
+    user = _saved_user(real_users, "jdupont")
+    assert real_users.find_entry_by_username("jdupont") is not None  # builds the index
+
+    user.delete()
+
+    assert real_users.find_entry_by_username("jdupont") is None
+
+
+@pytest.mark.unit
+def test_csv_import_creates_a_user_once_for_two_rows_of_the_same_new_id(real_users, tmp_path):
+    """The second row finds the entry the first one created"""
+    _import(real_users, tmp_path, [CSV_HEADER, "jdupont;Jean;0;", "JDupont;Jean Dupont;0;"])
+
+    assert [name for name in _usernames_in_group(real_users) if name.upper() == "JDUPONT"] == ["JDupont"]
+    reloaded = _reloaded_user("jdupont")
+    assert reloaded.exists and reloaded.display_name == "Jean Dupont"
+
+
+@pytest.mark.unit
+def test_users_created_by_a_csv_import_are_found(real_users, tmp_path):
+    assert real_users.find_entry_by_username("jdupont") is None  # builds the index
+
+    _import(real_users, tmp_path, [CSV_HEADER, "jdupont;Jean;0;", "mmartin;Marie;0;"])
+
+    assert real_users.find_entry_by_username("jdupont") is not None
+    assert real_users.find_entry_by_username("mmartin") is not None
+
+
+@pytest.mark.unit
+def test_a_user_saved_by_another_instance_is_found_in_the_reloaded_database(real_users):
+    """The entry found belongs to the reloaded tree, never to the previous one: a change to it is saved"""
+    assert real_users.find_entry_by_username("jdupont") is None  # builds the index
+    _saved_user(Users(Kee(password=TEST_DB_PASSWORD)), "jdupont")
+
+    assert real_users.find_entry_by_username("jdupont") is None  # not reloaded yet
+    real_users.open_db(reload=True)
+    found = real_users.find_entry_by_username("jdupont")
+
+    assert found is not None
+    found.title = "Changed"
+    real_users.kee.save_db()
+    assert _reloaded_user("jdupont").display_name == "Changed"
+
+
+@pytest.mark.unit
+def test_a_lookup_no_longer_goes_through_every_entry(real_users, monkeypatch):
+    """Looking a user up at every request mustn't cost more with more users"""
+    _saved_user(real_users, "jdupont")
+    assert real_users.find_entry_by_username("jdupont") is not None  # builds the index
+
+    def no_scan(_group):
+        pytest.fail("the entries of the group were gone through")
+
+    monkeypatch.setattr(Group, "entries", property(no_scan))
+
+    assert real_users.find_entry_by_username("JDUPONT") is not None
+    assert real_users.find_entry_by_username("unknown") is None

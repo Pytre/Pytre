@@ -125,6 +125,7 @@ class Users:
 
         self.groups: set[str] = set()
         self.attribs_cust: list[str] = list()  # attributes not predefined
+        self._by_username: tuple[Group, dict[str, list[Entry]]] | None = None  # see _entries_by_username()
 
         self.get_all_groups()
 
@@ -136,6 +137,9 @@ class Users:
         self.kee_servers_grp = self.kee.grp_servers
         return True
 
+    # ------------------------------------------------------------------------------------------
+    # reading the users, their groups and custom attributes
+    # ------------------------------------------------------------------------------------------
     def users_admin_exists(self, reload: bool = False) -> bool:
         if self.kee_grp is None:
             raise ValueError("No KeePass group selected, cannot detect if admin exists")
@@ -212,6 +216,9 @@ class Users:
 
         return attribs_set
 
+    # ------------------------------------------------------------------------------------------
+    # adding or removing groups and custom attributes on several users
+    # ------------------------------------------------------------------------------------------
     def users_add_groups(self, user_uuids: list[str] | tuple[str, ...], groups: list[str]):
         if self.kee_grp is None:
             raise ValueError("No KeePass group selected, cannot add users groups")
@@ -306,6 +313,9 @@ class Users:
 
         self.attribs_cust = [attr for attr in self.attribs_cust if attr not in fields]
 
+    # ------------------------------------------------------------------------------------------
+    # CSV import and export
+    # ------------------------------------------------------------------------------------------
     def csv_import(self, filepath: Path | str, delimiter: str = ";", quotechar: str = '"') -> bool:
         if self.kee_grp is None:
             raise ValueError("No KeePass group selected, cannot import users")
@@ -368,9 +378,13 @@ class Users:
                     log(f"Row {row_num} ignored: id is missing", logging.WARNING)
                     continue
 
-                # create or retrieve db entry
-                u_entry = self.find_entry_by_username(username) or self.kee.db.add_entry(self.kee_grp, "", "", "")
-                u_entry.username = username
+                # create or retrieve db entry, an entry created by an earlier row of the file included
+                u_entry = self.find_entry_by_username(username)
+                if u_entry is None:
+                    u_entry = self.kee.db.add_entry(self.kee_grp, "", username, "")
+                    self._index_new_entry(u_entry)
+                elif u_entry.username != username:
+                    u_entry.username = username
 
                 # update standard and optional infos
                 u_entry.title = row.get(UserField.DISPLAY_NAME.csv_header, "").strip()
@@ -537,47 +551,49 @@ class Users:
 
         return True
 
-    @staticmethod
-    def get_current_username() -> str:
-        """Account of the session running the app, prefixed by its DNS domain if any, e.g. corp.example.com\\name.
-        Asked to the system, never to the environment vars as they can be set to anything before the app starts."""
-        if sys.platform != "win32":
-            import pwd  # not on Windows
+    # ------------------------------------------------------------------------------------------
+    # index of the entries by username, used by find_entry_by_username()
+    # ------------------------------------------------------------------------------------------
+    def _entries_by_username(self) -> dict[str, list[Entry]]:
+        """Entries of the users group by upper-cased username, in the group's order: looking a user up at every
+        request mustn't go through every entry. Built again once the group is another one (tree reloaded or
+        replaced) or after _reset_username_index()."""
+        if self.kee_grp is None:
+            raise ValueError("No KeePass group selected, cannot build entries by username")
 
-            return pwd.getpwuid(os.getuid()).pw_name
-        else:
-            # DNS domain\name of a domain account, name alone of a local account, as the security token of the process
-            # tells Windows - the token was set when the session opened, the user can't change it
-            import ctypes  # Windows only for WinDLL
-            from ctypes import wintypes
+        index = self._by_username
+        if index is None or index[0] is not self.kee_grp:
+            entries: dict[str, list[Entry]] = {}
 
-            # domain account: GetUserNameExW(NameDnsDomain), failing for a local account which has no DNS domain
-            name_dns_domain = 12  # EXTENDED_NAME_FORMAT
-            secur32 = ctypes.WinDLL("secur32", use_last_error=True)
-            size = wintypes.ULONG(0)
-            secur32.GetUserNameExW(name_dns_domain, None, ctypes.byref(size))  # sets the size needed
-            if size.value:
-                buffer = ctypes.create_unicode_buffer(size.value)
-                if secur32.GetUserNameExW(name_dns_domain, buffer, ctypes.byref(size)):
-                    return buffer.value
+            for entry in self.kee_grp.entries:
+                if entry.username:
+                    entries.setdefault(entry.username.upper(), []).append(entry)
 
-            # local account: GetUserNameW
-            advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-            size = wintypes.DWORD(0)
-            advapi32.GetUserNameW(None, ctypes.byref(size))  # sets the size needed
-            buffer = ctypes.create_unicode_buffer(size.value)
-            if not advapi32.GetUserNameW(buffer, ctypes.byref(size)):
-                raise OSError(ctypes.get_last_error(), "The account of the session couldn't be read")
-            return buffer.value
+            index = (self.kee_grp, entries)
+            self._by_username = index  # at once: another thread sees previous index or this one
 
+        return index[1]
+
+    def _index_new_entry(self, entry: Entry) -> None:
+        """Adds `entry`, just created with its username, to the index if it's built: otherwise it's built from the
+        group, `entry` included"""
+        index = self._by_username
+        if index is not None and index[0] is self.kee_grp and entry.username:
+            index[1].setdefault(entry.username.upper(), []).append(entry)
+
+    def _reset_username_index(self) -> None:
+        """To call once an entry is renamed or deleted: the index is built again at the next lookup"""
+        self._by_username = None
+
+    # ------------------------------------------------------------------------------------------
+    # finding users by username, uuid, SSO login or OIDC link
+    # ------------------------------------------------------------------------------------------
     def find_entry_by_username(self, username: str, exclude_uuid: str = "") -> Entry | None:
         if self.kee_grp is None:
             raise ValueError("No KeePass group selected, cannot find user entry by username")
 
-        for entry in self.kee_grp.entries:
-            if str(entry.uuid) == exclude_uuid:
-                continue
-            if entry.username and username.upper() == entry.username.upper():
+        for entry in self._entries_by_username().get(username.upper(), []):
+            if not exclude_uuid or str(entry.uuid) != exclude_uuid:
                 return entry
 
         return None
@@ -641,6 +657,9 @@ class Users:
 
         return users
 
+    # ------------------------------------------------------------------------------------------
+    # moving the users of an SSO provider to another issuer
+    # ------------------------------------------------------------------------------------------
     def replace_oidc_issuer(self, old_issuer: str, new_issuer: str | None) -> int:
         """Moves the OIDC links with `old_issuer` to `new_issuer`, keeping their sub - the refresh token and last
         verification are reset, they were issued by the old issuer. With `new_issuer` None the links are removed.
@@ -671,6 +690,45 @@ class Users:
                     f"'{owner.username}' with this issuer"
                 )
 
+    # ------------------------------------------------------------------------------------------
+    # account of the session running the app
+    # ------------------------------------------------------------------------------------------
+    @staticmethod
+    def get_current_username() -> str:
+        """Account of the session running the app, prefixed by its DNS domain if any, e.g. corp.example.com\\name.
+        Asked to the system, never to the environment vars as they can be set to anything before the app starts."""
+        if sys.platform != "win32":
+            import pwd  # not on Windows
+
+            return pwd.getpwuid(os.getuid()).pw_name
+        else:
+            # DNS domain\name of a domain account, name alone of a local account, as the security token of the process
+            # tells Windows - the token was set when the session opened, the user can't change it
+            import ctypes  # Windows only for WinDLL
+            from ctypes import wintypes
+
+            # domain account: GetUserNameExW(NameDnsDomain), failing for a local account which has no DNS domain
+            name_dns_domain = 12  # EXTENDED_NAME_FORMAT
+            secur32 = ctypes.WinDLL("secur32", use_last_error=True)
+            size = wintypes.ULONG(0)
+            secur32.GetUserNameExW(name_dns_domain, None, ctypes.byref(size))  # sets the size needed
+            if size.value:
+                buffer = ctypes.create_unicode_buffer(size.value)
+                if secur32.GetUserNameExW(name_dns_domain, buffer, ctypes.byref(size)):
+                    return buffer.value
+
+            # local account: GetUserNameW
+            advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+            size = wintypes.DWORD(0)
+            advapi32.GetUserNameW(None, ctypes.byref(size))  # sets the size needed
+            buffer = ctypes.create_unicode_buffer(size.value)
+            if not advapi32.GetUserNameW(buffer, ctypes.byref(size)):
+                raise OSError(ctypes.get_last_error(), "The account of the session couldn't be read")
+            return buffer.value
+
+    # ------------------------------------------------------------------------------------------
+    # snapshot for the audit log
+    # ------------------------------------------------------------------------------------------
     def audit_snapshot(self) -> dict[str, dict[str, Any]]:
         """uuid -> User.audit_fields() of every user, to find the ones a bulk action changed"""
         return {user.uuid: user.audit_fields() for user in self.get_all_users(reload=False)}
@@ -912,7 +970,11 @@ class User:
             raise TypeError("Unexpected type from find_entries() with first=True")
 
         # Update entry
+        renamed = (u_entry.username or "").upper() != self.username.upper()  # a new entry has no username yet
         u_entry.username = self.username
+        if renamed:
+            self.users._reset_username_index()
+
         u_entry.password = self._pwd_hash
         u_entry.title = self.display_name
 
@@ -956,6 +1018,7 @@ class User:
             raise TypeError("Unexpected type from find_entries() with first=True")
 
         u_entry.delete()
+        self.users._reset_username_index()
         self.users.kee.save_db()
 
     def export_infos_for_remote(self) -> dict:

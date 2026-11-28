@@ -48,6 +48,7 @@ class Kee:
         self.grp_servers: Group | None = None
         self.grp_users: Group | None = None
         self.grp_oidc: Group | None = None
+        self._tree: object | None = None  # tree the groups were found in, see _find_groups()
 
         if not self.password:
             self.password = self.pwd_get()
@@ -74,10 +75,8 @@ class Kee:
             self.access_count += 1
             log(f"Database reloaded, access count : {self.access_count}", logging.DEBUG)
 
-        self.grp_settings = self._get_group(KeeGroup.SETTINGS.value)
-        self.grp_servers = self._get_group(KeeGroup.SERVERS.value)
-        self.grp_users = self._get_group(KeeGroup.USERS.value)
-        self.grp_oidc = self._get_group(KeeGroup.OIDC.value)
+        if self.db is None or self.db.tree is not self._tree:
+            self._find_groups()
 
     def save_db(self, discard_on_failure: bool = True) -> None:
         """Raises OSError if write failed. Unsaved changes are discarded unless `discard_on_failure` is False."""
@@ -151,6 +150,19 @@ class Kee:
 
         if self._uses_key_file:
             crypted_file_pwd_change(new_password)
+
+    def _find_groups(self) -> None:
+        """Finds the groups, created if missing. Kept until the tree is replaced (opening, reload, another database):
+        finding a group searches the whole tree."""
+        if self.db is None:
+            raise ValueError("Can't retrieve the groups without an opened database.")
+
+        self.grp_settings = self._get_group(KeeGroup.SETTINGS.value)
+        self.grp_servers = self._get_group(KeeGroup.SERVERS.value)
+        self.grp_users = self._get_group(KeeGroup.USERS.value)
+        self.grp_oidc = self._get_group(KeeGroup.OIDC.value)
+
+        self._tree = self.db.tree
 
     def _get_group(self, name: str) -> Group:
         """Return database group. If it doesn't exist it will be created."""

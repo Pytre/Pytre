@@ -11,11 +11,14 @@ from Pytre_Core.context import UserContext
 from Pytre_Core.remotes import Remote
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.remotes import RemoteAddress
+from Pytre_Core.remotes import RemoteRequestError
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.sql_query.query import Query
+import Pytre_Core.sql_query.loader as loader
 from Pytre_Core.sql_query.loader import (
     _is_query_authorized,
-    get_queries,
+    load_local_queries,
+    load_remote_queries,
     filter_queries,
     orphan_queries,
     load_files,
@@ -71,38 +74,56 @@ def mock_user_ctx(mock_user, mock_user_prefs):
 
 
 # ================================================================================
-# get_queries / filter_queries / orphan_queries Tests
+# load_local_queries / filter_queries / orphan_queries Tests
 # ================================================================================
 
 
 @pytest.mark.unit
-def test_get_queries_raises_for_nonexistent_folder(mock_app_ctx, mock_user_ctx):
-    with pytest.raises(ValueError, match="n'a pas été trouvé"):
-        get_queries(mock_app_ctx, mock_user_ctx, Path("/nonexistent/folder"))
+def test_load_local_queries_gives_the_error_of_a_nonexistent_folder(mock_app_ctx, mock_user_ctx):
+    load = load_local_queries(mock_app_ctx, mock_user_ctx, Path("/nonexistent/folder"))
+
+    assert load.queries == []
+    assert len(load.errors) == 1
+    assert "n'a pas été trouvé" in load.errors[0]
 
 
 @pytest.mark.unit
-def test_get_queries_collects_and_sorts(mock_app_ctx, mock_user_ctx, tmp_path):
+def test_load_local_queries_never_raises(mock_app_ctx, mock_user_ctx, tmp_path, monkeypatch):
+    """A caller waiting for it in another thread must always get an answer"""
+
+    def boom(*_args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(loader, "build_queries_from_parsers", boom)
+
+    load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+
+    assert load.queries == []
+    assert load.errors == ["boom"]
+
+
+@pytest.mark.unit
+def test_load_local_queries_collects_and_sorts(mock_app_ctx, mock_user_ctx, tmp_path):
     for name, code in [("b", "BQUERY"), ("a", "AQUERY")]:
         (tmp_path / f"{name}.sql").write_text(f"/*\ncode: {code}\n*/\nSELECT 1")
 
-    queries, errors = get_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+    load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
 
-    assert errors == []
-    assert [q.name for q in queries] == ["AQUERY", "BQUERY"]
+    assert load.errors == []
+    assert [q.name for q in load.queries] == ["AQUERY", "BQUERY"]
 
 
 @pytest.mark.unit
-def test_get_queries_collects_errors_without_blocking(mock_app_ctx, mock_user_ctx, tmp_path):
+def test_load_local_queries_collects_errors_without_blocking(mock_app_ctx, mock_user_ctx, tmp_path):
     (tmp_path / "good.sql").write_text("/*\ncode: GOOD\n*/\nSELECT 1")
     (tmp_path / "bad.sql").write_text("/*\ncode: BAD\n*/\nDECLARE\n@!X as int = 1  -- Desc|ENTRY\n;\nSELECT 1")
 
-    queries, errors = get_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+    load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
 
-    assert len(queries) == 1
-    assert queries[0].name == "GOOD"
-    assert len(errors) == 1
-    assert "bad.sql" in errors[0]
+    assert len(load.queries) == 1
+    assert load.queries[0].name == "GOOD"
+    assert len(load.errors) == 1
+    assert "bad.sql" in load.errors[0]
 
 
 @pytest.mark.unit
@@ -275,16 +296,16 @@ def test_orphan_queries_ignores_unexpected_errors(mock_app_ctx, mock_user_ctx, t
 
 
 @pytest.mark.unit
-def test_get_queries_collects_unexpected_errors(mock_app_ctx, mock_user_ctx, tmp_path):
+def test_load_local_queries_collects_unexpected_errors(mock_app_ctx, mock_user_ctx, tmp_path):
     """A file that can't even be parsed as a query should end up in errors, not raised"""
     weird = tmp_path / "weird.sql"
     weird.mkdir()
 
-    queries, errors = get_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+    load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
 
-    assert queries == []
-    assert len(errors) == 1
-    assert "weird.sql" in errors[0]
+    assert load.queries == []
+    assert len(load.errors) == 1
+    assert "weird.sql" in load.errors[0]
 
 
 # ================================================================================
@@ -424,9 +445,9 @@ def _user_info_mock(ctx: UserContext) -> Mock:
 def _serialize_user_info_query_into(remote_server, mock_app_ctx, builder_ctx, tmp_path):
     """Builds the query with `builder_ctx` (the "server", whose user knows dept) and serializes it into remote_server"""
     (tmp_path / "user_info_query.sql").write_text(_USER_INFO_QUERY, encoding="utf-8")
-    server_queries, load_errors = get_queries(mock_app_ctx, builder_ctx, tmp_path)
-    assert load_errors == []
-    remote_server.serialized_queries = [q.serialize() for q in server_queries]
+    server_load = load_local_queries(mock_app_ctx, builder_ctx, tmp_path)
+    assert server_load.errors == []
+    remote_server.serialized_queries = [q.serialize() for q in server_load.queries]
 
 
 @pytest.mark.unit
@@ -451,9 +472,9 @@ def test_build_queries_from_remote_resolves_user_info_with_the_remote_user(
 def test_build_queries_from_remote_collects_and_sorts(mock_app_ctx, mock_user_ctx, remote_server, tmp_path):
     for name, code in [("b", "BQUERY"), ("a", "AQUERY")]:
         (tmp_path / f"{name}.sql").write_text(f"/*\ncode: {code}\n*/\nSELECT 1")
-    local_queries, load_errors = get_queries(mock_app_ctx, mock_user_ctx, tmp_path)
-    assert load_errors == []
-    remote_server.serialized_queries = [q.serialize() for q in local_queries]
+    local_load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+    assert local_load.errors == []
+    remote_server.serialized_queries = [q.serialize() for q in local_load.queries]
 
     queries, errors = build_queries_from_remote(mock_app_ctx, mock_user_ctx, remote_server)
 
@@ -467,9 +488,9 @@ def test_build_queries_from_remote_collects_errors_without_blocking(
     mock_app_ctx, mock_user_ctx, remote_server, tmp_path
 ):
     (tmp_path / "good.sql").write_text("/*\ncode: GOOD\n*/\nSELECT 1")
-    local_queries, load_errors = get_queries(mock_app_ctx, mock_user_ctx, tmp_path)
-    assert load_errors == []
-    good_data = local_queries[0].serialize()
+    local_load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+    assert local_load.errors == []
+    good_data = local_load.queries[0].serialize()
     bad_data = {"name": "BAD"}  # missing required keys - KeyError while deserializing
     remote_server.serialized_queries = [good_data, bad_data]
 
@@ -479,3 +500,120 @@ def test_build_queries_from_remote_collects_errors_without_blocking(
     assert queries[0].name == "GOOD"
     assert len(errors) == 1
     assert remote_server.id_on_remote in errors[0]
+
+
+# ================================================================================
+# load_remote_queries Tests
+# ================================================================================
+
+
+def _serialized_queries(mock_app_ctx, mock_user_ctx, tmp_path, *codes: str) -> list[dict]:
+    """Queries as a remote server serializes them, one per code"""
+    for code in codes:
+        (tmp_path / f"{code.lower()}.sql").write_text(f"/*\ncode: {code}\n*/\nSELECT 1")
+    load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+    assert load.errors == []
+    return [q.serialize() for q in load.queries]
+
+
+def _remote_answering(monkeypatch, remote_server: RemoteServer, serialized: list[dict]) -> list:
+    """The remote server answers `serialized`, as RemoteServer.get_serialized_queries() on success. Returns the list
+    of the display formats it was asked with."""
+    calls: list = []
+
+    def answer(display_format):
+        calls.append(display_format)
+        remote_server.last_error = None
+        remote_server.serialized_queries = serialized
+        return serialized
+
+    monkeypatch.setattr(remote_server, "get_serialized_queries", answer)
+    return calls
+
+
+def _remote_failing(monkeypatch, remote_server: RemoteServer, error: RemoteRequestError) -> None:
+    """The remote server can't answer, as RemoteServer.get_serialized_queries() on failure: previous list kept"""
+
+    def fail(_display_format):
+        remote_server.last_error = error
+        return remote_server.serialized_queries
+
+    monkeypatch.setattr(remote_server, "get_serialized_queries", fail)
+
+
+@pytest.mark.unit
+def test_load_remote_queries_builds_the_queries_the_remote_answers(
+    mock_app_ctx, mock_user_ctx, remote_server, tmp_path, monkeypatch
+):
+    serialized = _serialized_queries(mock_app_ctx, mock_user_ctx, tmp_path, "BQUERY", "AQUERY")
+    calls = _remote_answering(monkeypatch, remote_server, serialized)
+
+    load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    assert calls == [mock_user_ctx.display_format]
+    assert [q.name for q in load.queries] == ["AQUERY", "BQUERY"]
+    assert all(q.remote_server is remote_server for q in load.queries)
+    assert load.errors == []
+    assert load.remote_server is remote_server
+    assert load.remote_error is None
+    assert load.remote_error_msg == ""
+
+
+@pytest.mark.unit
+def test_load_remote_queries_collects_the_queries_not_built(
+    mock_app_ctx, mock_user_ctx, remote_server, tmp_path, monkeypatch
+):
+    serialized = _serialized_queries(mock_app_ctx, mock_user_ctx, tmp_path, "GOOD")
+    _remote_answering(monkeypatch, remote_server, serialized + [{"name": "BAD"}])
+
+    load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    assert [q.name for q in load.queries] == ["GOOD"]
+    assert len(load.errors) == 1
+    assert load.remote_error is None
+
+
+@pytest.mark.unit
+def test_load_remote_queries_keeps_the_previous_queries_of_a_remote_unable_to_answer(
+    mock_app_ctx, mock_user_ctx, remote_server, tmp_path, monkeypatch
+):
+    remote_server.serialized_queries = _serialized_queries(mock_app_ctx, mock_user_ctx, tmp_path, "PREVIOUS")
+    error = RemoteRequestError("server unreachable")
+    _remote_failing(monkeypatch, remote_server, error)
+
+    load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    assert [q.name for q in load.queries] == ["PREVIOUS"]
+    assert load.errors == []
+    assert load.remote_error is error
+    assert load.remote_error_msg == "La remote n'a pas réussi à se connecter à Remote Server :\nserver unreachable"
+
+
+@pytest.mark.unit
+def test_remote_error_msg_names_the_server_by_its_id_without_description(
+    mock_app_ctx, mock_user_ctx, remote_server, monkeypatch
+):
+    remote_server.description = ""
+    _remote_failing(monkeypatch, remote_server, RemoteRequestError("server unreachable"))
+
+    load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    assert load.remote_error_msg == "La remote n'a pas réussi à se connecter à REMOTE_SRV :\nserver unreachable"
+
+
+@pytest.mark.unit
+def test_load_remote_queries_never_raises(mock_app_ctx, mock_user_ctx, remote_server, monkeypatch):
+    """A caller waiting for it in another thread must always get an answer"""
+
+    def boom(_display_format):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(remote_server, "get_serialized_queries", boom)
+
+    load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    assert load.queries == []
+    assert load.errors == ["boom"]
+    assert load.remote_server is remote_server
+    assert load.remote_error is None
+    assert load.remote_error_msg == ""

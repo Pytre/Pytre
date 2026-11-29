@@ -24,7 +24,14 @@ from Pytre_Core.user_prefs import PrefEnum
 from Pytre_Core.users import AuthType
 
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.loader import build_queries_from_remote, get_queries, orphan_queries, filter_queries
+from Pytre_Core.sql_query.loader import (
+    QueriesLoad,
+    RemoteQueriesLoad,
+    load_local_queries,
+    load_remote_queries,
+    orphan_queries,
+    filter_queries,
+)
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.InputDialog import InputDialog
@@ -53,7 +60,7 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 
 
 class App(tk.Toplevel):
-    def __init__(self, mode: AppMode = AppMode.CLIENT):
+    def __init__(self, mode: AppMode = AppMode.CLIENT) -> None:
         super().__init__()
 
         assert isinstance(self.master, tk.Tk)
@@ -73,7 +80,7 @@ class App(tk.Toplevel):
         self.queries_by_remote_server: dict[str, list[Query]] = {}
         self.queries_all_local: list[Query] = []
         self.queries: list[Query] = []
-        self.query: Query | None = Query(self.app_ctx, self.user_ctx)
+        self.query: Query | None = None
 
         self.setup_app_identity()
         self.check_database_access()
@@ -112,13 +119,16 @@ class App(tk.Toplevel):
 
         self.cache_folder_cleanup()
 
+    # ------------------------------------------------------------------------------------------
+    # Errors and startup checks
+    # ------------------------------------------------------------------------------------------
     def on_callback_error(self, exc_type: type[BaseException], exc: BaseException, tb: TracebackType | None) -> None:
         """Handles and exposes an error no callback handled."""
         details = "".join(traceback.format_exception(exc_type, exc, tb))
         log(f"Unhandled error in a callback:\n{details}", logging.ERROR)
         messagebox.showerror(title="Erreur inattendue", message=str(exc))
 
-    def check_database_access(self, max_attempts=5):
+    def check_database_access(self, max_attempts=5) -> None:
         if not self.app_ctx.acts_as_server:
             return
 
@@ -153,7 +163,7 @@ class App(tk.Toplevel):
         self.app_exit()
         raise SystemExit
 
-    def ensure_admin_exists(self):
+    def ensure_admin_exists(self) -> None:
         if self.app_ctx.acts_as_server and not self.app_ctx.users.users_admin_exists():
             msg = (
                 "Aucun administrateur n'existe !\n"
@@ -170,7 +180,7 @@ class App(tk.Toplevel):
                 self.user_ctx.user.admin = False
                 messagebox.showerror(title="Base créée", message=f"Echec de l'ajout de l'administrateur :\n{e}")
 
-    def check_user_access(self):
+    def check_user_access(self) -> None:
         if not self.user_ctx.user.is_authorized:
             messagebox.showerror(
                 "Erreur",
@@ -182,7 +192,7 @@ class App(tk.Toplevel):
             self.app_exit()
             raise SystemExit
 
-    def check_min_version(self):
+    def check_min_version(self) -> None:
         if not self.app_ctx.acts_as_server:
             return  # version is controlled from the queries folder, which only exists in hybrid mode
 
@@ -247,7 +257,7 @@ class App(tk.Toplevel):
                 parent=self,
             )
 
-    def cache_folder_cleanup(self):
+    def cache_folder_cleanup(self) -> None:
         cache_folder = get_cache_folder()
         cache_number_of_days = self.user_ctx.user_prefs.get(PrefEnum.CACHE_DAYS)
 
@@ -256,12 +266,12 @@ class App(tk.Toplevel):
             delete_files(files)
 
     # ------------------------------------------------------------------------------------------
-    # Définition de l'identité de l'appli et des styles / thème
+    # App identity, style and theme
     # ------------------------------------------------------------------------------------------
     def get_default_title(self) -> str:
         return f"{APP_NAME}"
 
-    def setup_app_identity(self):
+    def setup_app_identity(self) -> None:
         self.title(self.get_default_title())
 
         if sys.platform == "win32":  # a standard .ico: Tk takes its 16 and 32 px images, for every window
@@ -274,7 +284,7 @@ class App(tk.Toplevel):
             self.iconphoto(True, *self.icon_imgs)
             self.console_app.iconphoto(True, *self.icon_imgs)  # setting icon for console is also needed
 
-    def setup_style(self):
+    def setup_style(self) -> None:
         set_theme(self)
         default_font = font.nametofont("TkDefaultFont")
         self.font_family = default_font.actual("family")
@@ -284,9 +294,9 @@ class App(tk.Toplevel):
         ttk.Style(self).configure(self.s_header, font=(self.font_family, self.font_size, "bold"))
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI creation
     # ------------------------------------------------------------------------------------------
-    def setup_ui(self):
+    def setup_ui(self) -> None:
         self.minsize(width=1020, height=740)
         self.resizable(True, True)
 
@@ -303,7 +313,7 @@ class App(tk.Toplevel):
 
         self.setup_ui_position()
 
-    def setup_ui_menu(self):
+    def setup_ui_menu(self) -> None:
         menubar = tk.Menu(self)
         self.config(menu=menubar)
 
@@ -363,11 +373,11 @@ class App(tk.Toplevel):
                 menus.extend([menu_admin, self.menu_admin_queries])
             set_menus(menus)
 
-    def setup_ui_paned_window(self):
+    def setup_ui_paned_window(self) -> None:
         self.paned_window = ttk.PanedWindow(self, orient="horizontal")
         self.paned_window.grid(row=0, column=0, padx=5, pady=5, sticky="nswe")
 
-    def setup_ui_left_frame(self):
+    def setup_ui_left_frame(self) -> None:
         self.left_frame = ttk.Frame(self.paned_window, padding=1, borderwidth=2)
         self.left_frame.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
 
@@ -409,7 +419,7 @@ class App(tk.Toplevel):
         self.left_frame.columnconfigure(1, weight=1)
         self.left_frame.columnconfigure(3, weight=5)
 
-    def setup_ui_right_frame(self):
+    def setup_ui_right_frame(self) -> None:
         self.right_frame = ttk.Frame(self.paned_window, padding=0, borderwidth=2)
         self.right_frame.grid(row=0, column=1, padx=0, pady=0, sticky="nswe")
         self.right_frame.rowconfigure(0, weight=1)
@@ -423,17 +433,17 @@ class App(tk.Toplevel):
         self.right_panned.add(self.params_frame, weight=1)
         self.right_panned.add(self.output_and_btn_frame, weight=0)
 
-    def setup_ui_right_panned(self):
+    def setup_ui_right_panned(self) -> None:
         self.right_panned = ttk.PanedWindow(self.right_frame, orient="vertical")
         self.right_panned.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
         self.right_panned.rowconfigure(0, weight=1)
         self.right_panned.columnconfigure(0, weight=1)
 
-    def setup_ui_params(self):
+    def setup_ui_params(self) -> None:
         self.params_frame = ParamsFrame(self.right_panned, output=self, title_style=self.s_header)
         self.params_frame.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
 
-    def setup_ui_output_and_btn(self):
+    def setup_ui_output_and_btn(self) -> None:
         self.output_and_btn_frame = ttk.Frame(self.right_panned, borderwidth=0)
         self.output_and_btn_frame.grid(row=1, column=0, padx=0, pady=0, sticky="nswe")
 
@@ -444,7 +454,7 @@ class App(tk.Toplevel):
         self.output_and_btn_frame.rowconfigure(1, weight=0)
         self.output_and_btn_frame.columnconfigure(0, weight=1)
 
-    def setup_ui_output(self):
+    def setup_ui_output(self) -> None:
         self.output_frame = ttk.LabelFrame(self.output_and_btn_frame, borderwidth=2)
         self.output_label = ttk.Label(self.output_frame, text="Messages / Fenêtre d'execution", style=self.s_header)
         self.output_frame.config(labelwidget=self.output_label)
@@ -478,7 +488,7 @@ class App(tk.Toplevel):
         # add context menu
         ui_utils.textbox_ctx_menu(self.output_textbox)
 
-    def setup_ui_btn(self):
+    def setup_ui_btn(self) -> None:
         self.btn_frame = ttk.Frame(self.output_and_btn_frame, borderwidth=2)
         self.btn_frame.grid(row=1, column=0, padx=0, pady=0, sticky="nswe")
 
@@ -496,16 +506,16 @@ class App(tk.Toplevel):
             my_weight = 1 if column == 1 else 0
             self.btn_frame.columnconfigure(column, weight=my_weight)
 
-    def setup_ui_position(self):
+    def setup_ui_position(self) -> None:
         if not sys.platform == "win32":
             self.geometry("1100x750")
 
         ui_utils.ui_center(self)
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
-    def setup_events_binds(self):
+    def setup_events_binds(self) -> None:
         self.servers_cb.bind("<<ComboboxSelected>>", lambda _: self.queries_filter())
         self.servers_cb.bind("<FocusOut>", lambda _: self.servers_cb.selection_clear())
         self.queries_entry_filter.bind("<KeyRelease>", lambda _: self.queries_filter(self.queries_filter_text.get()))
@@ -515,9 +525,9 @@ class App(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
 
     # ------------------------------------------------------------------------------------------
-    # Verrouillage / Déverrouillage de l'UI
+    # Lock / Unlock UI
     # ------------------------------------------------------------------------------------------
-    def lock_ui(self, query_exec: bool = False):
+    def lock_ui(self, query_exec: bool = False) -> None:
         if query_exec:
             self.menu_query.entryconfig("Executer", label="Interrompre")
             self.btn_execute["text"] = "Interrompre"
@@ -533,7 +543,7 @@ class App(tk.Toplevel):
         self.queries_tree["selectmode"] = "none"
         self.params_frame.set_enabled(False)
 
-    def unlock_ui(self, query_exec: bool = False):
+    def unlock_ui(self, query_exec: bool = False) -> None:
         if query_exec:
             self.menu_query.entryconfig("Interrompre", label="Executer")
             self.btn_execute["text"] = "Executer"
@@ -550,7 +560,7 @@ class App(tk.Toplevel):
         self.params_frame.set_enabled(True)
 
     # ------------------------------------------------------------------------------------------
-    # Traitements
+    # Loading of the queries, the servers and the logins to the remotes
     # ------------------------------------------------------------------------------------------
     def refresh_queries(
         self,
@@ -558,7 +568,7 @@ class App(tk.Toplevel):
         reload_remotes: bool = False,
         remote_server: RemoteServer | None = None,
         hide_end_msg: bool = False,
-    ):
+    ) -> None:
         """If `remote_server` is given, `reload_servers` / `reload_remotes` are ignored and refresh_servers()
         is skipped (the servers list itself isn't touched). Only that remote server's own queries
         are fetched via a HTTP call that always happens regardless of any cache."""
@@ -567,116 +577,116 @@ class App(tk.Toplevel):
 
         self.lock_ui()
         self.params_frame.clear()
-        self.query = Query(self.app_ctx, self.user_ctx)
+        self.query = None
         self.output_msg("")
         self.queries_filter_text.set("")
 
         remote_target = remote_server
         refresh_local = remote_server is None and self.app_ctx.acts_as_server
-        first_load = self._queries_first_load
-        at_startup = self._queries_first_load  # first_load is also true for a remote server loaded for the first time
+        at_startup = self._queries_first_load
+        first_remote_load = remote_server is not None and remote_server.id not in self.queries_by_remote_server
 
-        if remote_server:
-            first_load = first_load or self.queries_by_remote_server.get(remote_server.id, None) is None
-        else:
+        if not remote_server:
             self.refresh_servers(reload_servers, reload_remotes)
             if reload_remotes:
                 self.queries_by_remote_server = {}  # reset remotes queries cache
                 current_server = self.servers_dict.get(self.server_id)
                 remote_target = current_server if isinstance(current_server, RemoteServer) else None
 
-        def worker():
-            queries_local, queries_remote = {}, {}
-            errors_local, errors_remote = {}, {}
+        def worker() -> None:
+            local_load: QueriesLoad | None = None
+            remote_load: RemoteQueriesLoad | None = None
 
             if refresh_local:
-                try:
-                    folder = self.app_ctx.settings.queries_folder
-                    q, e = get_queries(self.app_ctx, self.user_ctx, folder)
-                    queries_local, errors_local = {"local": q}, {"local": e}
-                except Exception as e:
-                    queries_local, errors_local = {"local": []}, {"local": [str(e)]}
+                local_load = load_local_queries(self.app_ctx, self.user_ctx, self.app_ctx.settings.queries_folder)
 
             if remote_target:
-                try:
-                    remote_target.get_serialized_queries(self.user_ctx.display_format)
-                    q, e = build_queries_from_remote(self.app_ctx, self.user_ctx, remote_target)
+                remote_load = load_remote_queries(self.app_ctx, self.user_ctx, remote_target)
 
-                    remote_id = remote_target.description or remote_target.id_on_remote
-                    msg_prefix = f"La remote n'a pas réussi à se connecter à {remote_id} :\n"
-                    last_error = f"{msg_prefix}{remote_target.last_error}" if remote_target.last_error else ""
+            result_queue.put((local_load, remote_load))  # back to the main thread to update the UI
 
-                    queries_remote, errors_remote = {"remote": q}, {"remote": e, "cnx_error": last_error}
-                except Exception as e:
-                    queries_remote, errors_remote = {"remote": []}, {"remote": [str(e)]}
+        def refresh_end(local_load: QueriesLoad | None, remote_load: RemoteQueriesLoad | None) -> None:
+            self._queries_load_store(local_load, remote_load)  # update queries lists and reload
 
-            # retour dans le thread principal pour mettre à jour l'UI et finaliser
-            result_queue.put((queries_local | queries_remote, errors_local | errors_remote))
+            if self._queries_first_load:  # tells a client without any remote how to add one and offers the logins
+                self._queries_after_first_load()
 
-        def refresh_end(queries: dict, errors: dict):
-            # mise à jour des listes de query et rechargement
-            if refresh_local:
-                self.queries_all_local = queries.get("local", [])
+            self._queries_load_show_errors(local_load, remote_load, reload_remotes)
 
-            if remote_target:
-                self.queries_by_remote_server[remote_target.id] = queries.get("remote", [])
-
-            self.queries_filter()
-            self.tree_autosize()
-
-            # signaler l'absence de remote en mode client si initialisation de l'appli
-            if self._queries_first_load:
-                self._queries_first_load = False
-
-                if not self.app_ctx.acts_as_server and not self.user_ctx.remotes.remotes_dict:
-                    self.output_msg("Aucune remote, ajouter en une : Préférences -> Remotes...\n", "end")
-
-                self.after_idle(lambda: self.ask_for_remote_logins(on_end=self.app_updater.check_at_startup))
-
-            # liste des erreurs si problèmes rencontrés
-            errors_msg: list[str] = errors.get("local", []) + errors.get("remote", [])
-
-            if reload_remotes:  # récup des problèmes de récupération des serveurs par les remotes
-                for r in self.user_ctx.remotes.remotes_dict.values():
-                    if r.last_error:
-                        errors_msg.append(str(r.last_error))
-
-            if errors.get("cnx_error"):  # si remote a échoué à joindre le serveur
-                errors_msg.append(errors["cnx_error"])
-
-            if errors_msg:
-                self.output_msg("\n".join(errors_msg))
-
-            # deverouillage UI
             overlay.hide(callback=self.unlock_ui)
 
-            # afficher si besoin, dans une boite de dialogue, un message de fin
-            if hide_end_msg:
-                pass
-            elif errors.get("cnx_error"):
-                if at_startup and remote_target and isinstance(remote_target.last_error, RemoteAuthError):
-                    pass  # offered with the other remotes asking for a login, see ask_for_remote_logins()
-                elif remote_target and isinstance(remote_target.last_error, RemoteSsoRequiredError):
-                    on_done = lambda ok: self.refresh_queries(remote_server=remote_target) if ok else None
-                    prompt_sso_login(self, remote_target.remote, on_done=on_done)
-                elif remote_target and isinstance(remote_target.last_error, RemoteAuthError):
-                    self.prompt_remote_credentials_and_reload_queries(remote_target)
-                else:
-                    messagebox.showerror("Rechargement", errors["cnx_error"], parent=self)
-            elif not first_load:
-                messagebox.showinfo("Rechargement", "Ok requêtes rechargées", parent=self)
+            if not hide_end_msg:
+                self._queries_load_end_dialog(remote_load, at_startup, first_remote_load)
 
         result_queue = ThreadQueue()
         Thread(target=worker, daemon=True).start()
         tk_call_when_ready(self, result_queue, refresh_end)
 
-    def prompt_remote_credentials_and_reload_queries(self, remote_server: RemoteServer):
-        """Prompt credentials for `remote_server` and if dialog has not been dismissed then
-        reload `remote_server` queries."""
+    def _queries_load_store(self, local_load: QueriesLoad | None, remote_load: RemoteQueriesLoad | None) -> None:
+        """Keeps the queries loaded, the remote ones by remote server, then lists those of the server selected"""
+        if local_load:
+            self.queries_all_local = local_load.queries
+
+        if remote_load:
+            self.queries_by_remote_server[remote_load.remote_server.id] = remote_load.queries
+
+        self.queries_filter()
+        self.tree_autosize()
+
+    def _queries_after_first_load(self) -> None:
+        """Once the queries are loaded at startup: tells a client without any remote how to add one, then offers the
+        logins the remotes ask for and checks for app updates"""
+        self._queries_first_load = False
+
+        if not self.app_ctx.acts_as_server and not self.user_ctx.remotes.remotes_dict:
+            self.output_msg("Aucune remote, ajouter en une : Préférences -> Remotes...\n", "end")
+
+        self.after_idle(lambda: self._ask_for_remote_logins(on_end=self.app_updater.check_at_startup))
+
+    def _queries_load_show_errors(
+        self, local_load: QueriesLoad | None, remote_load: RemoteQueriesLoad | None, reload_remotes: bool
+    ) -> None:
+        """Writes in the output what went wrong: the queries not loaded, the remotes unable to give their servers
+        when reloaded, the remote server unable to answer"""
+        errors_msg = (local_load.errors if local_load else []) + (remote_load.errors if remote_load else [])
+
+        if reload_remotes:
+            errors_msg += [str(r.last_error) for r in self.user_ctx.remotes.remotes_dict.values() if r.last_error]
+
+        if remote_load and remote_load.remote_error:
+            errors_msg.append(remote_load.remote_error_msg)
+
+        if errors_msg:
+            self.output_msg("\n".join(errors_msg))
+
+    def _queries_load_end_dialog(
+        self,
+        remote_load: RemoteQueriesLoad | None,
+        at_startup: bool,
+        first_remote_load: bool,
+    ) -> None:
+        """Ends a load with a dialog: the login a remote server asks for, its error, or the queries reloaded.
+        Not for a load at startup or the first one of a remote server, that the user didn't ask for"""
+        if remote_load and remote_load.remote_error:
+            if at_startup and isinstance(remote_load.remote_error, RemoteAuthError):
+                pass  # offered with the other remotes asking for a login, see _ask_for_remote_logins()
+            elif isinstance(remote_load.remote_error, RemoteSsoRequiredError):
+                on_done = lambda ok: self.refresh_queries(remote_server=remote_load.remote_server) if ok else None
+                prompt_sso_login(self, remote_load.remote_server.remote, on_done=on_done)
+            elif isinstance(remote_load.remote_error, RemoteAuthError):
+                self._ask_for_remote_credentials_and_reload(remote_load.remote_server)
+            else:
+                messagebox.showerror("Rechargement", remote_load.remote_error_msg, parent=self)
+        elif not at_startup and not first_remote_load:
+            messagebox.showinfo("Rechargement", "Ok requêtes rechargées", parent=self)
+
+    def _ask_for_remote_credentials_and_reload(self, remote_server: RemoteServer) -> None:
+        """Asks for the credentials of the remote of `remote_server`, then reloads its queries unless the dialog was
+        dismissed"""
         if prompt_remote_credentials(remote_server.remote, self):
             self.refresh_queries(remote_server=remote_server)
 
-    def ask_for_remote_logins(self, on_end: Callable[[], None]) -> None:
+    def _ask_for_remote_logins(self, on_end: Callable[[], None]) -> None:
         """Offers in a single question to log in to the remotes asking for it, see Remotes.asking_for_login(), then
         calls `on_end` once the question and the logins are over"""
         remotes = self.user_ctx.remotes.asking_for_login()
@@ -690,7 +700,7 @@ class App(tk.Toplevel):
         answer = MsgDialog.ask("Connexion aux remotes", f"{header} une connexion :\n{names}", buttons, parent=self)
 
         if answer == buttons[0]:
-            self._login_remotes(remotes, on_end)
+            self._run_remote_logins(remotes, on_end)
             return
 
         if answer == buttons[2]:
@@ -701,7 +711,7 @@ class App(tk.Toplevel):
 
         on_end()
 
-    def _login_remotes(self, remotes: list[Remote], on_end: Callable[[], None], logged_in: bool = False) -> None:
+    def _run_remote_logins(self, remotes: list[Remote], on_end: Callable[[], None], logged_in: bool = False) -> None:
         """Logs in to the first of `remotes` then to the next ones, each login cancellable, and reloads the remotes
         once at the end if any login succeeded"""
         if not remotes:
@@ -712,12 +722,12 @@ class App(tk.Toplevel):
 
         remote, others = remotes[0], remotes[1:]
         if remote.address.auth_method is AuthType.OIDC:
-            prompt_sso_login(self, remote, on_done=lambda ok: self._login_remotes(others, on_end, logged_in or ok))
+            prompt_sso_login(self, remote, on_done=lambda ok: self._run_remote_logins(others, on_end, logged_in or ok))
         else:
             ok = prompt_remote_credentials(remote, parent=self)
-            self._login_remotes(others, on_end, logged_in or ok)
+            self._run_remote_logins(others, on_end, logged_in or ok)
 
-    def refresh_servers(self, reload_servers: bool = False, reload_remotes: bool = False):
+    def refresh_servers(self, reload_servers: bool = False, reload_remotes: bool = False) -> None:
         # refresh servers_dict with local and remote servers
         local_servers: dict = {}
         if self.app_ctx.acts_as_server:
@@ -759,6 +769,9 @@ class App(tk.Toplevel):
             self.servers_cb.grid()
             self.left_frame.columnconfigure(1, weight=1)
 
+    # ------------------------------------------------------------------------------------------
+    # Actions of the menus and buttons
+    # ------------------------------------------------------------------------------------------
     def execute_query(self) -> None:
         if self.query is None:
             messagebox.showwarning("Warning", "Aucune requête de sélectionnée !", parent=self)
@@ -785,7 +798,7 @@ class App(tk.Toplevel):
 
         return None
 
-    def app_exit(self, event: tkEvent | None = None):
+    def app_exit(self, event: tkEvent | None = None) -> None:
         if logs := self.get_central_logs():
             logs.stop()
 
@@ -796,7 +809,7 @@ class App(tk.Toplevel):
         self.destroy()
         self.quit()
 
-    def open_folder(self, folder: str | Path):
+    def open_folder(self, folder: str | Path) -> None:
         """Opens `folder` in the file manager. For the cache folder, selects the last extracted file if
         it still exists"""
         cache_folder = get_cache_folder()
@@ -816,7 +829,7 @@ class App(tk.Toplevel):
             msg = f"Echec ouverture de :\n{folder}\n\n{e}"
             messagebox.showerror("Ouverture du dossier", msg, parent=self)
 
-    def orphan_queries(self):
+    def orphan_queries(self) -> None:
         orphans = orphan_queries(self.app_ctx, self.user_ctx, self.app_ctx.settings.queries_folder)
         if not orphans:
             self.output_msg("Aucune requête orpheline !")
@@ -826,9 +839,9 @@ class App(tk.Toplevel):
                 self.output_msg(f"{orphan.name}\n", "end")
 
     # ------------------------------------------------------------------------------------------
-    # Message et méthode pour la textbox des messages utilisateurs
+    # Output area
     # ------------------------------------------------------------------------------------------
-    def output_msg(self, txt_message: str, start_pos: str = "1.0", end_pos: str = "end", tag: str = ""):
+    def output_msg(self, txt_message: str, start_pos: str = "1.0", end_pos: str = "end", tag: str = "") -> None:
         try:  # erreur à l'initialisation quand le ctrl n'existe pas encore
             self.output_textbox["state"] = "normal"
 
@@ -852,18 +865,18 @@ class App(tk.Toplevel):
         return bool(self.output_textbox.tag_ranges(tag))
 
     # ------------------------------------------------------------------------------------------
-    # Mise à jour de l'interface et des variables d'instances quand évènement
+    # Queries list: filter and selection
     # ------------------------------------------------------------------------------------------
     def update_window_title(self) -> None:
         selected_server: str = self.servers_cb.get()  # empty string if none
         if selected_server:
             self.title(self.get_default_title() + " | " + selected_server)
 
-    def queries_filter_focus(self):
+    def queries_filter_focus(self) -> None:
         self.queries_disable_filter = True
         self.queries_entry_filter.focus()
 
-    def queries_filter(self, text_filter: str = ""):
+    def queries_filter(self, text_filter: str = "") -> None:
         # return early if text_filter did not change since last call
         try:
             if self.queries_disable_filter and text_filter == self.queries_previous_filter:
@@ -913,11 +926,11 @@ class App(tk.Toplevel):
                 color = "none" if item.description[0:3] != "(*)" else "hidden"
                 self.queries_tree.insert("", tk.END, values=(item.name, item.description), iid=id(item), tags=color)
 
-    def tree_autosize(self):
+    def tree_autosize(self) -> None:
         cols_to_autosize = (0,)  # uniquement première colonne
         ui_utils.tree_autosize(self.queries_tree, columns=cols_to_autosize)
 
-    def tree_selection_change(self, _: tkEvent):
+    def tree_selection_change(self, _: tkEvent) -> None:
         selected_iid = self.queries_tree.focus()
         selected_values = self.queries_tree.item(selected_iid, "values")
 
@@ -941,51 +954,51 @@ class App(tk.Toplevel):
                     break
 
     # ------------------------------------------------------------------------------------------
-    # Sous-fenêtres
+    # Child windows
     # ------------------------------------------------------------------------------------------
-    def open_logs(self, all: bool = False):
+    def open_logs(self, all: bool = False) -> None:
         if not all and self.query is not None:
             LogsWindow(self.user_ctx.user_logs, self.user_ctx.user_prefs, parent=self, query_name=self.query.name)
         else:
             LogsWindow(self.user_ctx.user_logs, self.user_ctx.user_prefs, parent=self)
 
-    def debug_query(self):
+    def debug_query(self) -> None:
         if self.query is not None:
             DebugWindow(self.query, parent=self)
 
-    def manage_users(self):
+    def manage_users(self) -> None:
         if getattr(self, "user_window", None) is None or not self.user_window.winfo_exists():
             self.user_window = UsersWindow(self.app_ctx.users, parent=self)
         else:
             self.user_window.focus_set()
 
-    def manage_servers(self):
+    def manage_servers(self) -> None:
         modified = ServersWindow.show(self.app_ctx.servers, parent=self)
         if modified:
             self.refresh_queries(reload_servers=True, hide_end_msg=True)
 
-    def manage_remotes(self):
+    def manage_remotes(self) -> None:
         modified = RemotesWindow.show(self.user_ctx.remotes, parent=self)
         if modified:
             self.refresh_queries(reload_remotes=True, hide_end_msg=True)
 
-    def manage_user_prefs(self):
+    def manage_user_prefs(self) -> None:
         UserPrefsWindow(self.user_ctx.user_prefs, parent=self)
 
-    def manage_settings(self):
+    def manage_settings(self) -> None:
         SettingsWindow(self.app_ctx.settings, parent=self, on_close_callback=self.app_ctx.settings.reload)
 
-    def manage_password(self):
+    def manage_password(self) -> None:
         PasswordWindow(self.app_ctx.kee, parent=self)
 
-    def console(self):
+    def console(self) -> None:
         self.console_app.deiconify()
 
-    def about_info(self):
+    def about_info(self) -> None:
         AboutWindow(parent=self, user_prefs=self.user_ctx.user_prefs, update_policy=self.app_updater.policy)
 
 
-def app_start(mode: AppMode | None = None):
+def app_start(mode: AppMode | None = None) -> None:
     try:
         prepare_user_folders()  # before any user file is opened
     except UserFolderError as e:
@@ -1013,7 +1026,7 @@ def app_start(mode: AppMode | None = None):
         install_update(pending_update, restart)
 
 
-def show_hybrid_unavailable():
+def show_hybrid_unavailable() -> None:
     """Explains why this build can't open a shared settings database (built without credentials_secrets.py)"""
     root = tk.Tk()
     root.withdraw()
@@ -1028,7 +1041,7 @@ def show_hybrid_unavailable():
     root.destroy()
 
 
-def show_user_folder_warning(error: UserFolderError):
+def show_user_folder_warning(error: UserFolderError) -> None:
     """Warns that the user's files couldn't be moved or their folder created - the client starts anyway"""
     root = tk.Tk()
     root.withdraw()

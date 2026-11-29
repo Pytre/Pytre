@@ -1,8 +1,9 @@
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 from Pytre_Core.context import AppContext, UserContext
-from Pytre_Core.remotes import RemoteServer
+from Pytre_Core.remotes import RemoteError, RemoteServer
 from Pytre_Core.servers import Servers, Server
 from Pytre_Core.users import User
 from Pytre_Core.sql_query.file_parser import FileParser
@@ -12,6 +13,32 @@ from Pytre_Core.sql_query.log_utils import log as _log
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     _log(msg, level=level, sublogger=sublogger)
+
+
+@dataclass(frozen=True)
+class QueriesLoad:
+    """Queries loaded from a source and the errors of the loading: the queries that couldn't be built, or the
+    loading itself failing"""
+
+    queries: list[Query]
+    errors: list[str]
+
+
+@dataclass(frozen=True)
+class RemoteQueriesLoad(QueriesLoad):
+    """Queries loaded from a remote server, and its error when it couldn't answer: its previous list is kept"""
+
+    remote_server: RemoteServer
+    remote_error: RemoteError | None
+
+    @property
+    def remote_error_msg(self) -> str:
+        """The error of the remote server worded for the user, empty when it answered"""
+        if self.remote_error is None:
+            return ""
+
+        remote_id = self.remote_server.description or self.remote_server.id_on_remote
+        return f"La remote n'a pas réussi à se connecter à {remote_id} :\n{self.remote_error}"
 
 
 def load_files(folder: Path) -> tuple[list[FileParser], list[str]]:
@@ -99,13 +126,30 @@ def build_queries_from_remote(
     return queries, errors
 
 
-def get_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path) -> tuple[list[Query], list[str]]:
-    """Loads and builds every local Query from `folder` in one call.
-    Errors are not fatal and are collected instead."""
+def load_local_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path) -> QueriesLoad:
+    """Loads and builds every query of `folder`. Never raises: a load failing gives no query and its error, so that a
+    caller waiting for it in another thread always gets an answer."""
+    try:
+        parsers, load_errors = load_files(folder)
+        queries, build_errors = build_queries_from_parsers(app_ctx, user_ctx, parsers)
+    except Exception as e:
+        return QueriesLoad(queries=[], errors=[str(e)])
 
-    parsers, load_errors = load_files(folder)
-    queries, build_errors = build_queries_from_parsers(app_ctx, user_ctx, parsers)
-    return queries, load_errors + build_errors
+    return QueriesLoad(queries=queries, errors=load_errors + build_errors)
+
+
+def load_remote_queries(app_ctx: AppContext, user_ctx: UserContext, remote_server: RemoteServer) -> RemoteQueriesLoad:
+    """Fetches the queries of `remote_server` then builds them. Never raises, as load_local_queries(). When the
+    remote couldn't answer, its error is given with the queries it answered last."""
+    try:
+        remote_server.get_serialized_queries(user_ctx.display_format)
+        queries, errors = build_queries_from_remote(app_ctx, user_ctx, remote_server)
+    except Exception as e:
+        return RemoteQueriesLoad(queries=[], errors=[str(e)], remote_server=remote_server, remote_error=None)
+
+    return RemoteQueriesLoad(
+        queries=queries, errors=errors, remote_server=remote_server, remote_error=remote_server.last_error
+    )
 
 
 def filter_queries(servers: Servers, queries: list[Query], server_id: str, user: User) -> list[Query]:

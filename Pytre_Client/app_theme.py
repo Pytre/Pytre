@@ -51,6 +51,8 @@ def set_menus(menus: list[tk.Menu], first_is_menubar: bool = True):
             continue
         for index in range((menu.index("end") or 0) + 1):
             try:
+                if menu.type(index) in ("checkbutton", "radiobutton"):
+                    continue  # their indicator already takes the place of an icon
                 if not menu.entrycget(index, "image"):
                     empty_icon = getattr(menus[0], "empty_icon")
                     menu.entryconfig(index, image=empty_icon, compound="left")

@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -20,6 +21,8 @@ DEFAULT_CSV_DELIMITER: str = ";"
 DEFAULT_CSV_QUOTECHAR: str = '"'
 DEFAULT_CSV_ENCODING: str = "utf-8-sig"
 DEFAULT_CACHE_DAYS: int = 10
+
+GEOMETRY_PATTERN = re.compile(r"([1-9]\d*)x([1-9]\d*)\+(-?\d+)\+(-?\d+)")  # Tk's "WxH+X+Y", X and Y may be negative
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -40,6 +43,9 @@ class PrefEnum(Enum):
     UPDATE_CHECK = "update_check"
     UPDATE_CHANNEL = "update_channel"
     UPDATE_SKIPPED = "update_skipped"
+    WINDOW_REMEMBER = "window_remember"
+    WINDOW_GEOMETRY = "window_geometry"
+    WINDOW_STATE = "window_state"
 
     def __init__(self, json_name: str):
         self.json_name: str = json_name
@@ -138,6 +144,13 @@ class CsvFormat:
         return True
 
 
+class WindowState(Enum):
+    """State of a window, as Tk names it. A minimized window is remembered as a normal one."""
+
+    NORMAL = "normal"
+    ZOOMED = "zoomed"
+
+
 class UserPrefs:
     def __init__(self):
         self.file: Path = get_config_folder() / SETTINGS_FILENAME
@@ -157,6 +170,10 @@ class UserPrefs:
         self._update_check: bool = True
         self._update_channel: AppStage = AppStage.RELEASE
         self._update_skipped: str = ""
+
+        self._window_remember: bool = True
+        self._window_geometry: str = ""  # empty: the window opens centered
+        self._window_state: WindowState = WindowState.NORMAL
 
         self._cache: dict[str, Any] = {}
 
@@ -194,6 +211,9 @@ class UserPrefs:
             PrefEnum.UPDATE_CHECK.json_name: self._update_check,
             PrefEnum.UPDATE_CHANNEL.json_name: self._update_channel.name,
             PrefEnum.UPDATE_SKIPPED.json_name: self._update_skipped,
+            PrefEnum.WINDOW_REMEMBER.json_name: self._window_remember,
+            PrefEnum.WINDOW_GEOMETRY.json_name: self._window_geometry,
+            PrefEnum.WINDOW_STATE.json_name: self._window_state.value,
         }
 
     def set(self, key: PrefEnum, value: Any, save: bool = True) -> str:
@@ -223,16 +243,20 @@ class UserPrefs:
             self._csv_encoding = value
         elif key is PrefEnum.CACHE_DAYS:
             self._cache_days = self.validate_cache_expiration_days(value)
-        elif key is PrefEnum.UPDATE_CHECK:
+        elif key in (PrefEnum.UPDATE_CHECK, PrefEnum.WINDOW_REMEMBER):
             if not isinstance(value, bool):
                 raise TypeError(f"Booléen attendu pour '{key.json_name}' : {value!r}")
-            self._update_check = value
+            setattr(self, key.attr_name, value)
         elif key is PrefEnum.UPDATE_CHANNEL:
             self._update_channel = AppStage.from_value(value)
         elif key is PrefEnum.UPDATE_SKIPPED:
             if value:
                 AppVersion.build_from_string(value)  # raises ValueError on an invalid version
             self._update_skipped = str(value or "")
+        elif key is PrefEnum.WINDOW_GEOMETRY:
+            self._window_geometry = self.validate_geometry(value)
+        elif key is PrefEnum.WINDOW_STATE:
+            self._window_state = WindowState(value)  # a member or its value, ValueError otherwise
         else:
             setattr(self, key.attr_name, value)
 
@@ -298,6 +322,14 @@ class UserPrefs:
             raise ValueError(f"Invalid cache expiration: '{days}' must be a number of days")
 
         return int(days)
+
+    @staticmethod
+    def validate_geometry(geometry: str) -> str:
+        """Returns `geometry`, empty or as Tk gives it: "<width>x<height>+<x>+<y>". If not valid raise a ValueError."""
+        if not isinstance(geometry, str) or (geometry and not GEOMETRY_PATTERN.fullmatch(geometry)):
+            raise ValueError(f"Invalid window geometry: '{geometry}' must be as '<width>x<height>+<x>+<y>'")
+
+        return geometry
 
 
 if __name__ == "__main__":

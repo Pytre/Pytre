@@ -21,6 +21,7 @@ class MsgOverlay:
         self.spinner_running: bool = False
         self.running_since: datetime | None = None
         self.show_after_id: str = ""
+        self._configure_bind_id: str = ""
 
         self.parent_width: int = 0
         self.parent_height: int = 0
@@ -119,7 +120,8 @@ class MsgOverlay:
             self.overlay.place_configure(width=min_width)
 
     def _events_binds(self):
-        self.parent.bind("<Configure>", self._setup_size)
+        # added to the other bindings of the parent window, e.g. the one remembering its geometry
+        self._configure_bind_id = self.parent.bind("<Configure>", self._setup_size, add="+")
 
     def show(self, message: str = "", wait_ms: int = 0):
         # cancel previous show wait if it exists
@@ -171,6 +173,7 @@ class MsgOverlay:
         self.parent.focus_set()
 
         if destroy:
+            self.parent.unbind("<Configure>", self._configure_bind_id)
             self.overlay.destroy()
 
         if callback:

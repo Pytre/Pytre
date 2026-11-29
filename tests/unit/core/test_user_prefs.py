@@ -26,6 +26,7 @@ from Pytre_Core.user_prefs import (
     SETTINGS_FILENAME,
     PrefEnum,
     UserPrefs,
+    WindowState,
 )
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
@@ -879,3 +880,110 @@ def test_load_invalid_update_prefs_use_defaults(setting_file):
 def test_pref_enum_attribute_name_is_derived_from_json_name(pref):
     assert pref.json_name == pref.value
     assert pref.attr_name == f"_{pref.json_name}"
+
+
+# ================================================================================
+# UserPrefs - window
+# ================================================================================
+
+
+@pytest.mark.unit
+def test_window_prefs_defaults():
+    """Remembered by default, nothing remembered yet: the window opens centered"""
+    prefs = UserPrefs()
+
+    assert prefs.get(PrefEnum.WINDOW_REMEMBER) is True
+    assert prefs.get(PrefEnum.WINDOW_GEOMETRY) == ""
+    assert prefs.get(PrefEnum.WINDOW_STATE) is WindowState.NORMAL
+
+
+@pytest.mark.unit
+def test_set_window_remember_leaves_the_update_check_alone():
+    """Both booleans share a branch of set(): each must write its own attribute"""
+    prefs = UserPrefs()
+
+    prefs.set(PrefEnum.WINDOW_REMEMBER, False, save=False)
+
+    assert prefs.get(PrefEnum.WINDOW_REMEMBER) is False
+    assert prefs.get(PrefEnum.UPDATE_CHECK) is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_set_window_remember_rejects_non_booleans(value):
+    prefs = UserPrefs()
+
+    with pytest.raises(TypeError):
+        prefs.set(PrefEnum.WINDOW_REMEMBER, value, save=False)
+
+    assert prefs.get(PrefEnum.WINDOW_REMEMBER) is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("geometry", ["", "1100x750+10+20", "800x600+-8+-8", "1280x1024+-1920+0"])
+def test_validate_geometry_valid(geometry):
+    assert UserPrefs.validate_geometry(geometry) == geometry
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "geometry",
+    ["1100x750", "+10+20", "0x750+10+20", "1100x0+10+20", "1100x750-8+0", "1100x750+10+20 ", "abc", None, 1100],
+)
+def test_validate_geometry_invalid_raises_error(geometry):
+    with pytest.raises(ValueError, match="Invalid window geometry"):
+        UserPrefs.validate_geometry(geometry)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [WindowState.ZOOMED, "zoomed"])
+def test_set_window_state_accepts_a_state_or_its_value(value):
+    prefs = UserPrefs()
+
+    prefs.set(PrefEnum.WINDOW_STATE, value, save=False)
+
+    assert prefs.get(PrefEnum.WINDOW_STATE) is WindowState.ZOOMED
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("key, value", [(PrefEnum.WINDOW_GEOMETRY, "big"), (PrefEnum.WINDOW_STATE, "iconic")])
+def test_set_invalid_window_pref_raises_and_keeps_previous_value(key, value):
+    prefs = UserPrefs()
+    previous = prefs.get(key)
+
+    with pytest.raises(ValueError):
+        prefs.set(key, value, save=False)
+
+    assert prefs.get(key) == previous
+
+
+@pytest.mark.unit
+def test_window_prefs_saved_and_reloaded(setting_file):
+    """The state is saved by its value, as Tk names it"""
+    prefs = UserPrefs()
+    prefs.set(PrefEnum.WINDOW_REMEMBER, False, save=False)
+    prefs.set(PrefEnum.WINDOW_GEOMETRY, "1280x900+-1920+40", save=False)
+    prefs.set(PrefEnum.WINDOW_STATE, WindowState.ZOOMED, save=False)
+    assert prefs.save() is True
+
+    data = json.loads(setting_file.read_text(encoding="utf-8"))
+    assert data["window_remember"] is False
+    assert data["window_geometry"] == "1280x900+-1920+40"
+    assert data["window_state"] == "zoomed"
+
+    reloaded = UserPrefs()
+    assert reloaded.get(PrefEnum.WINDOW_REMEMBER) is False
+    assert reloaded.get(PrefEnum.WINDOW_GEOMETRY) == "1280x900+-1920+40"
+    assert reloaded.get(PrefEnum.WINDOW_STATE) is WindowState.ZOOMED
+
+
+@pytest.mark.unit
+def test_load_invalid_window_prefs_use_defaults(setting_file):
+    invalid = {"window_remember": "no", "window_geometry": "1100x750", "window_state": "iconic"}
+    setting_file.write_text(json.dumps(invalid), encoding="utf-8")
+
+    prefs = UserPrefs()
+
+    assert prefs.get(PrefEnum.WINDOW_REMEMBER) is True
+    assert prefs.get(PrefEnum.WINDOW_GEOMETRY) == ""
+    assert prefs.get(PrefEnum.WINDOW_STATE) is WindowState.NORMAL

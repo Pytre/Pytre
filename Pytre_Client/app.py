@@ -40,6 +40,7 @@ from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
+from Pytre_Client.ui_window_state import RememberedWindow
 
 from Pytre_Client.app_about import AboutWindow
 from Pytre_Client.app_console import ConsoleWindow
@@ -105,14 +106,16 @@ class App(tk.Toplevel):
             restart=self.app_exit,
         )
 
+        self.remembered_window: RememberedWindow = RememberedWindow(self, self.user_ctx.user_prefs)
+
         self.setup_style()
         self.setup_ui()
         self.setup_events_binds()
 
-        self.deiconify()  # show the window after initialization is complete
+        self.remembered_window.restore()  # show the window after initialization is complete
 
-        self.check_min_version()  # quitte l'application si pas ok
-        self.check_user_access()  # quitte l'application si pas d'accès
+        self.check_min_version()  # exit app if not ok
+        self.check_user_access()  # exit app if no access
 
         self._queries_first_load: bool = True
         self.refresh_queries(reload_servers=False, reload_remotes=True)
@@ -317,6 +320,7 @@ class App(tk.Toplevel):
         menubar = tk.Menu(self)
         self.config(menu=menubar)
 
+        # query menu
         self.menu_query = tk.Menu(menubar, tearoff=False)
         self.menu_query.add_command(label="Executer", state="disabled", command=self.execute_query)
         self.menu_query.add_command(
@@ -334,11 +338,20 @@ class App(tk.Toplevel):
         self.menu_query.add_command(label="Quitter", command=self.app_exit)
         menubar.add_cascade(label="Requêtes", menu=self.menu_query)
 
+        # user settings menu
         menu_prefs = tk.Menu(menubar, tearoff=False)
         menu_prefs.add_command(label="Remotes...", command=self.manage_remotes)
         menu_prefs.add_command(label="Paramètres utilisateur...", command=self.manage_user_prefs)
+        menu_prefs.add_separator()
+        self.remember_window_var = tk.BooleanVar(value=self.remembered_window.enabled)
+        menu_prefs.add_checkbutton(
+            label="Mémoriser la taille et la position",
+            variable=self.remember_window_var,
+            command=self.toggle_remember_window,
+        )
         menubar.add_cascade(label="Préférences", menu=menu_prefs)
 
+        # admin menu
         menu_admin = None
         if self.app_ctx.acts_as_server and self.user_ctx.user.admin:
             menu_admin = tk.Menu(menubar, tearoff=False)
@@ -359,6 +372,7 @@ class App(tk.Toplevel):
             menubar.add_cascade(label="Administration", menu=menu_admin)
             menu_admin.add_cascade(label="Requêtes", menu=self.menu_admin_queries)
 
+        # about menu
         menu_about = tk.Menu(menubar, tearoff=False)
         menu_about.add_command(label="Ouvrir la console...", command=self.console)
         menu_about.add_separator()
@@ -367,6 +381,7 @@ class App(tk.Toplevel):
         menu_about.add_command(label=f"À propos de {APP_NAME}...", command=self.about_info)
         menubar.add_cascade(label="?", menu=menu_about)
 
+        # apply theme
         if theme_is_on():
             menus: list[tk.Menu] = [menubar, self.menu_query, menu_prefs, menu_about]
             if self.user_ctx.user.admin and menu_admin is not None:
@@ -798,11 +813,18 @@ class App(tk.Toplevel):
 
         return None
 
+    def toggle_remember_window(self) -> None:
+        """Saves at once whether the window is remembered: unchecked, it's forgotten when the app closes"""
+        self.user_ctx.user_prefs.set(PrefEnum.WINDOW_REMEMBER, self.remember_window_var.get())
+
     def app_exit(self, event: tkEvent | None = None) -> None:
         if logs := self.get_central_logs():
             logs.stop()
 
-        self.user_ctx.user_prefs.set(PrefEnum.LAST_SERVER, self.server_id)
+        # update user_prefs then save it before closing the app
+        self.remembered_window.remember()
+        self.user_ctx.user_prefs.set(PrefEnum.LAST_SERVER, self.server_id, save=False)
+        self.user_ctx.user_prefs.save()
 
         self.console_app.app_exit()
 

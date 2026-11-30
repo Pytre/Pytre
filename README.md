@@ -14,7 +14,7 @@ I am not looking for contributions but if you have any questions I would be happ
 
 - [Architecture](#architecture)
 - [Queries](#queries): writing them, where they are read from
-- [Download](#download)
+- [Download](#download): available builds and verifying a download
 - [Enterprise deployment](#enterprise-deployment): MSI, zip, enterprise policy
 - [Server security](#server-security): reverse proxy, sign-in throttling, how queries are run, web administration, audit log
 - [Server options](#server-options)
@@ -29,8 +29,20 @@ I am not looking for contributions but if you have any questions I would be happ
 
 The client runs in one of two modes, detected at startup:
 
-- **Hybrid**: the client sits next to a shared settings database (`Pytre.db`, typically on a network drive used by everyone). It connects directly to SQL servers, reads queries from a shared folder and can also use remote servers.
 - **Pure client**: no settings database next to the client (typically installed on the user's computer). Queries are only run through one or more Pytre_Server instances ("remotes").
+- **Hybrid**: the client sits next to a shared settings database (`Pytre.db`), either in a shared folder used by everyone or on servers publishing it through Remote Desktop Services. It connects directly to SQL servers, reads queries from a shared folder and can also use remote servers.
+
+### Pure client or hybrid mode?
+
+|                    | Pure client                                           | Hybrid mode                                                     |
+|--------------------|-------------------------------------------------------|-----------------------------------------------------------------|
+| What to run        | A Pytre server, behind an HTTPS reverse proxy         | No server: the client and its settings database in a shared folder, or published through Remote Desktop Services |
+| Network access     | Workstations: HTTPS to the Pytre server only          | Workstations, or the RDS servers: the shared folder and every SQL server |
+| SQL credentials    | Stay on the server                                    | In the shared database, opened by every client (shown to admins only) |
+| Hidden parameters  | Computed and enforced by the server                   | Computed by the client                                          |
+| Sign-in            | Password or SSO, throttled, audited                   | The Windows session account                                     |
+| Administration     | Web administration                                    | Windows of the client                                           |
+| Client builds      | Official releases, updating themselves unless a policy turns it off | Built from source with your own key, see [Setup from source](#setup-from-source) |
 
 ## Queries
 
@@ -54,6 +66,28 @@ The executables and the zip need no installation: run the executable, or extract
 The prebuilt client only runs as a pure client: hybrid mode needs `Pytre_Core/credentials_secrets.py` with your own key, so the client has to be built from source.
 
 Before making the server reachable from other computers, read [Server security](#server-security): it doesn't handle HTTPS itself, and a reverse proxy in front of it must be set up as described there.
+
+### Verifying a download
+
+Official releases are built by GitHub Actions from the tagged source and are:
+
+- **immutable**: once published, their files and their tag can't be changed, replaced or deleted;
+- **attested**: for each file, GitHub signs a build provenance attestation recording the repository, the workflow and the commit it was built from. A file modified after its build, or built anywhere else, fails its verification.
+
+The attestation proves where a file comes from and from which source code it was built, but it isn't a code signature: Windows SmartScreen may still warn about the executables.
+
+To check a downloaded file:
+
+- its integrity, by comparing its SHA-256 hash with the one listed in the `SHA256SUMS.txt` file of the release. In PowerShell:
+  ```powershell
+  Get-FileHash Pytre_Client_<version>.exe
+  ```
+- its origin, by verifiying its attestation with the [GitHub CLI](https://cli.github.com/): it proves the file was built from this repository by its release workflow.
+  ```
+  gh attestation verify Pytre_Client_<version>.exe --repo Pytre/Pytre
+  ```
+
+Every file of a release can be checked: the executables, the zip and the MSI.
 
 ## Enterprise deployment
 

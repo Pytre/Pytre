@@ -4,21 +4,27 @@ Tests for Pytre_Core/remotes.py
 
 import json
 import logging
+import subprocess
+import sys
 import threading
 import time
 from compression import zstd
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
+from uuid import uuid4
 
 import httpx2
 import jwt
 import pytest
+from filelock import FileLock
 
 from Pytre_Core import remotes as remotes_module
 from Pytre_Core.app_folders import get_config_folder
 from Pytre_Core.policy import PlainHttpRemotesPolicy
-from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_WAIT_SECS, Batch
+from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, Batch
 from Pytre_Core.remotes import (
     MANAGED_REMOTES_FILENAME,
     REMOTES_CIPHER,
@@ -470,7 +476,7 @@ def test_remote_address_from_dict_decrypts_refresh_token_round_trip():
 def test_refresh_token_is_valid_false_when_empty():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
 
-    assert remote.refresh_token_is_valid is False
+    assert remote.refresh_token_is_valid() is False
 
 
 @pytest.mark.unit
@@ -478,7 +484,7 @@ def test_refresh_token_is_valid_false_when_malformed():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.refresh_token = "not-a-real-token"
 
-    assert remote.refresh_token_is_valid is False
+    assert remote.refresh_token_is_valid() is False
 
 
 @pytest.mark.unit
@@ -486,7 +492,7 @@ def test_refresh_token_is_valid_true_for_a_well_formed_unexpired_token():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.refresh_token = _make_token()
 
-    assert remote.refresh_token_is_valid is True
+    assert remote.refresh_token_is_valid() is True
 
 
 @pytest.mark.unit
@@ -497,7 +503,7 @@ def test_refresh_token_is_valid_false_when_expired():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.refresh_token = _make_expired_token()
 
-    assert remote.refresh_token_is_valid is False
+    assert remote.refresh_token_is_valid() is False
 
 
 @pytest.mark.unit
@@ -508,14 +514,14 @@ def test_refresh_token_is_valid_false_when_expiring_within_margin():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.refresh_token = _make_soon_to_expire_token()
 
-    assert remote.refresh_token_is_valid is False
+    assert remote.refresh_token_is_valid() is False
 
 
 @pytest.mark.unit
 def test_access_token_is_valid_false_when_empty():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
 
-    assert remote.access_token_is_valid is False
+    assert remote.access_token_is_valid() is False
 
 
 @pytest.mark.unit
@@ -523,7 +529,7 @@ def test_access_token_is_valid_true_for_a_well_formed_unexpired_token():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.access_token = _make_token()
 
-    assert remote.access_token_is_valid is True
+    assert remote.access_token_is_valid() is True
 
 
 @pytest.mark.unit
@@ -531,7 +537,7 @@ def test_access_token_is_valid_false_when_expired():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.access_token = _make_expired_token()
 
-    assert remote.access_token_is_valid is False
+    assert remote.access_token_is_valid() is False
 
 
 @pytest.mark.unit
@@ -539,7 +545,7 @@ def test_access_token_is_valid_false_when_expiring_within_margin():
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.access_token = _make_soon_to_expire_token()
 
-    assert remote.access_token_is_valid is False
+    assert remote.access_token_is_valid() is False
 
 
 # ================================================================================
@@ -2046,17 +2052,34 @@ def test_remote_server_id_combines_id_on_remote_and_remote_address_id(address, r
 
 @pytest.mark.unit
 def test_remote_server_serialize(address, remotes):
+    address.access_token = "access-1"
     remote = Remote(remotes, address)
     server = RemoteServer(id="SRV1", description="Server 1", remote=remote)
 
     data = server.serialize()
 
-    assert data | {"address": _comparable(data["address"])} == {
+    assert data == {
         "id_on_remote": "SRV1",
         "description": "Server 1",
-        "address": _comparable(address.to_dict()),
+        "address": {key: value for key, value in address.to_dict().items() if key not in ("encrypted_pwd", "token")},
+        "access_token": "access-1",
         "user_infos": None,
     }
+
+
+@pytest.mark.unit
+def test_remote_server_serialized_for_an_execution_carries_no_secret(address, remotes):
+    """The execution process gets the access token only: it can neither sign in nor refresh, only the process of the
+    UI renews tokens - a refresh from both would have the session revoked as stolen"""
+    address.refresh_token = _make_token()
+    address.access_token = _make_token()
+    server = RemoteServer(id="SRV1", description="Server 1", remote=Remote(remotes, address))
+
+    rebuilt = RemoteServer.deserialize(server.serialize())
+
+    assert rebuilt.address.access_token == address.access_token
+    assert rebuilt.address.refresh_token == ""
+    assert rebuilt.address.password == ""
 
 
 @pytest.mark.unit
@@ -2138,7 +2161,7 @@ class _FakeJobsServer:
     def __init__(self) -> None:
         self.requests: list[httpx2.Request] = []
         self.answers: dict[tuple[str, str], list] = {
-            ("POST", "/jobs"): [(201, {"job_id": "j1", "status": "running"})],
+            ("POST", "/jobs"): [(201, {"job_id": "j1", "job_token": "jt1", "status": "running"})],
             ("GET", "/jobs/j1"): [(200, {"status": "ready"})],
             ("GET", "/jobs/j1/batches/1"): [(200, Batch(1, [], last=True, columns=[]).encode())],
             ("DELETE", "/jobs/j1"): [(204, None)],
@@ -2371,38 +2394,59 @@ def test_execute_gives_up_once_the_retries_are_exhausted(remote_server, jobs_ser
 
 
 @pytest.mark.unit
-def test_execute_logs_in_again_on_a_401_then_sends_the_request_once_more(remote_server, jobs_server, auto_login_ok):
-    """An access token expiring during a long execution"""
-    jobs_server.script(
-        "GET", "/jobs/j1", (401, {"detail": "Invalid or expired access token"}), (200, {"status": "ready"})
-    )
+def test_execute_creates_the_job_with_the_access_token_then_uses_the_job_token(remote_server, jobs_server):
+    remote_server.address.access_token = "access-1"
 
     _run(remote_server)
 
-    assert remote_server.address.access_token == "a1"
-    assert jobs_server.requests[2].headers["Authorization"] == "Bearer a1"
+    authorizations = [request.headers.get("Authorization") for request in jobs_server.requests]
+    assert authorizations[0] == "Bearer access-1"
+    assert set(authorizations[1:]) == {"Bearer jt1"}  # the status, the batch and the deletion
 
 
 @pytest.mark.unit
-def test_execute_raises_remote_http_status_error_if_still_401_after_logging_in_again(
-    remote_server, jobs_server, auto_login_ok
+def test_execute_ends_on_a_401_without_signing_in_again(remote_server, jobs_server, monkeypatch):
+    """Its process can't sign in: only the UI's holds a refresh token, see Remote.ensure_session()"""
+    jobs_server.script("GET", "/jobs/j1", (401, {"detail": "Invalid or expired job token"}))
+    monkeypatch.setattr(httpx2, "post", lambda **kwargs: pytest.fail("no sign-in from the execution process"))
+
+    with pytest.raises(RemoteAuthError, match="sign in again"):
+        _run(remote_server)
+
+    assert jobs_server.calls.count(("GET", "/jobs/j1")) == 1
+    assert jobs_server.calls[-1] == ("DELETE", "/jobs/j1")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "elapsed, error",
+    [
+        pytest.param(JOB_MAX_DURATION, RemoteExecutionError, id="after the maximum duration"),
+        pytest.param(JOB_MAX_DURATION - timedelta(seconds=30), RemoteExecutionError, id="within the margin"),
+        pytest.param(JOB_MAX_DURATION - timedelta(minutes=2), RemoteAuthError, id="before the margin"),
+    ],
+)
+def test_execute_tells_a_401_at_the_end_of_the_job_token_from_an_ended_session(
+    remote_server, jobs_server, monkeypatch, elapsed, error
 ):
-    jobs_server.script("GET", "/jobs/j1", (401, {"detail": "Invalid or expired access token"}))
+    """The job's token lasts JOB_MAX_DURATION from its creation: a 401 near that end means the execution lasted too
+    long, which signing in again wouldn't change"""
+    clock = [1000.0]
+    monkeypatch.setattr(remotes_module, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=time.sleep))
 
-    with pytest.raises(RemoteHTTPStatusError):
+    def expired_token(_request):
+        clock[0] += elapsed.total_seconds()
+        return 401, {"detail": "Invalid or expired job token"}
+
+    jobs_server.script("GET", "/jobs/j1", expired_token)
+
+    with pytest.raises(error) as raised:
         _run(remote_server)
 
-    assert jobs_server.calls.count(("GET", "/jobs/j1")) == 2
-
-
-@pytest.mark.unit
-def test_execute_raises_remote_auth_error_if_logging_in_again_fails(remote_server, jobs_server, monkeypatch):
-    jobs_server.script("GET", "/jobs/j1", (401, {"detail": "Invalid or expired access token"}))
-    error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
-    monkeypatch.setattr(httpx2, "post", lambda **kwargs: _FakeResponse(status_error=error))
-
-    with pytest.raises(RemoteAuthError):
-        _run(remote_server)
+    if error is RemoteExecutionError:
+        hours = JOB_MAX_DURATION.total_seconds() / 3600
+        assert f"lasted more than {hours:g} h" in str(raised.value)
+    assert jobs_server.calls[-1] == ("DELETE", "/jobs/j1")
 
 
 @pytest.mark.unit
@@ -2850,3 +2894,350 @@ def test_delete_refuses_a_managed_remote(remotes_file, managed_file):
         remote.delete()
 
     assert remote.uuid in _read_remotes_file(remotes_file)
+
+
+
+# ================================================================================
+# Remote.login() one thread at a time, Remote.ensure_session()
+# ================================================================================
+
+
+def _token_expiring_in(delta: timedelta) -> str:
+    payload = {"sub": "alice", "exp": datetime.now(timezone.utc) + delta}
+    return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("which", ["refresh", "access"])
+def test_token_is_valid_for_a_given_time(address, which):
+    setattr(address, f"{which}_token", _token_expiring_in(timedelta(hours=1)))
+    is_valid = getattr(address, f"{which}_token_is_valid")
+
+    assert is_valid(timedelta(minutes=50)) is True
+    assert is_valid(timedelta(hours=2)) is False
+
+
+@pytest.mark.unit
+def test_login_from_two_threads_at_once_refreshes_once(address, remotes, monkeypatch):
+    """A refresh token is used once only: a second refresh with it would have the session revoked as stolen"""
+    address.refresh_token = _make_token()
+    posts: list[str] = []
+
+    def slow_refresh(url, json, timeout):
+        posts.append(url)
+        time.sleep(0.3)  # the other thread asks meanwhile
+        return _FakeResponse({"refresh_token": _make_token(), "access_token": _make_token()})
+
+    monkeypatch.setattr(httpx2, "post", slow_refresh)
+    remote = Remote(remotes, address)
+    threads = [threading.Thread(target=remote.login) for _ in range(2)]
+
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+
+    assert len(posts) == 1
+    assert address.access_token_is_valid()
+
+
+class _SignInServer:
+    """Answers /refresh and /login with the tokens set by the test, recording the routes asked for"""
+
+    def __init__(self, monkeypatch) -> None:
+        self.routes: list[str] = []
+        self.refresh_answer = _token_expiring_in(timedelta(days=7))
+        self.login_answer = _token_expiring_in(timedelta(days=30))
+        monkeypatch.setattr(httpx2, "post", self.post)
+
+    def post(self, url: str, json: dict, timeout: float) -> _FakeResponse:
+        route = url.rsplit("/", 1)[-1]
+        self.routes.append(route)
+        refresh_token = self.refresh_answer if route == "refresh" else self.login_answer
+        return _FakeResponse({"refresh_token": refresh_token, "access_token": _make_token()})
+
+
+@pytest.mark.unit
+def test_ensure_session_does_nothing_while_both_tokens_last(address, remotes, monkeypatch):
+    server = _SignInServer(monkeypatch)
+    address.refresh_token = _token_expiring_in(timedelta(days=5))
+    address.access_token = _make_token()
+
+    Remote(remotes, address).ensure_session()
+
+    assert server.routes == []
+
+
+@pytest.mark.unit
+def test_ensure_session_refreshes_an_access_token_about_to_expire(address, remotes, monkeypatch):
+    server = _SignInServer(monkeypatch)
+    address.refresh_token = _token_expiring_in(timedelta(days=5))
+    address.access_token = _token_expiring_in(timedelta(minutes=2))
+
+    Remote(remotes, address).ensure_session()
+
+    assert server.routes == ["refresh"]
+    assert address.access_token_is_valid(remotes_module.ACCESS_MIN_REMAINING)
+
+
+@pytest.mark.unit
+def test_ensure_session_keeps_a_session_its_refresh_pushes_back(address, remotes, monkeypatch):
+    """An idle session, or an SSO one its IdP confirmed: the refresh moves its end far enough"""
+    server = _SignInServer(monkeypatch)
+    server.refresh_answer = _token_expiring_in(timedelta(days=7))
+    address.refresh_token = _token_expiring_in(timedelta(hours=1))
+    address.access_token = _make_token()
+
+    Remote(remotes, address).ensure_session()
+
+    assert server.routes == ["refresh"]
+
+
+@pytest.mark.unit
+def test_ensure_session_signs_in_again_when_the_session_still_ends_too_soon(address, remotes, monkeypatch):
+    """The lifetime of a session reached: only a new one lasts, signed in with the saved password"""
+    server = _SignInServer(monkeypatch)
+    server.refresh_answer = _token_expiring_in(timedelta(hours=1))
+    address.refresh_token = _token_expiring_in(timedelta(hours=1))
+    address.access_token = _make_token()
+
+    Remote(remotes, address).ensure_session()
+
+    assert server.routes == ["refresh", "login"]
+    assert address.refresh_token_is_valid(remotes_module.SESSION_MIN_REMAINING)
+
+
+@pytest.mark.unit
+def test_ensure_session_without_a_saved_password_asks_for_a_sign_in(address, remotes, monkeypatch):
+    server = _SignInServer(monkeypatch)
+    server.refresh_answer = _token_expiring_in(timedelta(hours=1))
+    address.refresh_token = _token_expiring_in(timedelta(hours=1))
+    address.access_token = _make_token()
+    address.password = ""
+
+    with pytest.raises(RemoteAuthError):
+        Remote(remotes, address).ensure_session()
+
+    assert server.routes == ["refresh"]
+
+
+# ================================================================================
+# Refresh token shared by the instances of the client, under the lock of the remotes file
+# ================================================================================
+
+
+def _new_refresh_token() -> str:
+    payload = {"sub": "alice", "jti": uuid4().hex, "exp": datetime.now(timezone.utc) + timedelta(days=30)}
+    return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
+
+
+class _RotatingServer:
+    """Rotation of the refresh tokens as Pytre_Server does it: /refresh accepts the current token only and answers a
+    new one, a token already spent is a reuse (401, the session is revoked). /login opens a new session."""
+
+    def __init__(self, monkeypatch, delay: float = 0.0) -> None:
+        self.current: str = _new_refresh_token()
+        self.routes: list[str] = []
+        self.reused: bool = False
+        self._delay = delay
+        monkeypatch.setattr(httpx2, "post", self.post)
+
+    def post(self, url: str, json: dict, timeout: float) -> _FakeResponse:
+        route = url.rsplit("/", 1)[-1]
+        self.routes.append(route)
+        time.sleep(self._delay)
+
+        if route == "refresh" and json["refresh_token"] != self.current:
+            self.reused = True
+            error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
+            return _FakeResponse({"detail": "Refresh token reused"}, status_code=401, status_error=error)
+
+        self.current = _new_refresh_token()
+        return _FakeResponse({"refresh_token": self.current, "access_token": _make_token()})
+
+
+def _instances_sharing(remotes_file, address: RemoteAddress, count: int = 2) -> list[Remote]:
+    """The remote of `address` in `count` instances of the client started on the same remotes file"""
+    _write_remotes_file(remotes_file, [address])
+    return [Remotes(remotes_file).remotes_dict[address.uuid] for _ in range(count)]
+
+
+def _stored_token(remotes_file, address: RemoteAddress) -> str:
+    return REMOTES_CIPHER.decrypt(_read_remotes_file(remotes_file)[address.uuid]["token"])
+
+
+def _lock_file(remotes_file) -> str:
+    return str(remotes_file.with_name(f"{remotes_file.name}.lock"))
+
+
+def _same_account_as(address: RemoteAddress, **changes: Any) -> RemoteAddress:
+    """The address of `address`'s account, as another instance of the client would have written it, with `changes`"""
+    fields: dict[str, Any] = {"url": address.url, "port": address.port, "username": address.username}
+    fields["uuid"] = address.uuid
+    return RemoteAddress(**fields | changes)
+
+
+@pytest.mark.unit
+def test_two_instances_renew_one_after_the_other_without_reusing_a_token(address, remotes_file, monkeypatch):
+    server = _RotatingServer(monkeypatch)
+    address.refresh_token = server.current
+    first, second = _instances_sharing(remotes_file, address)
+
+    first.login()
+    second.login()  # its own copy of the token was spent by the first one: the file's is used
+
+    assert server.routes == ["refresh", "refresh"]
+    assert server.reused is False
+    assert second.address.refresh_token == server.current
+    assert _stored_token(remotes_file, address) == server.current
+
+
+@pytest.mark.unit
+def test_two_instances_renewing_at_once_never_reuse_a_token(address, remotes_file, monkeypatch):
+    server = _RotatingServer(monkeypatch, delay=0.2)  # the other instance asks meanwhile
+    address.refresh_token = server.current
+    instances = _instances_sharing(remotes_file, address)
+    threads = [threading.Thread(target=remote.login) for remote in instances]
+
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+
+    assert server.routes == ["refresh", "refresh"]
+    assert server.reused is False
+    assert _stored_token(remotes_file, address) == server.current
+
+
+@pytest.mark.unit
+def test_saving_the_remotes_keeps_the_token_another_instance_renewed(address, remotes_file, monkeypatch):
+    server = _RotatingServer(monkeypatch)
+    address.refresh_token = server.current
+    first, second = _instances_sharing(remotes_file, address)
+    first.login()
+
+    second.address.description = "Renamed"
+    assert second.remotes is not None
+    assert second.remotes.save_remotes() is True
+
+    assert _stored_token(remotes_file, address) == server.current
+    assert second.address.refresh_token == server.current  # taken by the instance that saved
+
+
+@pytest.mark.unit
+def test_a_token_whose_save_failed_is_the_one_sent_at_the_next_renewal(address, remotes_file, monkeypatch):
+    """The file still holds the token spent to get it: sending that one would have the session revoked"""
+    server = _RotatingServer(monkeypatch)
+    address.refresh_token = server.current
+    (remote,) = _instances_sharing(remotes_file, address, count=1)
+
+    with monkeypatch.context() as m:
+        m.setattr(remotes_module.json, "dump", Mock(side_effect=OSError("disk full")))
+        remote.login()
+    remote.address.access_token = ""
+    remote.login()
+
+    assert server.routes == ["refresh", "refresh"]
+    assert server.reused is False
+    assert _stored_token(remotes_file, address) == server.current
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "own, seen, stored, kept",
+    [
+        pytest.param("T1", "T1", "T1", "T1", id="unchanged"),
+        pytest.param("T2", "T1", "T1", "T2", id="got by this instance, not written yet"),
+        pytest.param("T2", "T2", "T3", "T3", id="renewed by another instance"),
+        pytest.param("T2", "T1", "T3", "T2", id="both got one: its own is unused"),
+        pytest.param("", "T1", "T1", "T1", id="emptied after a failure"),
+    ],
+)
+def test_adopt_stored_refresh_token(address, own, seen, stored, kept):
+    """`seen` is the token this instance last read from or wrote to the remotes file"""
+    address.refresh_token = seen
+    address.remember_stored_refresh_token()
+    address.refresh_token = own
+    stored_address = _same_account_as(address, refresh_token=stored)
+
+    taken = address.adopt_stored_refresh_token(stored_address)
+
+    assert address.refresh_token == kept
+    assert taken is (kept != own)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"url": "http://127.0.0.2"}, id="url"),
+        pytest.param({"port": 8001}, id="port"),
+        pytest.param({"username": "bob"}, id="username"),
+        pytest.param({"auth_method": AuthType.OIDC}, id="auth method"),
+    ],
+)
+def test_adopt_stored_refresh_token_never_takes_the_token_of_another_account(address, change):
+    address.refresh_token = "T1"
+    address.remember_stored_refresh_token()
+    stored_address = _same_account_as(address, refresh_token="T2", **change)
+
+    assert address.adopt_stored_refresh_token(stored_address) is False
+    assert address.refresh_token == "T1"
+
+
+@pytest.mark.unit
+def test_a_busy_remotes_file_stops_the_renewal_before_any_request(address, remotes_file, monkeypatch):
+    server = _RotatingServer(monkeypatch)
+    address.refresh_token = server.current
+    (remote,) = _instances_sharing(remotes_file, address, count=1)
+    assert remote.remotes is not None
+    remote.remotes.file_lock.timeout = 0.2
+
+    with FileLock(_lock_file(remotes_file)):  # held by another instance
+        with pytest.raises(RemoteRequestError, match="Remotes file busy"):
+            remote.login()
+        assert remote.remotes.save_remotes() is False
+        assert remote.remotes.load_remotes() is False
+
+    assert server.routes == []
+    assert remote.remotes.remotes_dict[address.uuid] is remote  # not reloaded
+
+
+@pytest.mark.unit
+def test_the_lock_held_by_another_process_is_released_when_it_ends(address, remotes_file, monkeypatch):
+    server = _RotatingServer(monkeypatch)
+    address.refresh_token = server.current
+    (remote,) = _instances_sharing(remotes_file, address, count=1)
+    assert remote.remotes is not None
+    remote.remotes.file_lock.timeout = 0.2
+
+    script = "import sys\nfrom filelock import FileLock\n"
+    script += "with FileLock(sys.argv[1]):\n    print('locked', flush=True)\n    sys.stdin.read()\n"
+    process = subprocess.Popen(
+        [sys.executable, "-c", script, _lock_file(remotes_file)], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
+    try:
+        assert process.stdout is not None
+        assert process.stdout.readline().strip() == b"locked"
+
+        with pytest.raises(RemoteRequestError, match="Remotes file busy"):
+            remote.login()
+    finally:
+        process.kill()  # never released by the process itself: by the system once it's ended
+        process.wait(timeout=5)
+
+    remote.login()
+
+    assert server.routes == ["refresh"]
+
+
+@pytest.mark.unit
+def test_a_remote_without_collection_renews_without_the_lock(address, monkeypatch):
+    """The remote rebuilt in the process of an execution: no remotes file, see RemoteServer.deserialize()"""
+    server = _RotatingServer(monkeypatch)
+    address.refresh_token = server.current
+
+    Remote(None, address).login()
+
+    assert server.routes == ["refresh"]
+    assert address.refresh_token == server.current

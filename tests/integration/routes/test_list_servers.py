@@ -6,9 +6,8 @@ personal setup or docker container needed.
 
 import pytest
 
-from Pytre_Core.context import AppContext
-from Pytre_Server.auth_token import TokenType, create_token
-from tests.integration.conftest import TEST_DB_PASSWORD, TEST_SERVER_ID, TEST_USERNAME
+from tests.integration.conftest import TEST_SERVER_ID, TEST_USERNAME
+from tests.integration.routes.conftest import start_session
 from tests.resources.build_test_keepass import TEST_PG_SERVER
 
 pytestmark = pytest.mark.integration
@@ -47,8 +46,7 @@ def test_list_servers_rejects_token_for_a_nonexistent_user(client):
     """require_access_token (shared by /servers, /queries, /jobs) delegates to
     username_from_token(), which must reject a well-formed, correctly signed token whose
     subject doesn't correspond to any real account - e.g. a deleted user, or a forged token."""
-    app_ctx = AppContext(master_key=TEST_DB_PASSWORD)
-    forged_token = create_token("no-such-user", app_ctx.settings.jwt_secret, TokenType.ACCESS)
+    _session, _refresh_token, forged_token = start_session(client, "no-such-user")
     headers = {"Authorization": f"Bearer {forged_token}"}
 
     response = client.get("/servers", headers=headers)

@@ -3,12 +3,14 @@
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
 
+JOB_MAX_DURATION = timedelta(hours=4)  # an execution reads its result within it: its token lasts that long, and the
+# client makes sure its session does too before starting one
 JOB_WAIT_SECS = 20  # longest wait of a /jobs response before the server answers "not yet"
 JOB_ABANDON_SECS = 120  # a job nothing was asked for since so long is cancelled by the server
 
@@ -67,6 +69,7 @@ class JobKey(StrEnum):
     """Keys of the JSON responses of /jobs"""
 
     JOB_ID = "job_id"
+    JOB_TOKEN = "job_token"  # in the answer to POST /jobs: the token of the job's other routes
     STATUS = "status"  # a JobStatus, in every response
     ERROR = "error"  # with JobStatus.ERROR: {"type", "message"}, see error_payload()
     BATCH = "batch"  # number of the batch, from 1

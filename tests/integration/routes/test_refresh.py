@@ -13,16 +13,21 @@ import jwt
 import pytest
 from authlib.oauth2.rfc6749.errors import OAuth2Error
 
-from Pytre_Core.context import AppContext
+from unittest.mock import patch
+
+import Pytre_Server.sessions as sessions_module
 from Pytre_Core.users import AuthType, OidcLink, User
-from Pytre_Server.auth_token import TokenType, create_token
-from tests.integration.conftest import TEST_DB_PASSWORD, TEST_USER_PASSWORD, TEST_USERNAME
+from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType
+from Pytre_Server.sessions import Session, SessionRegistry
+from tests.integration.conftest import TEST_USER_PASSWORD, TEST_USERNAME
 from tests.integration.routes.conftest import (
     SSO_ISSUER,
     SSO_USERNAME,
+    active_session,
     client_from,
     make_oidc_provider,
     make_oidc_user,
+    start_session,
 )
 
 pytestmark = pytest.mark.integration
@@ -33,14 +38,16 @@ def _login(client) -> dict[str, str]:
     return response.json()
 
 
-def test_refresh_returns_a_new_access_token(client):
+def test_refresh_swaps_the_refresh_token_for_a_new_one_and_an_access_token(client):
     refresh_token = _login(client)["refresh_token"]
 
     response = client.post("/refresh", json={"refresh_token": refresh_token})
 
     assert response.status_code == 200
     assert response.json()["access_token"]
-    assert "refresh_token" not in response.json()  # /refresh only ever mints a new access token
+    new_refresh_token = response.json()["refresh_token"]
+    assert new_refresh_token != refresh_token
+    assert client.post("/refresh", json={"refresh_token": new_refresh_token}).status_code == 200
 
 
 def test_refresh_makes_its_address_known_to_the_account(client):
@@ -82,8 +89,7 @@ def test_refresh_rejects_token_for_a_nonexistent_user(client):
     """New protection from centralizing the user.exists check into username_from_token():
     /refresh never verified the account still existed before this - a well-formed, correctly
     signed refresh token for a deleted (or forged) user used to mint a fresh access token."""
-    app_ctx = AppContext(master_key=TEST_DB_PASSWORD)
-    forged_token = create_token("no-such-user", app_ctx.settings.jwt_secret, TokenType.REFRESH)
+    _session, forged_token, _access_token = start_session(client, "no-such-user")
 
     response = client.post("/refresh", json={"refresh_token": forged_token})
 
@@ -114,8 +120,7 @@ def test_old_refresh_token_is_rejected_once_the_user_is_disabled(isolated_client
 def test_refresh_log_names_unknown_user_not_a_generic_message(client, caplog):
     """The client-facing error stays generic (anti-enumeration), but the server log names the
     actual reason - here, that the token's username doesn't correspond to anyone."""
-    app_ctx = AppContext(master_key=TEST_DB_PASSWORD)
-    forged_token = create_token("no-such-user", app_ctx.settings.jwt_secret, TokenType.REFRESH)
+    _session, forged_token, _access_token = start_session(client, "no-such-user")
 
     with caplog.at_level(logging.INFO):
         client.post("/refresh", json={"refresh_token": forged_token})
@@ -143,8 +148,24 @@ def test_old_refresh_token_is_rejected_after_password_change(isolated_client):
 # ================================================================================
 
 
-def _oidc_refresh_token(app_ctx, username: str = SSO_USERNAME) -> str:
-    return create_token(username, app_ctx.settings.jwt_secret, TokenType.REFRESH)
+def _oidc_session(client, username: str = SSO_USERNAME) -> tuple[Session, str]:
+    """A session of `username` started a day ago, so that a pushed back end shows. Returns it with its refresh
+    token."""
+    real_now = SessionRegistry._utc_now
+    with patch.object(SessionRegistry, "_utc_now", staticmethod(lambda: real_now() - timedelta(days=1))):
+        session, refresh_token, _access_token = start_session(client, username)
+    return session, refresh_token
+
+
+def _oidc_refresh_token(client) -> str:
+    return _oidc_session(client)[1]
+
+
+def _expires(client, username: str = SSO_USERNAME) -> datetime:
+    """End of the active session of `username`, before its idle limit"""
+    session = active_session(client, username)
+    assert session is not None
+    return session.expires
 
 
 def test_refresh_skips_idp_check_when_last_verified_is_recent(isolated_client, fake_refresh_grant):
@@ -159,11 +180,13 @@ def test_refresh_skips_idp_check_when_last_verified_is_recent(isolated_client, f
         ),
     )
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    session, refresh_token = _oidc_session(isolated_client)
+
+    response = isolated_client.post("/refresh", json={"refresh_token": refresh_token})
 
     assert response.status_code == 200
     assert fake_refresh_grant.calls == 0
-    assert "refresh_token" not in response.json()  # not reverified this call - the Pytre token isn't rolled
+    assert _expires(isolated_client) == session.expires  # not reverified this call: the session isn't pushed back
 
 
 def test_refresh_triggers_idp_check_when_last_verified_is_overdue(
@@ -181,11 +204,13 @@ def test_refresh_triggers_idp_check_when_last_verified_is_overdue(
         ),
     )
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    session, refresh_token = _oidc_session(isolated_client)
+
+    response = isolated_client.post("/refresh", json={"refresh_token": refresh_token})
 
     assert response.status_code == 200
     assert fake_refresh_grant.calls == 1
-    assert "refresh_token" in response.json()  # reverified this call - the Pytre token is rolled forward too
+    assert _expires(isolated_client) > session.expires  # reverified this call: the session is pushed back
 
 
 def test_refresh_triggers_idp_check_when_never_verified(isolated_client, install_idp_transport, fake_refresh_grant):
@@ -196,7 +221,7 @@ def test_refresh_triggers_idp_check_when_never_verified(isolated_client, install
         oidc_link=OidcLink(issuer=SSO_ISSUER, sub="sub-123", refresh_token="idp-refresh-token", last_verified=None),
     )
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 200
     assert fake_refresh_grant.calls == 1
@@ -216,7 +241,7 @@ def test_successful_reverification_rotates_refresh_token_and_bumps_last_verified
     )
     fake_refresh_grant.response = {"access_token": "idp-access", "refresh_token": "rotated-refresh-token"}
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 200
     reloaded = User(app_ctx.users, username=SSO_USERNAME)
@@ -227,15 +252,11 @@ def test_successful_reverification_rotates_refresh_token_and_bumps_last_verified
 
 
 # ================================================================================
-# /refresh - rolling the Pytre refresh token forward on a reverified OIDC account (Lot 7)
+# /refresh - the session of a reverified OIDC account pushed back
 # ================================================================================
 
 
-def _decode_exp(token: str) -> float:
-    return jwt.decode(token, options={"verify_signature": False})["exp"]
-
-
-def test_successful_reverification_also_rolls_the_pytre_refresh_token_forward(
+def test_successful_reverification_pushes_the_session_back(
     isolated_client, install_idp_transport, fake_refresh_grant
 ):
     app_ctx = isolated_client.app.state.server.app_ctx
@@ -247,14 +268,13 @@ def test_successful_reverification_also_rolls_the_pytre_refresh_token_forward(
             last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
         ),
     )
-    original_refresh_token = _oidc_refresh_token(app_ctx)
+    session, refresh_token = _oidc_session(isolated_client)
 
-    response = isolated_client.post("/refresh", json={"refresh_token": original_refresh_token})
+    response = isolated_client.post("/refresh", json={"refresh_token": refresh_token})
 
     assert response.status_code == 200
-    new_refresh_token = response.json()["refresh_token"]
-    assert new_refresh_token != original_refresh_token
-    assert _decode_exp(new_refresh_token) > _decode_exp(original_refresh_token)
+    pushed_back = _expires(isolated_client) - session.expires  # SESSION_LIFETIME from now, a day after the sign-in
+    assert timedelta(days=1) <= pushed_back <= timedelta(days=1, minutes=1)  # the clock moved on meanwhile
 
 
 def test_idp_invalid_grant_rejects_refresh_and_leaves_link_untouched(
@@ -271,7 +291,7 @@ def test_idp_invalid_grant_rejects_refresh_and_leaves_link_untouched(
     )
     fake_refresh_grant.exc = OAuth2Error(error="invalid_grant")
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 401
     reloaded = User(app_ctx.users, username=SSO_USERNAME)
@@ -292,10 +312,12 @@ def test_network_error_within_grace_window_is_tolerated(isolated_client, install
     )
     fake_refresh_grant.exc = httpx2.ConnectTimeout("boom")
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    session, refresh_token = _oidc_session(isolated_client)
+
+    response = isolated_client.post("/refresh", json={"refresh_token": refresh_token})
 
     assert response.status_code == 200
-    assert "refresh_token" not in response.json()  # tolerated, not reverified - the Pytre token isn't rolled
+    assert _expires(isolated_client) == session.expires  # tolerated, not reverified: the session isn't pushed back
     reloaded = User(app_ctx.users, username=SSO_USERNAME)
     assert reloaded.oidc_link is not None
     # key anti-regression assertion: a tolerated failure must never extend trust
@@ -316,7 +338,7 @@ def test_network_error_beyond_grace_window_rejects(isolated_client, install_idp_
     )
     fake_refresh_grant.exc = httpx2.ConnectTimeout("boom")
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 401
 
@@ -334,7 +356,7 @@ def test_missing_provider_rejects_refresh_immediately(isolated_client, fake_refr
         ),
     )
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 401
     assert fake_refresh_grant.calls == 0
@@ -355,7 +377,7 @@ def test_disabled_provider_rejects_refresh_immediately(isolated_client, fake_ref
         ),
     )
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 401
     assert fake_refresh_grant.calls == 0
@@ -367,7 +389,7 @@ def test_refresh_rejects_immediately_when_refresh_token_is_missing(isolated_clie
         app_ctx, oidc_link=OidcLink(issuer=SSO_ISSUER, sub="sub-123", refresh_token="", last_verified=None)
     )
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 401
     assert fake_refresh_grant.calls == 0
@@ -377,7 +399,7 @@ def test_refresh_rejects_immediately_when_oidc_user_has_no_oidc_link_at_all(isol
     app_ctx = isolated_client.app.state.server.app_ctx
     make_oidc_user(app_ctx)  # oidc_link stays None by default
 
-    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(app_ctx)})
+    response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 
     assert response.status_code == 401
     assert fake_refresh_grant.calls == 0
@@ -386,8 +408,67 @@ def test_refresh_rejects_immediately_when_oidc_user_has_no_oidc_link_at_all(isol
 def test_basic_user_refresh_is_unaffected_by_oidc_reverification(client, fake_refresh_grant):
     refresh_token = _login(client)["refresh_token"]
 
+    session = active_session(client, TEST_USERNAME)
+
     response = client.post("/refresh", json={"refresh_token": refresh_token})
 
     assert response.status_code == 200
     assert fake_refresh_grant.calls == 0
-    assert "refresh_token" not in response.json()
+    assert session is not None and _expires(client, TEST_USERNAME) == session.expires  # never pushed back
+
+
+# ================================================================================
+# /refresh - a refresh token used once only
+# ================================================================================
+
+
+@pytest.fixture
+def no_rotation_grace(monkeypatch):
+    """A refresh token already swapped is never accepted again, even at once"""
+    monkeypatch.setattr(sessions_module, "ROTATION_GRACE", timedelta(seconds=-1))
+
+
+@pytest.mark.usefixtures("no_rotation_grace")
+def test_a_refresh_token_used_again_revokes_its_session(client):
+    """A copy of a refresh token: whichever of the thief and the user comes second, the whole session ends"""
+    stolen = _login(client)["refresh_token"]
+    swapped = client.post("/refresh", json={"refresh_token": stolen}).json()
+
+    response = client.post("/refresh", json={"refresh_token": stolen})
+
+    assert response.status_code == 401
+    assert client.post("/refresh", json={"refresh_token": swapped["refresh_token"]}).status_code == 401
+    headers = {"Authorization": f"Bearer {swapped['access_token']}"}
+    assert client.get("/servers", headers=headers).status_code == 401
+    assert active_session(client, TEST_USERNAME) is None
+
+
+def test_a_refresh_token_used_again_at_once_is_swapped_again(client):
+    """The answer to a /refresh got lost: the client asks again with the same token, within the grace"""
+    refresh_token = _login(client)["refresh_token"]
+    client.post("/refresh", json={"refresh_token": refresh_token})
+
+    response = client.post("/refresh", json={"refresh_token": refresh_token})
+
+    assert response.status_code == 200
+    assert active_session(client, TEST_USERNAME) is not None
+
+
+def test_a_refresh_token_without_session_is_refused(client):
+    """A token issued before the sessions: its client signs in again"""
+    secret = client.app.state.server.app_ctx.settings.jwt_secret
+    now = datetime.now(timezone.utc)
+    claims = {"sub": TEST_USERNAME, "iat": now, "exp": now + timedelta(days=1), "type": TokenType.REFRESH.claim}
+
+    response = client.post("/refresh", json={"refresh_token": jwt.encode(claims, secret, algorithm=JWT_ALGORITHM)})
+
+    assert response.status_code == 401
+
+
+def test_each_sign_in_starts_its_own_session(client):
+    """One per computer of the user: refreshing one doesn't touch the other"""
+    first = _login(client)["refresh_token"]
+    second = _login(client)["refresh_token"]
+
+    assert client.post("/refresh", json={"refresh_token": first}).status_code == 200
+    assert client.post("/refresh", json={"refresh_token": second}).status_code == 200

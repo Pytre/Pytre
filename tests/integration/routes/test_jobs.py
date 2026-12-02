@@ -21,6 +21,7 @@ import Pytre_Core.kee as kee_module
 from Pytre_Core.sql_query.query_drivers_server import AsyncSqlConnectionError, PyMssqlDriver
 from Pytre_Server import app as app_module, jobs as jobs_module
 from Pytre_Server.app import create_app
+from Pytre_Server.sessions import RevokeReason
 from tests.integration.conftest import (
     TEST_DB_PASSWORD,
     TEST_DB_PATH,
@@ -105,10 +106,16 @@ def _request_body(client: TestClient, headers: dict, **changes) -> dict:
     return body | changes
 
 
-def _create(client: TestClient, headers: dict) -> str:
+def _job_headers(creation: httpx2.Response) -> dict[str, str]:
+    """Headers of the other routes of the job created by `creation`: its own token, see require_job_token()"""
+    return {"Authorization": f"Bearer {creation.json()['job_token']}"}
+
+
+def _create(client: TestClient, headers: dict) -> tuple[str, dict[str, str]]:
+    """Creates a job with the access token of `headers`. Returns its id and the headers of its other routes."""
     response = client.post("/jobs", json=_request_body(client, headers), headers=headers)
     assert response.status_code == 201
-    return response.json()["job_id"]
+    return response.json()["job_id"], _job_headers(response)
 
 
 def _wait_ready(client: TestClient, headers: dict, job_id: str) -> dict:
@@ -153,32 +160,32 @@ def test_a_job_runs_then_its_result_is_read_by_batches(jobs_client, headers, fak
 
     assert response.status_code == 201
     assert response.json()["status"] == "running"
-    job_id = response.json()["job_id"]
+    job_id, job_headers = response.json()["job_id"], _job_headers(response)
 
-    assert _wait_ready(jobs_client, headers, job_id) == {"status": "ready"}
-    columns, rows = _read_all(jobs_client, headers, job_id)
+    assert _wait_ready(jobs_client, job_headers, job_id) == {"status": "ready"}
+    columns, rows = _read_all(jobs_client, job_headers, job_id)
 
     assert columns == ["id", "label"]
     assert rows == [list(row) for row in fake_execution.rows]
-    assert jobs_client.delete(f"/jobs/{job_id}", headers=headers).status_code == 204
-    assert jobs_client.get(f"/jobs/{job_id}", headers=headers).status_code == 404
+    assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 204
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 404
     assert _slots_all_free(jobs_client)
 
 
 def test_a_job_still_executing_is_running(jobs_client, headers, fake_execution):
     fake_execution.delay = 5
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
 
-    assert jobs_client.get(f"/jobs/{job_id}", headers=headers).json() == {"status": "running"}
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).json() == {"status": "running"}
 
-    jobs_client.delete(f"/jobs/{job_id}", headers=headers)
+    jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
 
 
 def test_a_job_stopped_while_executing_frees_the_users_slot(jobs_client, headers, fake_execution):
     fake_execution.delay = 5
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
 
-    assert jobs_client.delete(f"/jobs/{job_id}", headers=headers).status_code == 204
+    assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 204
     assert _slots_all_free(jobs_client)
 
 
@@ -187,9 +194,9 @@ def test_a_job_failing_to_connect_reports_the_server_unavailable(jobs_client, he
         raise AsyncSqlConnectionError("Failed to connect: connection refused.")
 
     monkeypatch.setattr(PyMssqlDriver, "connect", _raise_unreachable)
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
 
-    body = _wait_ready(jobs_client, headers, job_id)
+    body = _wait_ready(jobs_client, job_headers, job_id)
 
     assert body["status"] == "error"
     assert body["error"] == {
@@ -201,24 +208,24 @@ def test_a_job_failing_to_connect_reports_the_server_unavailable(jobs_client, he
 
 def test_a_batch_before_the_end_of_the_execution_is_refused(jobs_client, headers, fake_execution):
     fake_execution.delay = 5
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
 
-    assert jobs_client.get(f"/jobs/{job_id}/batches/1", headers=headers).status_code == 409
+    assert jobs_client.get(f"/jobs/{job_id}/batches/1", headers=job_headers).status_code == 409
 
-    jobs_client.delete(f"/jobs/{job_id}", headers=headers)
+    jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
 
 
 def test_a_batch_out_of_sequence_is_refused(jobs_client, headers, fake_execution):
-    job_id = _create(jobs_client, headers)
-    _wait_ready(jobs_client, headers, job_id)
+    job_id, job_headers = _create(jobs_client, headers)
+    _wait_ready(jobs_client, job_headers, job_id)
 
-    assert jobs_client.get(f"/jobs/{job_id}/batches/2", headers=headers).status_code == 409
+    assert jobs_client.get(f"/jobs/{job_id}/batches/2", headers=job_headers).status_code == 409
 
 
 def test_a_batch_number_below_1_is_invalid(jobs_client, headers, fake_execution):
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
 
-    assert jobs_client.get(f"/jobs/{job_id}/batches/0", headers=headers).status_code == 422
+    assert jobs_client.get(f"/jobs/{job_id}/batches/0", headers=job_headers).status_code == 422
 
 
 # ------------------------------------------------------------------------------
@@ -233,21 +240,50 @@ def test_jobs_require_an_access_token(jobs_client, method, path):
     assert getattr(jobs_client, method)(path).status_code == 401
 
 
-@pytest.mark.parametrize("path", ["/jobs/unknown", "/jobs/unknown/batches/1"])
-def test_an_unknown_job_is_not_found(jobs_client, headers, path):
-    assert jobs_client.get(path, headers=headers).status_code == 404
+@pytest.mark.parametrize(
+    "method, path", [("get", "/jobs/other"), ("get", "/jobs/other/batches/1"), ("delete", "/jobs/other")]
+)
+def test_the_token_of_a_job_is_refused_for_another_job(jobs_client, headers, fake_execution, method, path):
+    job_id, job_headers = _create(jobs_client, headers)
+
+    assert getattr(jobs_client, method)(path, headers=job_headers).status_code == 401
+
+    jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
 
 
-def test_deleting_an_unknown_job_is_not_found(jobs_client, headers):
-    assert jobs_client.delete("/jobs/unknown", headers=headers).status_code == 404
+@pytest.mark.parametrize("method, suffix", [("get", ""), ("get", "/batches/1"), ("delete", "")])
+def test_the_routes_of_a_job_refuse_an_access_token(jobs_client, headers, fake_execution, method, suffix):
+    """Only the job's token: an access token stolen from the client doesn't read the batches of its jobs"""
+    job_id, job_headers = _create(jobs_client, headers)
+
+    assert getattr(jobs_client, method)(f"/jobs/{job_id}{suffix}", headers=headers).status_code == 401
+
+    jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
+
+
+def test_the_token_of_a_job_is_refused_once_its_session_is_revoked(jobs_client, headers, fake_execution):
+    job_id, job_headers = _create(jobs_client, headers)
+    sessions = jobs_client.app.state.server.resources.sessions
+    [session] = jobs_client.portal.call(sessions.user_active_sessions, TEST_USERNAME)
+    jobs_client.portal.call(sessions.revoke_session, session.sid, RevokeReason.ADMIN)
+
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 401
+
+
+def test_a_deleted_job_is_not_found(jobs_client, headers, fake_execution):
+    job_id, job_headers = _create(jobs_client, headers)
+    jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
+
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 404
+    assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 404
 
 
 def test_a_job_of_another_user_is_not_found(jobs_client, headers, fake_execution):
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
     jobs_client.app.state.server.resources.jobs.get(job_id, TEST_USERNAME).username = "someone_else"
 
-    assert jobs_client.get(f"/jobs/{job_id}", headers=headers).status_code == 404
-    assert jobs_client.delete(f"/jobs/{job_id}", headers=headers).status_code == 404
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 404
+    assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -296,8 +332,8 @@ def test_a_job_reads_the_parameters_with_the_client_display_format(
     display_format = {"date_format": date_format, "decimal_separator": ","}
     body = _request_body(jobs_client, headers, display_format=display_format, display_parameters={"@1": display_value})
 
-    job_id = jobs_client.post("/jobs", json=body, headers=headers).json()["job_id"]
-    _wait_ready(jobs_client, headers, job_id)
+    creation = jobs_client.post("/jobs", json=body, headers=headers)
+    _wait_ready(jobs_client, _job_headers(creation), creation.json()["job_id"])
 
     assert fake_execution.params == {"@1": "2025-03-10"}
 
@@ -358,13 +394,13 @@ def _first_batch(client: TestClient, headers: dict, creation_headers: dict) -> h
     """Response carrying the first batch of a job created with `creation_headers` added"""
     response = client.post("/jobs", json=_request_body(client, headers), headers=headers | creation_headers)
     assert response.headers.get("content-encoding") is None  # the creation answer is never compressed
-    job_id = response.json()["job_id"]
+    job_id, job_headers = response.json()["job_id"], _job_headers(response)
 
-    status = client.get(f"/jobs/{job_id}", headers=headers)
+    status = client.get(f"/jobs/{job_id}", headers=job_headers)
     assert status.headers.get("content-encoding") is None
     assert status.json() == {"status": "ready"}
 
-    return client.get(f"/jobs/{job_id}/batches/1", headers=headers)
+    return client.get(f"/jobs/{job_id}/batches/1", headers=job_headers)
 
 
 def test_the_batches_are_sent_in_zstd_to_a_client_announcing_it(jobs_client, headers, fake_execution):
@@ -414,11 +450,11 @@ def test_the_start_warns_only_a_server_without_zstd(monkeypatch, caplog, availab
 
 @requires_docker
 def test_a_job_reads_a_real_result(jobs_client, headers):
-    job_id = _create(jobs_client, headers)
+    job_id, job_headers = _create(jobs_client, headers)
 
-    assert _wait_ready(jobs_client, headers, job_id) == {"status": "ready"}
-    columns, rows = _read_all(jobs_client, headers, job_id)
-    jobs_client.delete(f"/jobs/{job_id}", headers=headers)
+    assert _wait_ready(jobs_client, job_headers, job_id) == {"status": "ready"}
+    columns, rows = _read_all(jobs_client, job_headers, job_id)
+    jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
 
     assert columns == ["id", "label", "filter_date"]
     assert rows and all(len(row) == len(columns) for row in rows)

@@ -28,6 +28,8 @@ from jwt.algorithms import RSAAlgorithm
 from Pytre_Core.oidc_providers import OidcProvider
 from Pytre_Core.users import AuthType, User
 from Pytre_Server.server_state import PASSWORD_MAX_CONCURRENT_CHECKS, ServerResources
+from Pytre_Server.routes.client_auth import session_tokens
+from Pytre_Server.sessions import Session
 
 
 @contextmanager
@@ -61,6 +63,22 @@ def lower_ip_threshold(client: TestClient) -> None:
 
 
 TESTCLIENT_HOST = "testclient"  # the client address of a request made by a TestClient, unless given another one
+
+
+def start_session(client: TestClient, username: str) -> tuple[Session, str, str]:
+    """A new session of `username` in the registry of `client`'s server, as a sign-in starts one, e.g. for a user
+    the test made or one that doesn't exist. Returns it with its refresh and access tokens."""
+    state = client.app.state.server  # type: ignore  # create_app()'s
+    session, jti = asyncio.run(state.resources.sessions.register_session(username, "testclient"))
+    refresh_token, access_token = session_tokens(state, session, jti)
+    return session, refresh_token, access_token
+
+
+def active_session(client: TestClient, username: str) -> Session | None:
+    """The active session of `username` used last, None if it has none"""
+    sessions = client.app.state.server.resources.sessions  # type: ignore  # create_app()'s
+    active = asyncio.run(sessions.user_active_sessions(username))
+    return active[0] if active else None
 
 
 def client_from(client: TestClient, host: str) -> TestClient:

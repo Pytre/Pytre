@@ -3,14 +3,25 @@ from enum import Enum
 
 import jwt
 
+from Pytre_Core.remote_protocol import JOB_MAX_DURATION
+
 
 JWT_ALGORITHM = "HS256"
 
 
 class TokenType(Enum):
-    ACCESS = timedelta(minutes=30)
-    REFRESH = timedelta(days=30)
-    ADMIN = timedelta(hours=8)
+    """Kinds of tokens: the value written in their `type` claim, their lifetime at most, and the claims tying them to
+    a client session, see Pytre_Server/sessions.py - none for the web administration, which has its own session"""
+
+    ACCESS = ("ACCESS", timedelta(minutes=30), ("sid",))
+    JOB = ("JOB", JOB_MAX_DURATION, ("sid", "job"))  # job: the one it gives access to
+    REFRESH = ("REFRESH", timedelta(days=30), ("sid", "jti"))  # jti: the id swapped at each refresh
+    ADMIN = ("ADMIN", timedelta(hours=8), ())
+
+    def __init__(self, claim: str, lifetime: timedelta, session_claims: tuple[str, ...]) -> None:
+        self.claim = claim
+        self.lifetime = lifetime
+        self.session_claims = session_claims
 
     @property
     def session_timeout(self) -> timedelta | None:
@@ -21,18 +32,41 @@ class TokenType(Enum):
         }.get(self)
 
 
-def create_token(username: str, key: str, type: TokenType) -> str:
+def create_token(
+    username: str, key: str, type: TokenType, sid: str = "", jti: str = "", job: str = "", ends: datetime | None = None
+) -> str:
+    """A token of `type` for `username`, signed with `key`. A token of the client API carries its session `sid`, a
+    refresh token its `jti` too, a job token the `job` it gives access to. `ends` caps its lifetime.
+    Raises ValueError if a session claim is missing."""
+
+    claims = {"sid": sid, "jti": jti, "job": job}
+
+    missing = [name for name in type.session_claims if not claims[name]]
+    if missing:
+        raise ValueError(f"A {type.name} token needs its {', '.join(missing)}")
+
     now = datetime.now(timezone.utc)
-    payload = {"sub": username, "iat": now, "exp": now + type.value, "type": type.name}
+    expires = now + type.lifetime if ends is None else min(now + type.lifetime, ends)
+
+    payload = {"sub": username, "iat": now, "exp": expires, "type": type.claim}
+    payload |= {name: claims[name] for name in type.session_claims}
+
     return jwt.encode(payload, key, algorithm=JWT_ALGORITHM)
 
 
 def decode_token(token: str, key: str, expected_type: TokenType) -> dict:
-    """Raises jwt.InvalidTokenError if invalid/expired, or if it is not an `expected_type` token."""
-    payload = jwt.decode(token, key, algorithms=[JWT_ALGORITHM])
+    """Raises jwt.InvalidTokenError if invalid/expired, if it is not an `expected_type` token, or if it lacks a claim
+    of its type, e.g. a token of the client API issued without a session."""
+
+    required = ["exp", "iat", "sub", *expected_type.session_claims]
+
+    # decode with require option: on missing claim raises MissingRequiredClaimError (a subclass of InvalidTokenError)
+    payload = jwt.decode(token, key, algorithms=[JWT_ALGORITHM], options={"require": required})
+
     token_type = payload.get("type")
-    if token_type != expected_type.name:
-        raise jwt.InvalidTokenError(f"Expected a {expected_type.name} token, got {token_type}")
+    if token_type != expected_type.claim:
+        raise jwt.InvalidTokenError(f"Expected a {expected_type.claim} token, got {token_type}")
+
     return payload
 
 
@@ -44,6 +78,6 @@ if __name__ == "__main__":
 
     if master_key:
         app_ctx = AppContext(master_key=master_key, mode=AppMode.SERVER)
-        token = create_token("dummy_user", app_ctx.settings.jwt_secret, TokenType.ACCESS)
+        token = create_token("dummy_user", app_ctx.settings.jwt_secret, TokenType.ACCESS, sid="dummy")
         decoded = jwt.decode(token, options={"verify_signature": False})
         print(decoded)

@@ -5,7 +5,7 @@ shared with the admin webui), and is redirected back to a loopback listener the 
 never to an admin-configured URL, since the target varies per client instance/port.
 
 Only one usable OIDC provider is supported for this flow - the client has no way to pick one
-(see sso_start()'s own check, and GET /auth-methods in client.py).
+(see sso_start()'s own check, and GET /auth-methods in client_auth.py).
 """
 
 import json
@@ -21,8 +21,8 @@ from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.utils import log as _log
 
 from Pytre_Server.audit import audit
-from Pytre_Server.auth_token import TokenType, create_token
 from Pytre_Server.oidc import OidcLoginError, handle_callback, start_login
+from Pytre_Server.routes.client_auth import session_tokens
 from Pytre_Server.server_state import ServerState, SsoFlow, client_host, get_server_state
 
 
@@ -152,18 +152,18 @@ async def finish_sso_login(
 async def sso_token(
     request: SsoTokenRequest, http_request: Request, state: ServerState = Depends(get_server_state)
 ) -> SsoTokenResponse:
-    """The client's last step: exchanges the one-time code from the loopback redirect, plus its
-    own PKCE verifier, for a normal server token pair - from here on, /refresh works unchanged."""
+    """The client's last step: exchanges the one-time code from the loopback redirect, plus its own PKCE verifier,
+    for the token pair of a new session - each /refresh then swaps its refresh token, see client_auth.refresh()."""
 
     pending = state.resources.client_code_pop_pending(request.code)
     if pending is None or create_s256_code_challenge(request.code_verifier) != pending.code_challenge:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired code")
 
-    msg = f"User {pending.username!r} logged in through SSO"
-    audit("client.sso_login", client_host(http_request), msg, actor=pending.username, target=pending.username)
+    host = client_host(http_request)
+    session, jti = await state.resources.sessions.register_session(pending.username, host or "")
 
-    jwt_secret = state.app_ctx.settings.jwt_secret
-    return SsoTokenResponse(
-        refresh_token=create_token(pending.username, jwt_secret, TokenType.REFRESH),
-        access_token=create_token(pending.username, jwt_secret, TokenType.ACCESS),
-    )
+    msg = f"User {pending.username!r} logged in through SSO"
+    audit("client.sso_login", host, msg, actor=pending.username, target=pending.username)
+
+    refresh_token, access_token = session_tokens(state, session, jti)
+    return SsoTokenResponse(refresh_token=refresh_token, access_token=access_token)

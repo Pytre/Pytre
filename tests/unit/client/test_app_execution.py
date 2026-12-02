@@ -18,6 +18,7 @@ import Pytre_Client.app_execution as app_execution_module
 from Pytre_Client.app_execution import PROCESS_WAIT_TRIES, TIMER_TAG, QueryExecution
 from Pytre_Core import utils
 from Pytre_Core.context import AppMode
+from Pytre_Core.remotes import RemoteAuthError, RemoteRequestError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 
 pytestmark = pytest.mark.unit
@@ -105,6 +106,11 @@ class _FakeOutput:
         return tag == TIMER_TAG and bool(self.timer)
 
 
+def _local_query() -> Mock:
+    """A query of a server of the settings database: executed without any remote session"""
+    return Mock(remote_server=None, serialize=Mock(return_value="serialized query"))
+
+
 @dataclass
 class _Env:
     execution: QueryExecution
@@ -115,7 +121,7 @@ class _Env:
     unlock_ui: Mock
     central_logs: Mock
     dialogs: Mock
-    query: Mock = field(default_factory=lambda: Mock(serialize=Mock(return_value="serialized query")))
+    query: Mock = field(default_factory=lambda: _local_query())
 
     def send(self, msg_type: ExecResultMsg, data: Any = None) -> None:
         self.runner.queue_result.put((msg_type, data))
@@ -382,3 +388,133 @@ def test_a_copy_that_was_not_written_is_an_error(env, tmp_path):
 
     env.dialogs.messagebox.showerror.assert_called_once()
     env.dialogs.startfile.assert_not_called()
+
+
+# ================================================================================
+# Remote query: the session of its remote first
+# ================================================================================
+
+
+class _ThreadNow:
+    """Stands for threading.Thread: runs its target at once, in the test's thread"""
+
+    def __init__(self, target: Callable[[], None], daemon: bool = False) -> None:
+        self._target = target
+
+    def start(self) -> None:
+        self._target()
+
+
+@dataclass
+class _Remote:
+    env: _Env
+    remote: Mock  # the Remote of the query, its ensure_session() the check
+    prompt_credentials: Mock
+    prompt_sso: Mock
+
+
+@pytest.fixture
+def remote_env(env, monkeypatch) -> _Remote:
+    """`env` with a remote query, its check of the session run at once and the sign-ins faked"""
+    monkeypatch.setattr(app_execution_module, "Thread", _ThreadNow)
+
+    def call_now(_window: Any, result_queue: Queue, callback: Callable[..., None]) -> None:
+        callback(*result_queue.get_nowait())
+
+    monkeypatch.setattr(app_execution_module, "tk_call_when_ready", call_now)
+    prompt_credentials, prompt_sso = Mock(), Mock()
+    monkeypatch.setattr(app_execution_module, "prompt_remote_credentials", prompt_credentials)
+    monkeypatch.setattr(app_execution_module, "prompt_sso_login", prompt_sso)
+
+    remote = Mock()
+    env.query = Mock(remote_server=Mock(remote=remote), serialize=Mock(return_value="serialized query"))
+    return _Remote(env, remote, prompt_credentials, prompt_sso)
+
+
+def _assert_aborted(env: _Env) -> None:
+    assert env.runner.sent == []
+    assert not env.execution.is_running
+    env.unlock_ui.assert_called_once()
+    assert "Exécution annulée" in env.output.text
+
+
+def test_a_remote_query_is_sent_once_its_session_lasts(remote_env):
+    env = remote_env.env
+
+    env.execution.start("SRV1", env.query)
+
+    remote_env.remote.ensure_session.assert_called_once()
+    assert env.runner.sent == [("SRV1", "serialized query")]
+    remote_env.prompt_credentials.assert_not_called()
+
+
+def test_a_local_query_needs_no_session(remote_env):
+    env = remote_env.env
+    env.query = _local_query()
+
+    env.execution.start("SRV1", env.query)
+
+    remote_env.remote.ensure_session.assert_not_called()
+    assert env.runner.sent == [("SRV1", "serialized query")]
+
+
+def test_a_remote_query_asks_for_the_password_then_checks_the_session_again(remote_env):
+    env = remote_env.env
+    remote_env.remote.ensure_session.side_effect = [RemoteAuthError("session ends soon"), None]
+    remote_env.prompt_credentials.return_value = True
+
+    env.execution.start("SRV1", env.query)
+
+    remote_env.prompt_credentials.assert_called_once_with(remote_env.remote, env.parent)
+    assert remote_env.remote.ensure_session.call_count == 2
+    assert env.runner.sent == [("SRV1", "serialized query")]
+
+
+def test_a_remote_query_whose_sign_in_is_cancelled_is_aborted(remote_env):
+    env = remote_env.env
+    remote_env.remote.ensure_session.side_effect = RemoteAuthError("session ends soon")
+    remote_env.prompt_credentials.return_value = False
+
+    env.execution.start("SRV1", env.query)
+
+    _assert_aborted(env)
+    assert "session ends soon" in env.output.text
+
+
+@pytest.mark.parametrize("signed_in", [True, False], ids=["signed in", "cancelled"])
+def test_a_remote_query_asks_for_the_sso_login_when_its_remote_needs_it(remote_env, signed_in):
+    env = remote_env.env
+    remote_env.remote.ensure_session.side_effect = [RemoteSsoRequiredError("SSO session expired"), None]
+
+    env.execution.start("SRV1", env.query)
+    remote_env.prompt_sso.assert_called_once()
+    on_done = remote_env.prompt_sso.call_args.kwargs["on_done"]
+    on_done(signed_in)  # once the browser login is over
+
+    if signed_in:
+        assert env.runner.sent == [("SRV1", "serialized query")]
+    else:
+        _assert_aborted(env)
+
+
+def test_a_remote_query_whose_remote_cant_be_reached_is_aborted_without_any_sign_in(remote_env):
+    env = remote_env.env
+    remote_env.remote.ensure_session.side_effect = RemoteRequestError("remote unreachable")
+
+    env.execution.start("SRV1", env.query)
+
+    _assert_aborted(env)
+    remote_env.prompt_credentials.assert_not_called()
+    remote_env.prompt_sso.assert_not_called()
+
+
+def test_a_stop_during_the_check_of_the_session_sends_nothing(remote_env):
+    env = remote_env.env
+    remote_env.remote.ensure_session.side_effect = lambda: env.execution.request_stop()
+
+    env.execution.start("SRV1", env.query)
+
+    assert env.runner.sent == []
+    assert env.runner.killed == 0  # nothing was sent to the process
+    assert not env.execution.is_running
+    assert "Requête interrompue" in env.output.text

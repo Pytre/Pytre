@@ -68,7 +68,7 @@ def test_encode_decode_round_trip(value):
 
 @pytest.mark.unit
 def test_job_keys_and_statuses_are_the_ones_on_the_wire():
-    assert [key.value for key in JobKey] == ["job_id", "status", "error", "batch", "columns", "rows", "last"]
+    assert [key.value for key in JobKey] == ["job_id", "job_token", "status", "error", "batch", "columns", "rows", "last"]
     assert [status.value for status in JobStatus] == ["running", "ready", "pending", "ok", "error", "cancelled"]
 
 

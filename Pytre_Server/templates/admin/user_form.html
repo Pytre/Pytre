@@ -6,6 +6,7 @@
 <div class="center-page">
     <div class="form-panel wide" id="modal-root">
         {% if error %}<p class="error form-error">{{ error }}</p>{% endif %}
+        {% if msg %}<p class="result">{{ msg }}</p>{% endif %}
 
         <form
             method="post"
@@ -124,12 +125,66 @@
         ></form>
         {% endif %}
 
+        {% if sessions %}
+        <form
+            method="post"
+            id="revoke-sessions-form"
+            action="/admin/users/{{ user.uuid }}/sessions/revoke"
+            onsubmit="return pytreConfirmSubmit(event, 'Revoke every session of {{ user.username }}? Each of its clients must sign in again.')"
+        ></form>
+        {% endif %}
+
+        {% if sessions is not none %}
+        <div style="margin-top: 20px; margin-bottom: 20px;">
+            <label>Client sessions</label>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Session</th>
+                        <th>Signed in</th>
+                        <th>Last used</th>
+                        <th>Last address</th>
+                        <th>Ends</th>
+                        <th>Revoke</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for session in sessions %}
+                    <tr>
+                        <td><code>{{ session.short_id }}</code></td>
+                        <td data-ts="{{ session.created.timestamp() | int }}"></td>
+                        <td data-ts="{{ session.last_used.timestamp() | int }}"></td>
+                        <td>{{ session.last_address }}</td>
+                        <td data-ts="{{ session.ends.timestamp() | int }}"></td>
+                        <td class="row-action-cell">
+                            <form
+                                method="post"
+                                action="/admin/users/{{ user.uuid }}/sessions/{{ session.sid }}/revoke"
+                                onsubmit="return pytreConfirmSubmit(event, 'Revoke session {{ session.short_id }}? Its client must sign in again.')"
+                            >
+                                <button type="submit" class="row-action" title="Revoke" aria-label="Revoke session {{ session.short_id }}">&times;</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6">No active session</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
         <div class="form-actions">
             <button type="submit" form="user-form">Save</button>
             {% if user.uuid %}
             <button type="submit" form="delete-form" class="danger">Delete</button>
             {% endif %}
             <button type="button" class="secondary" onclick="cancelFormDialog('/admin/users')">Cancel</button>
+            {% if sessions %}
+            <button type="submit" form="revoke-sessions-form" class="danger" style="margin-left: auto;">Revoke all</button>
+            {% endif %}
         </div>
 
         <script>

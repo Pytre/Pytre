@@ -389,6 +389,19 @@
         th.sortable:hover { color: var(--accent); }
         tbody tr:hover { background: var(--row-hover); }
 
+        /* Action on one row of a table, e.g. revoking a session: a bare icon, centered in its cell */
+        td.row-action-cell { width: 1%; text-align: center; white-space: nowrap; }
+        button.row-action {
+            margin: 0;
+            padding: 2px 8px;
+            background: transparent;
+            color: #c0392b;
+            font-size: 18px;
+            line-height: 1;
+            border-radius: 4px;
+        }
+        button.row-action:hover { opacity: 1; background: var(--btn-secondary-bg); }
+
         /* Full-bleed list pages (main.main-flush) */
         .users-page { height: 100%; display: flex; flex-direction: column; background: var(--surface); }
         .users-toolbar {

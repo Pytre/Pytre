@@ -6,17 +6,16 @@ Tests that never reach a successful password change (missing/invalid token) use 
 instead, since that writes to the KeePass database - see conftest.py.
 """
 
+import asyncio
 import logging
 import time
 
 import pytest
 
-from Pytre_Core.context import AppContext
 from Pytre_Core.users import User, hash_password
-from Pytre_Server.auth_token import TokenType, create_token
 from tests.conftest import audit_fields, audit_records
-from tests.integration.conftest import TEST_DB_PASSWORD, TEST_USER_PASSWORD, TEST_USERNAME
-from tests.integration.routes.conftest import client_from, event_loop_is_running
+from tests.integration.conftest import TEST_USER_PASSWORD, TEST_USERNAME
+from tests.integration.routes.conftest import client_from, event_loop_is_running, start_session
 
 pytestmark = pytest.mark.integration
 
@@ -46,8 +45,7 @@ def test_change_password_rejects_token_for_a_nonexistent_user(client):
     doesn't correspond to any real account - e.g. a deleted user, or a forged token. This used
     to be a check specific to /change-password; it's now centralized upstream, this is the
     regression test for that move."""
-    app_ctx = AppContext(master_key=TEST_DB_PASSWORD)
-    forged_token = create_token("no-such-user", app_ctx.settings.jwt_secret, TokenType.ACCESS)
+    _session, _refresh_token, forged_token = start_session(client, "no-such-user")
     headers = {"Authorization": f"Bearer {forged_token}"}
 
     response = client.post("/change-password", json={"new_password": "x"}, headers=headers)
@@ -157,3 +155,21 @@ def test_change_password_refused_is_not_audited(client, caplog):
         client.post("/change-password", json={"new_password": "a-new-password"})
 
     assert audit_records(caplog) == []
+
+
+def test_change_password_ends_the_other_sessions_and_keeps_the_client_signed_in(isolated_client):
+    """The other computers of the user sign in again with the new password; the one changing it gets a new session"""
+    other_refresh_token = isolated_client.post(
+        "/login", json={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD}
+    ).json()["refresh_token"]
+    headers = {"Authorization": f"Bearer {_login(isolated_client)}"}
+    time.sleep(1)  # password_changed_at and "iat" are second-precision, see test_old_token_is_rejected_*
+
+    response = isolated_client.post("/change-password", json={"new_password": "a-new-password"}, headers=headers)
+
+    assert response.status_code == 200
+    assert isolated_client.post("/refresh", json={"refresh_token": other_refresh_token}).status_code == 401
+    new_refresh_token = response.json()["refresh_token"]
+    assert isolated_client.post("/refresh", json={"refresh_token": new_refresh_token}).status_code == 200
+    sessions = isolated_client.app.state.server.resources.sessions
+    assert len(asyncio.run(sessions.user_active_sessions(TEST_USERNAME))) == 1

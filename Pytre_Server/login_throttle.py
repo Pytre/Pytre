@@ -26,7 +26,7 @@ USER_MAX_TRACKED = 10_000  # bounds memory during a flood, the stalest one is fo
 IP_MAX_ATTEMPTS = 20  # many users may share one address (RDS/Citrix server, NAT, outgoing proxy)
 IP_MAX_TRACKED = 10_000  # bounds memory during a flood, the stalest one is forgotten first
 
-KNOWN_ADDRESS_LIFETIME = TokenType.REFRESH.value  # as long as the refresh token the address obtained
+KNOWN_ADDRESS_LIFETIME = TokenType.REFRESH.lifetime  # as long as the refresh token the address obtained
 KNOWN_ADDRESSES_PER_USER = 10  # the most recent ones
 KNOWN_ADDRESSES_MAX_USERS = 10_000  # bounds memory, the username with the stalest proof is forgotten first
 

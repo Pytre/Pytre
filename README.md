@@ -16,7 +16,7 @@ I am not looking for contributions but if you have any questions I would be happ
 - [Queries](#queries): writing them, where they are read from
 - [Download](#download): available builds and verifying a download
 - [Enterprise deployment](#enterprise-deployment): MSI, zip, enterprise policy
-- [Server security](#server-security): reverse proxy, sign-in throttling, how queries are run, web administration, audit log
+- [Server security](#server-security): reverse proxy, sign-in throttling, client sessions, how queries are run, web administration, audit log
 - [Server options](#server-options)
 - [Setup from source](#setup-from-source)
 - [License](#license)
@@ -212,6 +212,19 @@ Failed sign-ins, to the client API and to the web administration alike, are coun
 - Counts are kept in memory only and lost when the server restarts.
 - Every sign-in is logged with its client address, successful or not, a failure with its reason (unknown account, wrong password...), as well as each account or address reaching a threshold. See [Audit log](#audit-log).
 
+### Client sessions
+
+Each sign-in of a client, with a password or through SSO, starts a session: one for each computer a user signs in from. The client gets an access token for its requests, valid 30 minutes, and a refresh token to renew it.
+
+- A refresh token is used once only: each renewal gives a new one. A refresh token presented again revokes its whole session: the client signs in again. The same token presented again within 30 seconds is accepted, for an answer lost on the network.
+- Several instances of the client on one computer share the session of each remote: they use its refresh token one at a time, and each one saves the new token for the others. Running the client twice doesn't revoke the session.
+- A session ends 30 days after its sign-in, or after 10 days without any renewal. For an SSO account, each renewal the identity provider confirms (at most once an hour) pushes that end back: the session lasts as long as the provider's policy allows, e.g. its sign-in frequency, and ends within the hour once the account is disabled there.
+- Changing a password ends the other sessions of the account. Deleting, disabling or renaming an account ends all of them. Renaming it also interrupts its running executions, and its clients must sign in again with the new name, except through SSO.
+- The page of an account in the web administration lists its active sessions, with their last use and address, and revokes one of them or all of them.
+- An execution gets a token of its own, valid for that execution only. Before starting one, the client makes sure its session lasts at least 4 more hours, and signs in again otherwise.
+- Sessions are kept in `Pytre_Sessions.db`, next to the settings database, which the server's account must be able to write: fingerprints of the refresh tokens only, never a token. Ended sessions are removed after 7 days. Losing the file signs every client out, it doesn't let anyone in.
+- Over plain HTTP, the tokens can be read on the network: use HTTPS, see [Network and reverse proxy](#network-and-reverse-proxy).
+
 ### Running queries
 
 A client never sends SQL to a server. For each execution, it only sends the server and query identifiers, picked from the lists the server gave it, the hash of its version of the query, and the parameter values. The server then:
@@ -242,6 +255,7 @@ The web administration is served at `/admin`, by the same process and on the sam
 - The CSV exports only include the passwords of the servers and the password hashes of the users when made from the server itself. Changing the host, port, instance or type of a server, or whether its certificate is checked, requires entering its password again, in its form as in a CSV import.
 - A session ends after 1 hour of inactivity and after 8 hours in any case, or as soon as the user loses admin rights or changes their password.
 - Queries are files in the server's queries folder: the web administration lists them, reloads them from disk, and can exempt one from the version check for a limited time.
+- The page of an account lists its client sessions and revokes them, see [Client sessions](#client-sessions).
 - An admin can reveal, replace or delete the master password of the settings database stored in the keyring, and re-encrypt the database with a new one, only from the server itself (e.g. `http://127.0.0.1:8000/admin`, or through an SSH tunnel): requests through a reverse proxy are refused. Each of these actions is logged as a warning.
 - The general settings (queries folder, query execution logs and their folder) can also only be changed from the server itself: through a reverse proxy, the page is read-only. Each change is logged as a warning.
 - Every change made in the web administration is written to the audit log, with the admin, their address and what changed, see [Audit log](#audit-log).
@@ -271,6 +285,8 @@ Security events are logged with who, from which address, on what, and what chang
 | The same with `.failed`, with the reason in the message (unknown account, wrong password, not an administrator, refused by the identity provider...) | `INFO`, `WARNING` for a password sign-in to the web administration, an account that isn't an administrator and the unexpected SSO errors |
 | `login.throttled`: an account or an address reaching a threshold, see [Sign-in throttling](#sign-in-throttling) | `INFO` for an account from one address, otherwise `WARNING` |
 | `admin.logout`, `client.password_change` | `INFO` |
+| `client.session.reused`: a refresh token used again, its session revoked, see [Client sessions](#client-sessions) | `WARNING` |
+| `user.session.revoke`, `user.session.revoke_all`: sessions of an account revoked from the web administration | `INFO` |
 | `admin.bootstrap`: creation of the first admin account | `WARNING` |
 | `user.create`, `user.update`, `user.delete`, `server.*`, `sso_provider.*`: from their form, a CSV import or a change of groups (in the message, e.g. `(CSV import)`). Changing a provider's issuer or deleting it also gives a `user.update` for each account whose link changes | `INFO`. `WARNING` for a deletion, an account becoming admin, a change of the target of a server (type, host, port, instance, certificate check) and any change of an SSO provider |
 | `server.update.failed`: a change of the target of a server refused without its password | `WARNING` |
@@ -370,7 +386,7 @@ Pytre is licensed under GNU Affero General Public License 3. You can find the li
 
 - Client: [psycopg2](https://github.com/psycopg/psycopg2)
 - Server: [FastAPI](https://github.com/fastapi/fastapi), [uvicorn](https://github.com/encode/uvicorn), [asyncpg](https://github.com/MagicStack/asyncpg), [Jinja2](https://github.com/pallets/jinja)
-- Both: [pymssql](https://github.com/pymssql/pymssql), [httpx2](https://github.com/pydantic/httpx2), [Authlib](https://github.com/authlib/authlib), [PyJWT](https://github.com/jpadilla/pyjwt), [argon2-cffi](https://github.com/hynek/argon2-cffi), [pykeepass](https://github.com/libkeepass/pykeepass), [cryptography](https://github.com/pyca/cryptography), [keyring](https://github.com/jaraco/keyring)
+- Both: [pymssql](https://github.com/pymssql/pymssql), [httpx2](https://github.com/pydantic/httpx2), [Authlib](https://github.com/authlib/authlib), [PyJWT](https://github.com/jpadilla/pyjwt), [argon2-cffi](https://github.com/hynek/argon2-cffi), [pykeepass](https://github.com/libkeepass/pykeepass), [cryptography](https://github.com/pyca/cryptography), [keyring](https://github.com/jaraco/keyring), [filelock](https://github.com/tox-dev/filelock)
 
 ## Credits
 

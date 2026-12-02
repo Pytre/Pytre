@@ -22,6 +22,7 @@ from Pytre_Server.jobs import JobRegistry
 from Pytre_Server.log_buffer import LogBufferHandler
 from Pytre_Server.login_throttle import LoginThrottle
 from Pytre_Server.query_catalog import QueryCatalog
+from Pytre_Server.sessions import SessionRegistry
 
 
 PASSWORD_MAX_CONCURRENT_CHECKS = 2  # each Argon2 check takes 64 MiB and ~4 CPU cores: bounds both in a login flood
@@ -98,6 +99,7 @@ class ServerResources:
     user_semaphores: dict[str, asyncio.Semaphore] = field(default_factory=dict)
     jobs: JobRegistry = field(default_factory=JobRegistry)  # executions by jobs in progress, see /jobs
     login_throttle: LoginThrottle = field(default_factory=LoginThrottle)
+    sessions: SessionRegistry = field(default_factory=SessionRegistry)  # of the client API, opened by create_app()
     password_semaphore: asyncio.BoundedSemaphore = field(
         default_factory=lambda: asyncio.BoundedSemaphore(PASSWORD_MAX_CONCURRENT_CHECKS), repr=False
     )

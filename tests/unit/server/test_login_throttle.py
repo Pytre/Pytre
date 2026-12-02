@@ -477,7 +477,7 @@ def test_known_addresses_is_known_once_remembered_for_that_username_only():
 
 
 def test_known_addresses_default_lifetime_is_the_refresh_token_lifetime():
-    assert _KnownAddresses().lifetime == TokenType.REFRESH.value
+    assert _KnownAddresses().lifetime == TokenType.REFRESH.lifetime
 
 
 def test_known_addresses_keeps_the_most_recent_ones_of_a_username():

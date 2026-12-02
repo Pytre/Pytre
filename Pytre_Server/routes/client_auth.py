@@ -23,6 +23,7 @@ from Pytre_Server.server_state import (
     client_host,
     get_server_state,
 )
+from Pytre_Server.sessions import RevokeReason, Rotation, Session
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -32,6 +33,9 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 router = APIRouter()
 
 
+# ------------------------------------------------------------------------------------------
+# Requests and responses
+# ------------------------------------------------------------------------------------------
 class AuthMethodsResponse(BaseModel):
     sso_enabled: bool
 
@@ -52,7 +56,7 @@ class RefreshRequest(BaseModel):
 
 class RefreshResponse(BaseModel):
     access_token: str
-    refresh_token: str | None = None
+    refresh_token: str
 
 
 class ChangePasswordRequest(BaseModel):
@@ -64,52 +68,104 @@ class ChangePasswordResponse(BaseModel):
     access_token: str
 
 
-def username_from_token(token: str, token_type: TokenType, state: ServerState) -> str:
-    """Verifies if the token is valid and return its username.
-    401 on any failure - missing/malformed header, invalid/expired token, or a token
-    issued before the user's password was last changed (see User.password_hash setter)."""
+# ------------------------------------------------------------------------------------------
+# Tokens: created for a session or a job, verified with their session
+# ------------------------------------------------------------------------------------------
+def session_tokens(state: ServerState, session: Session, jti: str) -> tuple[str, str]:
+    """Refresh and access tokens of `session`, its refresh token carrying `jti`: neither outlives the session"""
+    key = state.app_ctx.settings.jwt_secret
+    refresh_token = create_token(session.username, key, TokenType.REFRESH, sid=session.sid, jti=jti, ends=session.ends)
+    access_token = create_token(session.username, key, TokenType.ACCESS, sid=session.sid, ends=session.ends)
+    return refresh_token, access_token
+
+
+def payload_from_token(token: str, token_type: TokenType, state: ServerState) -> dict:
+    """Verifies the token and returns its claims. 401 on any failure: invalid/expired token, a session no longer
+    active (revoked, ended), or a token issued before the user's password was last changed (see User.password_hash
+    setter)."""
+    http_error = status.HTTP_401_UNAUTHORIZED
+    unauthorized = HTTPException(status_code=http_error, detail=f"Invalid or expired {token_type.claim.lower()} token")
 
     try:
         payload = decode_token(token, state.app_ctx.settings.jwt_secret, token_type)
     except jwt.InvalidTokenError as e:
-        http_error = status.HTTP_401_UNAUTHORIZED
-        raise HTTPException(
-            status_code=http_error, detail=f"Invalid or expired {token_type.name.lower()} token"
-        ) from e
+        raise unauthorized from e
+
+    if not state.resources.sessions.is_session_active(payload["sid"]):
+        raise unauthorized
 
     username = payload["sub"]
     issued_at = datetime.fromtimestamp(payload["iat"], tz=timezone.utc)
 
     user = UserContext(state.app_ctx.users, username=username).user
 
-    if (
-        not user.exists
-        or user.auth_type is AuthType.NONE
-        or (user.password_changed_at is not None and issued_at < user.password_changed_at)
-    ):
-        if not user.exists or user.auth_type is AuthType.NONE:
-            reason = "unknown user" if not user.exists else "disabled user"
-            log(f"Rejected {token_type.name.lower()} token for '{username}': {reason}", logging.INFO)
-        http_error = status.HTTP_401_UNAUTHORIZED
-        raise HTTPException(status_code=http_error, detail=f"Invalid or expired {token_type.name.lower()} token")
+    if not user.exists or user.auth_type is AuthType.NONE:
+        reason = "unknown user" if not user.exists else "disabled user"
+        log(f"Rejected {token_type.claim.lower()} token for '{username}': {reason}", logging.INFO)
+        raise unauthorized
+    if user.password_changed_at is not None and issued_at < user.password_changed_at:
+        raise unauthorized
 
-    return username
+    return payload
+
+
+def username_from_token(token: str, token_type: TokenType, state: ServerState) -> str:
+    """Verifies the token, see payload_from_token(), and returns its username"""
+    return payload_from_token(token, token_type, state)["sub"]
+
+
+# ------------------------------------------------------------------------------------------
+# FastAPI dependencies: the token of the Authorization header
+# ------------------------------------------------------------------------------------------
+def bearer_token(authorization: str | None) -> str:
+    """The token of an Authorization header. 401 if there's none, or it isn't a Bearer one."""
+    if not authorization or not authorization.startswith("Bearer "):
+        http_error = status.HTTP_401_UNAUTHORIZED
+        raise HTTPException(status_code=http_error, detail="Missing or invalid Authorization header")
+
+    return authorization.removeprefix("Bearer ")
 
 
 def require_access_token(
     state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
 ) -> str:
-    """FastAPI dependency: verifies the Bearer token and returns its username.
-    401 on any failure - missing/malformed header, invalid/expired token, or a token
-    issued before the user's password was last changed (see User.password_hash setter)."""
-    if not authorization or not authorization.startswith("Bearer "):
+    """FastAPI dependency: verifies the access token of the Authorization header, see payload_from_token(), and
+    returns its username"""
+    return username_from_token(bearer_token(authorization), TokenType.ACCESS, state)
+
+
+def require_access_claims(
+    state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
+) -> dict:
+    """FastAPI dependency: as require_access_token(), but returns every claim of the token, e.g. its session to tie a
+    job token to, see client_jobs.create_job()"""
+    return payload_from_token(bearer_token(authorization), TokenType.ACCESS, state)
+
+
+def require_job_token(
+    job_id: str, state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
+) -> str:
+    """FastAPI dependency of the routes of one job, see client_jobs.py: verifies the job token of the Authorization
+    header, given by POST /jobs, and returns its username. 401 if it isn't the token of the job `job_id`, taken from
+    the URL of the route."""
+    payload = payload_from_token(bearer_token(authorization), TokenType.JOB, state)
+    if payload["job"] != job_id:
         http_error = status.HTTP_401_UNAUTHORIZED
-        raise HTTPException(status_code=http_error, detail="Missing or invalid Authorization header")
+        raise HTTPException(status_code=http_error, detail="Invalid or expired job token")
 
-    token = authorization.removeprefix("Bearer ")
-    return username_from_token(token, TokenType.ACCESS, state)
+    return payload["sub"]
 
 
+def job_token(state: ServerState, access_claims: dict, job_id: str) -> str:
+    """Token of the routes of the job `job_id`, started with the access token of `access_claims`: tied to the same
+    session, so revoking or ending the session cuts the job off too"""
+    key = state.app_ctx.settings.jwt_secret
+    return create_token(access_claims["sub"], key, TokenType.JOB, sid=access_claims["sid"], job=job_id)
+
+
+# ------------------------------------------------------------------------------------------
+# Routes
+# ------------------------------------------------------------------------------------------
 @router.get("/auth-methods")
 async def auth_methods(state: ServerState = Depends(get_server_state)) -> AuthMethodsResponse:
     """Lets the client know whether a single usable OIDC provider is configured, so its remote
@@ -157,25 +213,25 @@ async def login(
         raise HTTPException(status_code=http_error, detail="Invalid username or password")
 
     resources.login_throttle.record_success(request.username, host)
+    session, jti = await resources.sessions.register_session(user.username, host or "")
     audit("client.login", host, f"User {user.username!r} logged in", actor=user.username, target=user.username)
-    return LoginResponse(
-        refresh_token=create_token(user.username, state.app_ctx.settings.jwt_secret, TokenType.REFRESH),
-        access_token=create_token(user.username, state.app_ctx.settings.jwt_secret, TokenType.ACCESS),
-    )
+
+    refresh_token, access_token = session_tokens(state, session, jti)
+    return LoginResponse(refresh_token=refresh_token, access_token=access_token)
 
 
-@router.post("/refresh", response_model_exclude_none=True)
+@router.post("/refresh")
 async def refresh(
     request: RefreshRequest, http_request: Request, state: ServerState = Depends(get_server_state)
 ) -> RefreshResponse:
-    """Authenticate with a refresh token and return a token usable as a Bearer token on other routes.
-    For an OIDC user, this also periodically re-confirms with the IdP that the account is still active
-    (throttled) before minting a new access token  - and, when that check just ran and succeeded, rolls
-    the refresh token itself forward too. A continuously-active OIDC account never has to go through an
-    interactive browser login again.
+    """Swaps a refresh token for a new one and an access token, see SessionRegistry.rotate_session(): a refresh token
+    used once already revokes its session. For an OIDC user, the IdP periodically re-confirms the account is still
+    active (throttled): each time it does, the session is pushed back, so that its length follows the IdP's policy.
     A valid refresh token keeps the client address known to the account, see LoginThrottle.remember_address()."""
 
-    username = username_from_token(request.refresh_token, TokenType.REFRESH, state)
+    host = client_host(http_request)
+    payload = payload_from_token(request.refresh_token, TokenType.REFRESH, state)
+    username = payload["sub"]
 
     user = UserContext(state.app_ctx.users, username=username).user
     verified = False
@@ -187,16 +243,20 @@ async def refresh(
             http_error = status.HTTP_401_UNAUTHORIZED
             raise HTTPException(status_code=http_error, detail="Invalid or expired refresh token") from e
 
-    refresh_token = None
-    if verified:
-        refresh_token = create_token(username, state.app_ctx.settings.jwt_secret, TokenType.REFRESH)
-
-    state.resources.login_throttle.remember_address(username, client_host(http_request))
-
-    return RefreshResponse(
-        access_token=create_token(username, state.app_ctx.settings.jwt_secret, TokenType.ACCESS),
-        refresh_token=refresh_token,
+    result = await state.resources.sessions.rotate_session(
+        payload["sid"], username, payload["jti"], host or "", extend=verified
     )
+    if result.outcome is Rotation.REUSED and result.session is not None:
+        msg = f"Session {result.session.short_id} of {username!r} revoked: a refresh token was used again"
+        audit("client.session.reused", host, msg, actor=username, target=username, level=logging.WARNING)
+    if result.outcome is not Rotation.ROTATED or result.session is None:
+        http_error = status.HTTP_401_UNAUTHORIZED
+        raise HTTPException(status_code=http_error, detail="Invalid or expired refresh token")
+
+    state.resources.login_throttle.remember_address(username, host)
+
+    refresh_token, access_token = session_tokens(state, result.session, result.jti)
+    return RefreshResponse(access_token=access_token, refresh_token=refresh_token)
 
 
 @router.post("/change-password")
@@ -213,15 +273,12 @@ async def change_password(
     user.password_hash = await asyncio.to_thread(hash_password, request.new_password)
     await asyncio.to_thread(user.save)
 
-    audit(
-        "client.password_change",
-        client_host(http_request),
-        f"User {username!r} changed their password",
-        actor=username,
-        target=username,
-    )
+    host = client_host(http_request)
+    sessions = state.resources.sessions
+    session, jti = await sessions.register_session(username, host or "")
+    await sessions.revoke_user_sessions(username, RevokeReason.PASSWORD_CHANGED, keep=session.sid)
 
-    return ChangePasswordResponse(
-        refresh_token=create_token(username, state.app_ctx.settings.jwt_secret, TokenType.REFRESH),
-        access_token=create_token(username, state.app_ctx.settings.jwt_secret, TokenType.ACCESS),
-    )
+    audit("client.password_change", host, f"User {username!r} changed their password", actor=username, target=username)
+
+    refresh_token, access_token = session_tokens(state, session, jti)
+    return ChangePasswordResponse(refresh_token=refresh_token, access_token=access_token)

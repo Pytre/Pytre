@@ -46,21 +46,35 @@ def os_error_handler(request: Request, exc: Exception) -> Response:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    """Context function to manage server startup and shutdown tasks"""
+    """Context function to manage server startup and shutdown tasks. The server doesn't start if the registry of the
+    client sessions can't be opened: no client could sign in."""
     state: ServerState = app.state.server
+    resources = state.resources
 
-    cleanup_task = asyncio.create_task(state.resources.jobs.periodic_cleanup())
+    # startup: the sessions before any request, then the background cleanups
+    await resources.sessions.open()
+
+    cleanup_tasks = [
+        asyncio.create_task(resources.jobs.periodic_cleanup()),
+        asyncio.create_task(resources.sessions.periodic_cleanup()),
+    ]
 
     yield
 
-    cleanup_task.cancel()
-    await asyncio.gather(cleanup_task, return_exceptions=True)
-    await state.resources.jobs.close_all()
+    # shutdown: stop the cleanups, then close the jobs, which give their SQL connections back
+    for task in cleanup_tasks:
+        task.cancel()
+    await asyncio.gather(*cleanup_tasks, return_exceptions=True)
+    await resources.jobs.close_all()
 
-    await state.resources.shutdown_drivers()
+    # once no job uses them: the SQL drivers, then the execution logs
+    await resources.shutdown_drivers()
 
-    if state.resources.execution_logs is not None:
-        state.resources.execution_logs.stop()
+    if resources.execution_logs is not None:
+        resources.execution_logs.stop()
+
+    # last, close sessions as nothing can create or rotate one anymore
+    await resources.sessions.close()
 
 
 def create_app(
@@ -139,4 +153,4 @@ if __name__ == "__main__":
     if master_key is None:
         print("Startup cancelled: no master password configured.")
     else:
-        uvicorn.run(create_app(master_key=master_key, log_file=log_file), host="127.0.0.1", port=8000)
+        uvicorn.run(create_app(master_key=master_key, log_file=log_file), host="0.0.0.0", port=8000)

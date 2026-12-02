@@ -15,11 +15,12 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 import httpx2
+from filelock import FileLock
 
 from Pytre_Core.app_folders import get_config_folder, get_install_folder, REMOTES_FILENAME
 from Pytre_Core.keyring import KeyringCatalog
 from Pytre_Core.policy import PlainHttpRemotesPolicy
-from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_WAIT_SECS, Batch, JobKey, JobStatus
+from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, Batch, JobKey, JobStatus
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.utils import detect_encoding, log as _log
@@ -31,7 +32,12 @@ _SECRET_KEYS = ("password", "encrypted_pwd", "token")  # keys to never read from
 
 REMOTES_CIPHER: KeyringCatalog = KeyringCatalog.REMOTES_ENCRYPTION_KEY
 
+_TOKEN_MIN_REMAINING = timedelta(seconds=5)  # a token about to expire is renewed before it's sent
 _REQUEST_TIMEOUT = 5  # seconds - timeout for short operations
+_REMOTES_LOCK_TIMEOUT = 15  # seconds - the lock of the remotes file is held during a /refresh or a /login at most
+
+SESSION_MIN_REMAINING = JOB_MAX_DURATION  # before an execution, a session ending sooner is renewed
+ACCESS_MIN_REMAINING = timedelta(minutes=5)  # before an execution, enough for its process to create its job
 
 _JOB_READ_TIMEOUT = 3 * JOB_WAIT_SECS  # seconds - a /jobs response comes within JOB_WAIT_SECS, plus a margin
 _JOB_RETRY_SECS = JOB_ABANDON_SECS - 30  # seconds - retried while the server keeps the job, 30 s to spare
@@ -40,6 +46,7 @@ _JOB_RETRIED_STATUSES = {
     httpx2.codes.SERVICE_UNAVAILABLE,
     httpx2.codes.GATEWAY_TIMEOUT,
 }  # a proxy or the server briefly unavailable
+_JOB_DURATION_MARGIN = timedelta(minutes=1)  # a 401 this close to JOB_MAX_DURATION comes from the job's token end
 _STOP_CHECK_SECS = 0.2  # how often a stop is looked for while waiting for the server
 
 
@@ -149,6 +156,10 @@ class Remotes:
         self.remotes_file: Path = remotes_file or get_config_folder() / REMOTES_FILENAME
         self.managed_file: Path = managed_file or get_install_folder() / MANAGED_REMOTES_FILENAME
 
+        # shared with the other instances of the client: the refresh tokens are read, renewed and written under it
+        lock_file = self.remotes_file.with_name(f"{self.remotes_file.name}.lock")
+        self.file_lock: FileLock = FileLock(lock_file, timeout=_REMOTES_LOCK_TIMEOUT)
+
         self.remotes_dict: dict[str, Remote] = {}  # key is set to the uuid
         self.servers_dict: dict[str, RemoteServer] = {}
 
@@ -184,8 +195,15 @@ class Remotes:
         ]
 
     def load_remotes(self) -> bool:
-        """Load user remotes, the readable ones if some can't be. Returns whether all were loaded."""
-        self.remotes_dict, all_loaded = self._load_remotes(self.remotes_file)
+        """Load user remotes, the readable ones if some can't be. Returns whether all were loaded.
+        Under the lock of the file: never reads it half-written by another instance of the client."""
+        try:
+            with self.file_lock:
+                self.remotes_dict, all_loaded = self._load_remotes(self.remotes_file)
+        except TimeoutError as e:  # filelock.Timeout
+            log(f"Remotes file busy, remotes not loaded: {e}", logging.WARNING)
+            return False
+
         return all_loaded
 
     def _load_managed(self) -> dict[str, Remote] | None:
@@ -235,23 +253,45 @@ class Remotes:
                 val_kept = {k: v for k, v in val.items() if k not in ignored_keys}
                 val_kept |= {k: v for k, v in (defaults or {}).items() if not val_kept.get(k)}
 
-                remotes_dict[key] = Remote(self, RemoteAddress.from_dict({"uuid": key} | val_kept))
+                address = RemoteAddress.from_dict({"uuid": key} | val_kept)
+                address.remember_stored_refresh_token()
+
+                remotes_dict[key] = Remote(self, address)
             except (TypeError, ValueError) as e:
                 log(f"Remote json load error for {val}: {e}", logging.WARNING)
                 load_issues = True
 
         return remotes_dict, not load_issues
 
+    def _stored_addresses(self) -> dict[str, RemoteAddress]:
+        """Addresses of the remotes as written in the file now, the readable ones, by uuid. Call under file_lock."""
+        stored, _all_loaded = self._load_remotes(self.remotes_file)
+        return {s_uuid: s_remote.address for s_uuid, s_remote in stored.items()}
+
     def save_remotes(self) -> bool:
-        """Save `remotes_dict` to a json file. Only RemoteAddress is saved. Returns whether it succeeded."""
-        remote_addresses: dict[str, dict] = {}
-        for uuid, remote in self.remotes_dict.items():
-            address_dict_without_uuid = {k: v for k, v in remote.address.to_dict().items() if not k == "uuid"}
-            remote_addresses[uuid] = address_dict_without_uuid
+        """Save `remotes_dict` to a json file. Only RemoteAddress is saved. Returns whether it succeeded.
+        Under the lock of the file, shared with the other instances of the client: a refresh token one of them
+        renewed meanwhile is kept, and taken by this one, see RemoteAddress.adopt_stored_refresh_token()."""
 
         try:
-            with open(self.remotes_file, mode="w", encoding="utf-8") as f:
-                json.dump(remote_addresses, f, indent=2, ensure_ascii=False)
+            with self.file_lock:
+                stored = self._stored_addresses()
+
+                remote_addresses: dict[str, dict] = {}
+                for uuid, remote in self.remotes_dict.items():
+                    if (stored_address := stored.get(uuid)) is not None:  # absent: never saved, or unreadable
+                        remote.address.adopt_stored_refresh_token(stored_address)
+                    address_dict_without_uuid = {k: v for k, v in remote.address.to_dict().items() if not k == "uuid"}
+                    remote_addresses[uuid] = address_dict_without_uuid
+
+                with open(self.remotes_file, mode="w", encoding="utf-8") as f:
+                    json.dump(remote_addresses, f, indent=2, ensure_ascii=False)
+
+                for remote in self.remotes_dict.values():  # only once written: a failed write keeps them as new
+                    remote.address.remember_stored_refresh_token()
+        except TimeoutError as e:  # filelock.Timeout, caught before OSError, its parent
+            log(f"Remotes file busy, remotes not saved: {e}", logging.ERROR)
+            return False
         except (OSError, PermissionError) as e:
             log(f"Error while saving remotes to json: {e}", logging.ERROR)
             return False
@@ -281,7 +321,7 @@ class Remotes:
             else:
                 changed = remote.address.sync_with(wanted.address) or changed
 
-        # deployed remotes without a managed one: the user's remote of the same base_id is adopted, otherwise it is added
+        # deployed remotes without a managed one: user's remote of the same base_id is adopted, otherwise it is added
         for wanted in deployed.values():
             adopted = self.find_remote_from_id(wanted.id) or self.find_remote_from_base_id(wanted.base_id)
             if adopted is not None:
@@ -494,14 +534,73 @@ class Remote:
         self.last_error = RemoteInsecureChannelError(msg)
         raise self.last_error
 
-    def login(self) -> bool:
+    @contextmanager
+    def _remotes_file_lock(self) -> Generator[None]:
+        """Lock of the remotes file, none for a remote without collection. Raises RemoteRequestError if it isn't
+        released within _REMOTES_LOCK_TIMEOUT, e.g. by another instance of the client stuck while holding it."""
+        if self.remotes is None:
+            yield
+            return
+
+        try:
+            self.remotes.file_lock.acquire()
+        except TimeoutError as e:  # filelock.Timeout
+            msg = f"Remotes file busy, signing in to {self.id} failed: {e}"
+            log(msg, logging.WARNING)
+            self.last_error = RemoteRequestError(msg, cause=e)
+            raise self.last_error from e
+
+        try:
+            yield
+        finally:
+            self.remotes.file_lock.release()
+
+    def ensure_session(
+        self, session_min: timedelta = SESSION_MIN_REMAINING, access_min: timedelta = ACCESS_MIN_REMAINING
+    ) -> None:
+        """Makes sure a long task can run on the tokens of now, e.g. an execution, whose process only gets the access
+        token: renews the access token if it's about to expire, and signs in again if the session ends within
+        `session_min`. Raises as login() when it can't, e.g. RemoteAuthError when the user must sign in."""
+        address = self.address
+
+        if address.refresh_token_is_valid(session_min) and address.access_token_is_valid(access_min):
+            return  # long enough for the task
+
+        self.login()  # a refresh: renews the access token, pushes back the end of an idle session
+        if address.refresh_token_is_valid(session_min):
+            return
+
+        self.login(new_session=True)  # only a new session lasts long enough: with the password or the IdP
+
+    def login(self, new_session: bool = False) -> bool:
+        """Authenticates and stores the tokens on `address`. Returns True on success, raises on failure. Under the
+        lock of the remotes file, shared by the threads of this instance and by the other instances of the client:
+        a refresh token is used once only, two refreshes with the same one would have the session revoked as stolen.
+        A thread finding the access token renewed by another one meanwhile has nothing left to do, unless it asks
+        for a `new_session`, signed in with the password or the IdP even if the current one can still be renewed."""
+
+        previous = self.address.access_token
+
+        with self._remotes_file_lock():
+            if not new_session and self.address.access_token != previous and self.address.access_token_is_valid():
+                return True
+            return self._login(new_session)
+
+    def _login(self, new_session: bool = False) -> bool:
         """Authenticates and store token on `address`. Returns True on success, raises on failure.
-        Refuses to send credentials or tokens over a channel check_channel() doesn't allow."""
+        Refuses to send credentials or tokens over a channel check_channel() doesn't allow.
+        Called under the lock of the remotes file: the refresh token is the file's one, where another instance of the
+        client may have renewed it, and a new one is written there at once."""
 
         self.check_channel()
 
+        if self.remotes is not None:
+            stored = self.remotes._stored_addresses()
+            if (stored_address := stored.get(self.uuid)) is not None:
+                self.address.adopt_stored_refresh_token(stored_address)
+
         # try to get an access token only if refresh_token still valid
-        if self.address.refresh_token_is_valid:
+        if not new_session and self.address.refresh_token_is_valid():
             try:
                 url_route = self.address.build_url("/refresh")
                 body = {"refresh_token": self.address.refresh_token}
@@ -568,7 +667,7 @@ class Remote:
 
         response = None
 
-        if self.address.access_token_is_valid:
+        if self.address.access_token_is_valid():
             response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=_REQUEST_TIMEOUT)
 
         if response is None or response.status_code == 401:
@@ -687,6 +786,8 @@ class RemoteAddress:
         self.managed: bool = managed  # deployed by the administrator (MANAGED_REMOTES_FILE), kept in sync with it
         self.ask_for_login: bool = ask_for_login  # whether the client asks to log in when no session is available
 
+        self._stored_refresh_token: str = ""  # as last read from or written to the remotes file by this instance
+
     @property
     def base_id(self) -> str:
         """Base identity of a remote as url:port"""
@@ -708,16 +809,6 @@ class RemoteAddress:
     def description_for_ui(self) -> str:
         """Return `description` if not empty else fallback to `id`"""
         return self.description or self.id
-
-    @property
-    def refresh_token_is_valid(self) -> bool:
-        """Return whether the refresh token exists, well-formed and not expired."""
-        return self._token_is_valid(self.refresh_token)
-
-    @property
-    def access_token_is_valid(self) -> bool:
-        """Return whether the access token exists, well-formed and not expired."""
-        return self._token_is_valid(self.access_token)
 
     def channel_is_allowed(self, allow_plain_http: bool) -> bool:
         """True if credentials and tokens may be sent to this remote: always over HTTPS, and over plain HTTP to the
@@ -760,8 +851,16 @@ class RemoteAddress:
 
         return changed
 
-    def _token_is_valid(self, token: str, min_remaining: timedelta = timedelta(seconds=5)) -> bool:
-        """Return whether the token exists, well-formed, and won't expire within `min_remaining`."""
+    def refresh_token_is_valid(self, min_remaining: timedelta = _TOKEN_MIN_REMAINING) -> bool:
+        """Whether the refresh token exists, well-formed, and won't expire within `min_remaining`"""
+        return self._token_is_valid(self.refresh_token, min_remaining)
+
+    def access_token_is_valid(self, min_remaining: timedelta = _TOKEN_MIN_REMAINING) -> bool:
+        """Whether the access token exists, well-formed, and won't expire within `min_remaining`"""
+        return self._token_is_valid(self.access_token, min_remaining)
+
+    def _token_is_valid(self, token: str, min_remaining: timedelta) -> bool:
+        """Return whether the token exists, well-formed, and won't expire within `min_remaining`"""
         try:
             decoded = jwt.decode(token, options={"verify_signature": False, "verify_exp": True})
         except jwt.InvalidTokenError:
@@ -769,7 +868,36 @@ class RemoteAddress:
 
         exp = datetime.fromtimestamp(decoded.get("exp", 0), tz=timezone.utc)
 
-        return datetime.now(timezone.utc) < exp - min_remaining
+        return datetime.now(timezone.utc) < exp - (min_remaining or timedelta(seconds=5))
+
+    def remember_stored_refresh_token(self) -> None:
+        """Remembers its refresh token as the one in the remotes file, once read from or written to it"""
+        self._stored_refresh_token = self.refresh_token
+
+    def adopt_stored_refresh_token(self, stored: RemoteAddress) -> bool:
+        """Takes the refresh token of `stored`, this remote as written in the remotes file now, unless this instance
+        got a token of its own since it last read or wrote the file: another instance of the client may have renewed
+        it there. An empty token of its own never wins over the file's. Returns whether it was taken."""
+
+        # don't change if stored has the same token or is not the same account
+        if stored.refresh_token == self.refresh_token or not self._is_same_account(stored):
+            return False
+
+        # keep token if not written yet: no other instance can have used it
+        if self.refresh_token and self.refresh_token != self._stored_refresh_token:
+            return False
+
+        # otherwise use stored token
+        self.refresh_token = stored.refresh_token
+        self.remember_stored_refresh_token()
+        return True
+
+    def _is_same_account(self, other: RemoteAddress) -> bool:
+        """Whether `other` signs in to the same account: same id and authentication method"""
+        try:
+            return self.id == other.id and self.auth_method is other.auth_method
+        except ValueError:  # raised by self.id: url, port or username missing. No account yet
+            return False
 
     def align_username(self) -> None:
         """If access_token contains a sub (SSO mode) then use it to align username."""
@@ -967,15 +1095,17 @@ class RemoteServer:
         return self.serialized_queries
 
     def serialize(self) -> dict:
-        """Only carries what execute() needs standalone: id_on_remote, description, address
-        (RemoteAddress.to_dict() excludes the in-memory-only token), and user_infos. Everything else
-        - serialized_queries/last_error, and the rest of `remote` (its Remotes collection, sibling
-        servers) - is dropped, not needed for the execution round-trip - see Query.serialize()."""
+        """Only carries what execute() needs standalone: id_on_remote, description, address without any secret (no
+        password nor refresh token: only the process of the UI renews tokens, see Remote.login()), its access token
+        to create the job, and user_infos. Everything else - serialized_queries/last_error, and the rest of `remote`
+        (its Remotes collection, sibling servers) - is dropped, see Query.serialize()."""
 
+        address = {key: value for key, value in self.address.to_dict().items() if key not in _SECRET_KEYS}
         return {
             "id_on_remote": self.id_on_remote,
             "description": self.description,
-            "address": self.address.to_dict(),
+            "address": address,
+            "access_token": self.address.access_token,
             "user_infos": self.remote.user_infos,
         }
 
@@ -986,8 +1116,11 @@ class RemoteServer:
         since this is only used for the execution round-trip - see Query.serialize()."""
 
         address = RemoteAddress.from_dict(data["address"])
+        address.access_token = data.get("access_token", "")
+
         remote = Remote(None, address)
         remote.user_infos = data.get("user_infos")
+
         return cls(data["id_on_remote"], data["description"], remote)
 
 
@@ -998,6 +1131,8 @@ class RemoteJob:
 
     def __init__(self, remote: Remote, should_stop: Callable[[], bool]) -> None:
         self.id: str | None = None
+        self._job_token: str = ""  # given by POST /jobs: the only token its other routes accept
+        self._started: float = 0.0  # monotonic time just before POST /jobs: its token can't end sooner
         self._remote: Remote = remote
         self._should_stop: Callable[[], bool] = should_stop
 
@@ -1023,8 +1158,12 @@ class RemoteJob:
         response lost, a retry would execute the query twice. The error is reported, and the user decides whether
         to run it again."""
 
+        self._started = time.monotonic()
         response = self._request("POST", "/jobs", query_data, retry=False, stoppable=False)
-        self.id = str(self._read_data(response)[JobKey.JOB_ID])
+
+        job_data = self._read_data(response)
+        self.id = str(job_data[JobKey.JOB_ID])
+        self._job_token = str(job_data[JobKey.JOB_TOKEN])
 
         while True:
             job_data = self._read_data(self._request("GET", f"/jobs/{self.id}"))
@@ -1082,16 +1221,31 @@ class RemoteJob:
     # ------------------------------------------------------------------------------------------
     # requests: authentication, retries and stop
     # ------------------------------------------------------------------------------------------
+    @property
+    def _auth_headers(self) -> dict[str, str]:
+        """The job's token once created otherwise the remote's access token to create it"""
+        if self._job_token:
+            return {"Authorization": f"Bearer {self._job_token}"}
+        return self._remote.auth_headers
+
+    def _job_token_expired(self) -> bool:
+        """Whether the job's token has reached the end of its lifetime, or is about to"""
+        if not self._job_token:
+            return False
+        elapsed = time.monotonic() - self._started
+        return elapsed >= (JOB_MAX_DURATION - _JOB_DURATION_MARGIN).total_seconds()
+
     def _request(
         self, method: str, route: str, body: dict | None = None, retry: bool = True, stoppable: bool = True
     ) -> httpx2.Response:
-        """Authenticated request: on a 401, logs in again then sends it once more. When `retry`, a network error or a
-        _JOB_RETRIED_STATUSES status is retried with a growing delay for _JOB_RETRY_SECS. Raises RemoteStopped
-        when `stoppable` and should_stop says so, RemoteRequestError once the retries are exhausted."""
+        """Authenticated request: a 401 means the session ended, raised as RemoteAuthError, or the execution lasted
+        longer than JOB_MAX_DURATION, raised as RemoteExecutionError. When `retry`, a network error or a
+        _JOB_RETRIED_STATUSES status is retried with a growing delay for _JOB_RETRY_SECS. Raises RemoteStopped when
+        `stoppable` and should_stop says so, RemoteRequestError once the retries are exhausted."""
+
         url = self._remote.address.build_url(route)
         deadline = time.monotonic() + _JOB_RETRY_SECS
         delay = 1.0
-        session_renewed = False  # once per request: a 401 right after renewing it would loop forever
 
         def wait_before_retry(secs: float) -> float:
             """Waits `secs` then returns the next delay, doubled up to 10 s"""
@@ -1112,10 +1266,15 @@ class RemoteJob:
 
                 continue
 
-            if response.status_code == httpx2.codes.UNAUTHORIZED and not session_renewed:
-                self._remote.login()  # raises if it fails
-                session_renewed = True
-                continue
+            if response.status_code == httpx2.codes.UNAUTHORIZED:
+                if self._job_token_expired():
+                    hours = JOB_MAX_DURATION.total_seconds() / 3600
+                    msg = f"Execution on {self._remote.id} stopped: it lasted more than {hours:g} h, the maximum"
+                    raise RemoteExecutionError(msg)
+
+                # process can't sign in: only the UI's holds a refresh token, see Remote.ensure_session()
+                msg = f"Session on {self._remote.id} ended during the execution: sign in again and run it again"
+                raise RemoteAuthError(msg)
 
             status = response.status_code
             if not retry or status not in _JOB_RETRIED_STATUSES or time.monotonic() + delay > deadline:
@@ -1126,7 +1285,7 @@ class RemoteJob:
 
     def _send(self, method: str, url: str, body: dict | None, stoppable: bool) -> httpx2.Response:
         """Sends the request: when `stoppable` from the worker thread, should_stop checked meanwhile"""
-        headers = self._remote.auth_headers
+        headers = self._auth_headers
         if not stoppable:
             return self._http_client.request(method, url, json=body, headers=headers)
 

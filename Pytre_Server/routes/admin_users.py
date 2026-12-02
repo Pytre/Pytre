@@ -22,6 +22,7 @@ from Pytre_Core.utils import log as _log
 from Pytre_Server.audit import AuditedRecords, audit, shorten
 from Pytre_Server.query_logs_reader import QueryLogsUnavailable, last_run_by_user, start_to_timestamp
 from Pytre_Server.routes.admin_auth import is_loopback, require_admin_session
+from Pytre_Server.sessions import RevokeReason, Session
 from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.templating import templates
 
@@ -71,13 +72,14 @@ class UserForm(BaseModel):
         user.attribs_cust.update(attribs_cust)
 
 
-def _form_context(state: ServerState, user: User) -> dict:
+def _form_context(state: ServerState, user: User, sessions: list[Session] | None = None) -> dict:
     return {
         "user": user,
         "all_groups": sorted(state.app_ctx.users.groups),
         "all_attribs": sorted(state.app_ctx.users.get_cust_attribs_list()),
         "auth_types": list(AuthType),
         "oidc_providers": sorted(state.app_ctx.oidc_providers.get_all_providers().values(), key=lambda p: p.label),
+        "sessions": sessions,  # not shown if None
     }
 
 
@@ -132,8 +134,23 @@ async def _save_user(
         return templates.TemplateResponse(request, "admin/user_form.html", context)
 
     USERS_AUDIT.log_change(client_host(request), admin_username, before, user.audit_fields())
+    await _revoke_changed_account(state, before, user, bool(user_form.password))
 
     return RedirectResponse(url="/admin/users?msg=User+saved", status_code=status.HTTP_303_SEE_OTHER)
+
+
+async def _revoke_changed_account(state: ServerState, before: dict | None, user: User, new_password: bool) -> None:
+    """Revokes the sessions of the client API an account change ends: renamed (under its former name), disabled, or
+    given another password"""
+    sessions = state.resources.sessions
+    former_username = before["username"] if before else ""
+
+    if former_username and str(former_username).casefold() != user.username.casefold():
+        await sessions.revoke_user_sessions(former_username, RevokeReason.USER_RENAMED)
+    if user.auth_type is AuthType.NONE:
+        await sessions.revoke_user_sessions(user.username, RevokeReason.USER_DISABLED)
+    elif new_password:
+        await sessions.revoke_user_sessions(user.username, RevokeReason.PASSWORD_CHANGED)
 
 
 # ------------------------------------------------------------------------------------------
@@ -209,15 +226,20 @@ async def user_new_submit(
 
 
 @router.get("/{uuid}/edit", response_class=HTMLResponse, response_model=None)
-def user_edit_form(
+async def user_edit_form(
     uuid: str,
     request: Request,
+    msg: str = "",
+    error: str = "",
     state: ServerState = Depends(get_server_state),
 ) -> HTMLResponse | RedirectResponse:
-    user = state.app_ctx.users.find_user_by_uuid(uuid)
+    user = await asyncio.to_thread(state.app_ctx.users.find_user_by_uuid, uuid)
     if user is None:
         return RedirectResponse(url="/admin/users?error=User+not+found", status_code=status.HTTP_303_SEE_OTHER)
-    return templates.TemplateResponse(request, "admin/user_form.html", _form_context(state, user))
+
+    sessions = await state.resources.sessions.user_active_sessions(user.username)
+    context = _form_context(state, user, sessions) | {"msg": msg, "error": error}
+    return templates.TemplateResponse(request, "admin/user_form.html", context)
 
 
 @router.post("/{uuid}/edit", response_class=HTMLResponse, response_model=None)
@@ -238,30 +260,31 @@ async def user_edit_submit(
 # Delete
 # ------------------------------------------------------------------------------------------
 @router.post("/{uuid}/delete")
-def user_delete(
+async def user_delete(
     uuid: str,
     request: Request,
     state: ServerState = Depends(get_server_state),
     admin_username: str = Depends(require_admin_session),
 ) -> RedirectResponse:
-    user = state.app_ctx.users.find_user_by_uuid(uuid)
+    user = await asyncio.to_thread(state.app_ctx.users.find_user_by_uuid, uuid)
     if user is None:
         return RedirectResponse(url="/admin/users?error=User+not+found", status_code=status.HTTP_303_SEE_OTHER)
 
     before = user.audit_fields()
 
     try:
-        user.delete()
+        await asyncio.to_thread(user.delete)
     except LookupError as e:
         return RedirectResponse(url=f"/admin/users?error={e}", status_code=status.HTTP_303_SEE_OTHER)
 
     USERS_AUDIT.log_change(client_host(request), admin_username, before, None)
+    await state.resources.sessions.revoke_user_sessions(user.username, RevokeReason.USER_DELETED)
 
     return RedirectResponse(url="/admin/users?msg=User+deleted", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/delete")
-def users_delete_bulk(
+async def users_delete_bulk(
     request: Request,
     uuids: list[str] = Form(default_factory=list),
     state: ServerState = Depends(get_server_state),
@@ -270,20 +293,71 @@ def users_delete_bulk(
     nb_ok = 0
     nb_errors = 0
     for uuid in uuids:
-        user = state.app_ctx.users.find_user_by_uuid(uuid)
+        user = await asyncio.to_thread(state.app_ctx.users.find_user_by_uuid, uuid)
         if user is None:
             nb_errors += 1
             continue
         try:
             before = user.audit_fields()
-            user.delete()
+            await asyncio.to_thread(user.delete)
             USERS_AUDIT.log_change(client_host(request), admin_username, before, None)
+            await state.resources.sessions.revoke_user_sessions(user.username, RevokeReason.USER_DELETED)
             nb_ok += 1
         except LookupError:
             nb_errors += 1
 
     msg = f"{nb_ok}+user(s)+deleted" + (f",+{nb_errors}+error(s)" if nb_errors else "")
     return RedirectResponse(url=f"/admin/users?msg={msg}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+# ------------------------------------------------------------------------------------------
+# Sessions of the client API
+# ------------------------------------------------------------------------------------------
+@router.post("/{uuid}/sessions/{sid}/revoke")
+async def user_session_revoke(
+    uuid: str,
+    sid: str,
+    request: Request,
+    state: ServerState = Depends(get_server_state),
+    admin_username: str = Depends(require_admin_session),
+) -> RedirectResponse:
+    """Revokes one session of the user: the client on it must sign in again"""
+    user = await asyncio.to_thread(state.app_ctx.users.find_user_by_uuid, uuid)
+    if user is None:
+        return RedirectResponse(url="/admin/users?error=User+not+found", status_code=status.HTTP_303_SEE_OTHER)
+
+    sessions = state.resources.sessions
+    session = next((s for s in await sessions.user_active_sessions(user.username) if s.sid == sid), None)
+    if session is None or not await sessions.revoke_session(sid, RevokeReason.ADMIN):
+        url = f"/admin/users/{user.uuid}/edit?error=Session+no+longer+active"
+        return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
+
+    msg = f"Session {session.short_id} of {user.username!r} revoked"
+    audit("user.session.revoke", client_host(request), msg, actor=admin_username, target=user.username)
+
+    url = f"/admin/users/{user.uuid}/edit?msg=Session+revoked"
+    return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/{uuid}/sessions/revoke")
+async def user_sessions_revoke(
+    uuid: str,
+    request: Request,
+    state: ServerState = Depends(get_server_state),
+    admin_username: str = Depends(require_admin_session),
+) -> RedirectResponse:
+    """Revokes every session of the user: each client of the account must sign in again"""
+    user = await asyncio.to_thread(state.app_ctx.users.find_user_by_uuid, uuid)
+    if user is None:
+        return RedirectResponse(url="/admin/users?error=User+not+found", status_code=status.HTTP_303_SEE_OTHER)
+
+    sids = await state.resources.sessions.revoke_user_sessions(user.username, RevokeReason.ADMIN)
+
+    msg = f"{len(sids)} session(s) of {user.username!r} revoked"
+    audit("user.session.revoke_all", client_host(request), msg, actor=admin_username, target=user.username)
+
+    url = f"/admin/users/{user.uuid}/edit?msg={len(sids)}+session(s)+revoked"
+    return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 # ------------------------------------------------------------------------------------------

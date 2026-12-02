@@ -14,7 +14,7 @@ from Pytre_Core.remote_protocol import JobKey, JobStatus
 from Pytre_Core.utils import log as _log
 
 from Pytre_Server.jobs import BATCH_ENCODING, Job, JobAnswer, JobNotFound, JobSequenceError
-from Pytre_Server.routes.client_auth import require_access_token
+from Pytre_Server.routes.client_auth import job_token, require_access_claims, require_job_token
 from Pytre_Server.routes.client_execution import ExecuteRequest, prepare_execution
 from Pytre_Server.server_state import ServerState, get_server_state
 
@@ -73,14 +73,17 @@ def _accepts_batch_encoding(accept_encoding: str) -> bool:
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_job(
     request: ExecuteRequest,
-    username: str = Depends(require_access_token),
+    access_claims: dict = Depends(require_access_claims),
     state: ServerState = Depends(get_server_state),
     accept_encoding: Annotated[str, Header()] = "",
 ) -> _JobResponse:
     """Starts executing a query using infos sent by the client: a query_id, template hash (to check for staleness) and
     parameter values. Authorization is re-validated (query exists, is associated with server_id, user allowed).
-    Answers at once with the job's id. Its batches are compressed if the client announced BATCH_ENCODING."""
+    Answers at once with the job's id and its token, the only one the other routes of the job accept, see
+    require_job_token(): the client needs no other token while the job runs.
+    Its batches are compressed if the client announced BATCH_ENCODING."""
 
+    username = access_claims["sub"]
     prepared = await prepare_execution(request, username, state)
     resources = state.resources
 
@@ -111,15 +114,17 @@ async def create_job(
 
     log(f"Job {job.id} started for '{username}': '{request.query_id}' on '{request.server_id}'", logging.INFO)
 
+    token = job_token(state, access_claims, job.id)  # before begin_request(): a failure would leave the request open
     job.begin_request()
-    answer = job.json_response(JobStatus.RUNNING, extra={JobKey.JOB_ID: job.id})
+
+    answer = job.json_response(JobStatus.RUNNING, extra={JobKey.JOB_ID: job.id, JobKey.JOB_TOKEN: token})
     return _JobResponse(job, answer, status_code=status.HTTP_201_CREATED)
 
 
 @router.get("/{job_id}")
 async def get_job_status(
     job_id: str,
-    username: str = Depends(require_access_token),
+    username: str = Depends(require_job_token),
     state: ServerState = Depends(get_server_state),
 ) -> _JobResponse:
     """Status of the job, once its execution is over or at most JOB_WAIT_SECS later"""
@@ -131,7 +136,7 @@ async def get_job_status(
 async def get_job_batch(
     job_id: str,
     n: Annotated[int, Path(ge=1)],
-    username: str = Depends(require_access_token),
+    username: str = Depends(require_job_token),
     state: ServerState = Depends(get_server_state),
 ) -> _JobResponse:
     """Batch `n` of the result, asking for it acknowledging batch n - 1, see Job.get_batch().
@@ -146,7 +151,7 @@ async def get_job_batch(
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_job(
     job_id: str,
-    username: str = Depends(require_access_token),
+    username: str = Depends(require_job_token),
     state: ServerState = Depends(get_server_state),
 ) -> Response:
     """Stops the job, or acknowledges its last batch: what it holds is freed in the background"""

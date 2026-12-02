@@ -10,6 +10,7 @@ marker below (and, for the async PostgreSQL driver, the local postgre-test conta
 docker-compose.postgre.yml) the first time such a test is collected - no manual "docker run" step required.
 """
 
+import asyncio
 import os
 import shutil
 import socket
@@ -19,9 +20,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import Pytre_Core.kee as kee_module
+import Pytre_Server.sessions as sessions_module
 from Pytre_Server.app import create_app
 from tests.resources.build_test_keepass import TEST_PG_SERVER, TEST_SQL_SERVER, TEST_USER_PASSWORD
 
@@ -33,13 +36,29 @@ TEST_QUERY_ID = "TEST_QUERY"
 TEST_DISPLAY_FORMAT = {"date_format": "%d/%m/%Y", "decimal_separator": ","}  # client display format sent to the routes
 
 
+@pytest.fixture(autouse=True)
+def isolated_sessions(monkeypatch, tmp_path) -> Path:
+    """The registry of the client sessions in the test's own folder, never next to the application (the repository
+    root when the tests run). Returns that folder."""
+    monkeypatch.setattr(sessions_module, "get_install_folder", lambda: tmp_path)
+    return tmp_path
+
+
+def create_test_app(**kwargs) -> FastAPI:
+    """create_app() with its sessions registry opened, as the startup of the server does: a TestClient not used as a
+    context manager never runs it, and /login needs the registry"""
+    app = create_app(master_key=TEST_DB_PASSWORD, **kwargs)
+    asyncio.run(app.state.server.resources.sessions.open())
+    return app
+
+
 @pytest.fixture
 def client(monkeypatch):
     """TestClient wired to the dedicated test KeePass database. Read-only: a test that writes
     to the database (e.g. /change-password) must use `isolated_client` instead, to avoid
     corrupting this committed fixture for other tests and future runs."""
     monkeypatch.setattr(kee_module, "KEE_FILE", TEST_DB_PATH)
-    return TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    return TestClient(create_test_app())
 
 
 @pytest.fixture
@@ -50,7 +69,7 @@ def isolated_client(monkeypatch, tmp_path):
     db_copy = tmp_path / "Pytre_test.db"
     shutil.copy(TEST_DB_PATH, db_copy)
     monkeypatch.setattr(kee_module, "KEE_FILE", db_copy)
-    return TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    return TestClient(create_test_app())
 
 
 @pytest.fixture
@@ -59,7 +78,7 @@ def admin_client(monkeypatch) -> TestClient:
     `client`) for admin route tests that aren't specifically testing the login/session
     mechanism itself (that's covered by test_admin_login_route.py)."""
     monkeypatch.setattr(kee_module, "KEE_FILE", TEST_DB_PATH)
-    test_client = TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    test_client = TestClient(create_test_app())
     test_client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     return test_client
 
@@ -69,7 +88,7 @@ def local_admin_client(monkeypatch) -> TestClient:
     """Like `admin_client`, but connected from the server itself (a loopback address, without forwarding
     header) - for the admin actions that only answer local connections, such as the master key ones."""
     monkeypatch.setattr(kee_module, "KEE_FILE", TEST_DB_PATH)
-    test_client = TestClient(create_app(master_key=TEST_DB_PASSWORD), client=("127.0.0.1", 12345))
+    test_client = TestClient(create_test_app(), client=("127.0.0.1", 12345))
     test_client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     return test_client
 
@@ -80,7 +99,7 @@ def isolated_admin_client(monkeypatch, tmp_path) -> TestClient:
     db_copy = tmp_path / "Pytre_test.db"
     shutil.copy(TEST_DB_PATH, db_copy)
     monkeypatch.setattr(kee_module, "KEE_FILE", db_copy)
-    test_client = TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    test_client = TestClient(create_test_app())
     test_client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     return test_client
 
@@ -92,7 +111,7 @@ def isolated_local_admin_client(monkeypatch, tmp_path) -> TestClient:
     db_copy = tmp_path / "Pytre_test.db"
     shutil.copy(TEST_DB_PATH, db_copy)
     monkeypatch.setattr(kee_module, "KEE_FILE", db_copy)
-    test_client = TestClient(create_app(master_key=TEST_DB_PASSWORD), client=("127.0.0.1", 12345))
+    test_client = TestClient(create_test_app(), client=("127.0.0.1", 12345))
     test_client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     return test_client
 

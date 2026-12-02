@@ -11,7 +11,7 @@ import pytest
 from Pytre_Core.users import verify_password
 from tests.conftest import audit_fields, audit_records
 from tests.integration.conftest import TEST_USERNAME
-from tests.integration.routes.conftest import TESTCLIENT_HOST
+from tests.integration.routes.conftest import TESTCLIENT_HOST, start_session
 
 pytestmark = pytest.mark.integration
 
@@ -907,3 +907,121 @@ def test_delete_user_is_audited_as_a_warning(isolated_admin_client, caplog):
         "target": "doomed",
         "changes": None,
     }
+
+
+# ================================================================================
+# Sessions of the client API of a user
+# ================================================================================
+
+
+def _is_active(client, sid: str) -> bool:
+    return client.app.state.server.resources.sessions.is_session_active(sid)
+
+
+def test_edit_user_form_lists_the_active_sessions_of_the_user(isolated_admin_client):
+    uuid = _create_user(isolated_admin_client, "carol")
+    first, _, _ = start_session(isolated_admin_client, "carol")
+    second, _, _ = start_session(isolated_admin_client, "carol")
+
+    page = isolated_admin_client.get(f"/admin/users/{uuid}/edit").text
+
+    assert first.short_id in page and second.short_id in page
+    assert f"/admin/users/{uuid}/sessions/{first.sid}/revoke" in page
+    assert 'id="revoke-sessions-form"' in page
+
+
+def test_edit_user_form_without_session_says_so(isolated_admin_client):
+    uuid = _create_user(isolated_admin_client, "carol")
+
+    page = isolated_admin_client.get(f"/admin/users/{uuid}/edit").text
+
+    assert "No active session" in page
+    assert 'id="revoke-sessions-form"' not in page
+
+
+def test_revoke_one_session_of_a_user(isolated_admin_client, caplog):
+    uuid = _create_user(isolated_admin_client, "carol")
+    lost, _, _ = start_session(isolated_admin_client, "carol")
+    kept, _, _ = start_session(isolated_admin_client, "carol")
+
+    with caplog.at_level(logging.INFO):
+        url = f"/admin/users/{uuid}/sessions/{lost.sid}/revoke"
+        response = isolated_admin_client.post(url, follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/admin/users/{uuid}/edit?msg=Session+revoked"
+    assert not _is_active(isolated_admin_client, lost.sid)
+    assert _is_active(isolated_admin_client, kept.sid)
+    [record] = [r for r in audit_records(caplog) if audit_fields(r)["event"] == "user.session.revoke"]
+    assert audit_fields(record)["target"] == "carol"
+
+
+def test_revoking_a_session_of_another_user_is_refused(isolated_admin_client):
+    """The session in the URL must be one of the user of the URL"""
+    uuid = _create_user(isolated_admin_client, "carol")
+    bob_session, _, _ = start_session(isolated_admin_client, "bob")
+
+    response = isolated_admin_client.post(f"/admin/users/{uuid}/sessions/{bob_session.sid}/revoke")
+
+    assert "Session no longer active" in response.text
+    assert _is_active(isolated_admin_client, bob_session.sid)
+
+
+def test_revoke_every_session_of_a_user(isolated_admin_client, caplog):
+    uuid = _create_user(isolated_admin_client, "carol")
+    sessions = [start_session(isolated_admin_client, "carol")[0] for _ in range(2)]
+    bob_session, _, _ = start_session(isolated_admin_client, "bob")
+
+    with caplog.at_level(logging.INFO):
+        response = isolated_admin_client.post(f"/admin/users/{uuid}/sessions/revoke")
+
+    assert "2 session(s) revoked" in response.text
+    assert not any(_is_active(isolated_admin_client, session.sid) for session in sessions)
+    assert _is_active(isolated_admin_client, bob_session.sid)
+    assert "user.session.revoke_all" in [audit_fields(r)["event"] for r in audit_records(caplog)]
+
+
+def test_delete_user_revokes_their_sessions(isolated_admin_client):
+    """Otherwise a new account of the same name would get them"""
+    uuid = _create_user(isolated_admin_client, "carol")
+    session, _, _ = start_session(isolated_admin_client, "carol")
+
+    isolated_admin_client.post(f"/admin/users/{uuid}/delete")
+
+    assert not _is_active(isolated_admin_client, session.sid)
+
+
+def test_bulk_delete_revokes_the_sessions_of_each_user(isolated_admin_client):
+    uuids = [_create_user(isolated_admin_client, name) for name in ("carol", "dave")]
+    sessions = [start_session(isolated_admin_client, name)[0] for name in ("carol", "dave")]
+
+    isolated_admin_client.post("/admin/users/delete", data={"uuids": uuids})
+
+    assert not any(_is_active(isolated_admin_client, session.sid) for session in sessions)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"username": "caroline"}, {"auth_type": "none"}, {"password": "a-new-password"}],
+    ids=["renamed", "disabled", "new password"],
+)
+def test_edit_user_ending_the_account_revokes_its_sessions(isolated_admin_client, changes):
+    uuid = _create_user(isolated_admin_client, "carol", auth_type="basic", password="a-password")
+    session, _, _ = start_session(isolated_admin_client, "carol")
+
+    isolated_admin_client.post(
+        f"/admin/users/{uuid}/edit", data=_edit_user_data("carol", auth_type="basic") | changes
+    )
+
+    assert not _is_active(isolated_admin_client, session.sid)
+
+
+def test_edit_user_other_changes_keep_its_sessions(isolated_admin_client):
+    uuid = _create_user(isolated_admin_client, "carol", auth_type="basic", password="a-password")
+    session, _, _ = start_session(isolated_admin_client, "carol")
+
+    isolated_admin_client.post(
+        f"/admin/users/{uuid}/edit", data=_edit_user_data("carol", auth_type="basic", display_name="Carol")
+    )
+
+    assert _is_active(isolated_admin_client, session.sid)

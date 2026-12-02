@@ -136,7 +136,7 @@ def _set_admin_cookie(response: Response, request: Request, token: str, max_age:
 
 def _issue_session_cookie(response: RedirectResponse, request: Request, state: ServerState, username: str) -> None:
     token = create_token(username, state.app_ctx.settings.jwt_secret, TokenType.ADMIN)
-    max_age = int(TokenType.ADMIN.value.total_seconds())
+    max_age = int(TokenType.ADMIN.lifetime.total_seconds())
     _set_admin_cookie(response, request, token, max_age)
 
 

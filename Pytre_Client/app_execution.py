@@ -6,12 +6,15 @@ import tkinter as tk
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from queue import Queue as ThreadQueue
+from threading import Thread
 from tkinter import messagebox
 from typing import Any, Protocol
 
 from Pytre_Core import utils
 from Pytre_Core.context import AppMode
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
+from Pytre_Core.remotes import RemoteAuthError, RemoteError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 from Pytre_Core.sql_query.execution_runner import ExecutionRunner
 from Pytre_Core.sql_query.query import Query
@@ -19,7 +22,10 @@ from Pytre_Core.sql_query.query_execute import PRINT_DATE_FORMAT
 from Pytre_Core.user_prefs import UserPrefs
 
 from Pytre_Client.MsgDialog import MsgDialog
+from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.save_as import save_as
+from Pytre_Client.sso_login import prompt_sso_login
+from Pytre_Client.ui_utils_thread import tk_call_when_ready
 
 TIMER_TAG = "timer_tag"  # tag of the elapsed time in the output area
 TIMER_WAIT_SECS = 15  # the elapsed time is shown once the execution has lasted that long
@@ -88,7 +94,10 @@ class QueryExecution:
 
         log("UI - Execution starting")
         self._lock_ui()
-        self._send_query(server_id, query)
+        if query.remote_server is None:
+            self._send_query(server_id, query)
+        else:
+            self._send_remote_query(server_id, query)
 
     def request_stop(self) -> None:
         """Asks the running execution to stop: done at the next check of its messages, or while waiting for the
@@ -130,6 +139,64 @@ class QueryExecution:
             return
 
         self._parent.after(1000, self._send_query, server_id, query, try_counter + 1)
+
+    def _send_remote_query(self, server_id: str, query: Query) -> None:
+        """Before a remote execution, in a thread: renews the session of the remote if it would end before the
+        execution, see Remote.ensure_session() - the execution process only gets an access token, it can't renew
+        anything. Then sends the query, or first offers the sign-in the remote asks for."""
+        assert query.remote_server is not None
+        remote = query.remote_server.remote
+        result_queue: ThreadQueue = ThreadQueue()
+
+        def worker() -> None:
+            try:
+                remote.ensure_session()
+                result_queue.put((None,))
+            except RemoteError as e:
+                result_queue.put((e,))
+
+        def end(error: RemoteError | None) -> None:
+            if self._runner.stop_requested.is_set():
+                self._force_stop(kill_worker=False)
+            elif error is None:
+                self._send_query(server_id, query)
+            else:
+                self._ask_for_remote_sign_in(server_id, query, error)
+
+        Thread(target=worker, daemon=True).start()
+        tk_call_when_ready(self._parent, result_queue, end)
+
+    def _ask_for_remote_sign_in(self, server_id: str, query: Query, error: RemoteError) -> None:
+        """Asks for the sign-in `error` calls for, a password or an SSO login, then checks the session again,
+        or gives up for any other error, or if the user cancels"""
+        assert query.remote_server is not None
+        remote = query.remote_server.remote
+
+        def check_again(signed_in: bool) -> None:
+            if signed_in:
+                self._send_remote_query(server_id, query)
+            else:
+                self._abort_remote_query(error)
+
+        if isinstance(error, RemoteSsoRequiredError):
+            prompt_sso_login(self._parent, remote, on_done=check_again)
+        elif isinstance(error, RemoteAuthError):
+            signed_in = prompt_remote_credentials(remote, self._parent)
+            check_again(signed_in)
+        else:
+            self._abort_remote_query(error)
+
+    def _abort_remote_query(self, error: RemoteError) -> None:
+        """Ends an execution that couldn't start, its remote unable to give a session long enough"""
+        log(f"UI - Execution aborted: {error}", logging.WARNING)
+        msg = f"Exécution annulée, connexion à la remote impossible :\n{error}"
+
+        if not self._output.output_at_line_start():
+            msg = "\n" + msg
+        self._output.output_msg(msg, "end")
+
+        self._unlock_ui()
+        self._running = False
 
     def _timer(self, stop: bool = False, wait_in_sec: int = 0) -> None:
         """Shows the time elapsed since _start_time at the end of the output, once it lasted `wait_in_sec`, updated

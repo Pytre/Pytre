@@ -3,6 +3,7 @@ asyncpg>=0.32.0    # async PostgreSQL driver (Pytre_Server)
 authlib>=1.9.1     # OpenID Connect client flows (SSO)
 cryptography>=50.0.2
 fastapi>=0.145.0
+filelock>=4.3.3    # lock of the remotes file shared by the client's instances (Pytre_Core.remotes, imported by AppContext)
 httpx2>=2.13.1     # OpenID Connect requests to the identity provider, and FastAPI's TestClient in the tests
 jinja2>=3.1.6      # server-rendered admin pages
 keyring>=25.7.0

@@ -171,7 +171,7 @@ async def auth_methods(state: ServerState = Depends(get_server_state)) -> AuthMe
     """Lets the client know whether a single usable OIDC provider is configured, so its remote
     config UI can offer SSO as a login method - no provider identification needed, the client
     never picks one (see /login/sso/start)."""
-    usable = state.app_ctx.oidc_providers.get_usable_providers()
+    usable = state.app_ctx.oidc_providers.get_usable_providers(state.app_ctx.settings.public_base_url)
     return AuthMethodsResponse(sso_enabled=len(usable) == 1)
 
 

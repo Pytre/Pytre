@@ -90,9 +90,13 @@ async def sso_start(
     """The client opens its browser here after starting its own loopback listener on `port`."""
     redirect_uri = _build_loopback_redirect_uri(port)
 
-    usable = list(state.app_ctx.oidc_providers.get_usable_providers().values())
+    public_base_url = state.app_ctx.settings.public_base_url
+    usable = list(state.app_ctx.oidc_providers.get_usable_providers(public_base_url).values())
     if len(usable) != 1:
-        msg = f"Client SSO sign-in refused: {len(usable)} usable identity providers, it needs exactly one"
+        msg = (
+            f"Client SSO sign-in refused: {len(usable)} usable identity providers, it needs exactly one "
+            "and the server's public base URL in the settings"
+        )
         log(msg, logging.WARNING)
         return _error_redirect(redirect_uri, client_state, SsoErrorCode.UNAVAILABLE)
     provider = usable[0]
@@ -100,7 +104,7 @@ async def sso_start(
     bridge = _encode_bridge(redirect_uri, client_state, code_challenge)
 
     try:
-        auth_url = await start_login(state.resources, provider, SsoFlow.CLIENT, bridge)
+        auth_url = await start_login(state.resources, provider, SsoFlow.CLIENT, bridge, public_base_url)
     except OidcLoginError as e:
         log(f"Client SSO sign-in could not start ({e.code}): {str(e)!r}", logging.WARNING)
         return _error_redirect(redirect_uri, client_state, e.code)
@@ -135,7 +139,12 @@ async def finish_sso_login(
 
     try:
         user, _next_path = await handle_callback(
-            state.resources, state.app_ctx.oidc_providers, state.app_ctx.users, state_token, code
+            state.resources,
+            state.app_ctx.oidc_providers,
+            state.app_ctx.users,
+            state_token,
+            code,
+            state.app_ctx.settings.public_base_url,
         )
     except OidcLoginError as e:
         level = logging.INFO if e.code is SsoErrorCode.EXPIRED else logging.WARNING

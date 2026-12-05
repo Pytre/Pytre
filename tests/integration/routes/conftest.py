@@ -106,6 +106,7 @@ SSO_ISSUER = "https://idp.example.com"
 SSO_CLIENT_ID = "pytre-client"
 SSO_USERNAME = "sso_user"
 SSO_KID = "test-key"
+SSO_PUBLIC_BASE_URL = "http://testserver"
 
 _RealAsyncClient = httpx2.AsyncClient  # captured before any monkeypatching, see install_idp_transport
 
@@ -116,10 +117,10 @@ def make_oidc_provider(app_ctx, **overrides) -> OidcProvider:
     provider.client_id = SSO_CLIENT_ID
     provider.client_secret = "s3cret"
     provider.enabled = True
-    provider.public_base_url = "http://testserver"
     for name, value in overrides.items():
         setattr(provider, name, value)
     provider.save()
+    app_ctx.settings.public_base_url = SSO_PUBLIC_BASE_URL  # in memory: no SSO without it
     return provider
 
 

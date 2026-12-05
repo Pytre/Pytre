@@ -74,11 +74,12 @@
                 </div>
             </div>
 
-            <label for="public_base_url">Public base URL</label>
-            <input type="text" id="public_base_url" name="public_base_url" value="{{ provider.public_base_url }}" placeholder="https://pytre.example.com">
-
-            <label>Redirect URI to register with this identity provider</label>
-            <div class="field-static" id="redirect-uri-display" data-callback-path="{{ sso_callback_path }}"></div>
+            <label>Redirect URI to register with this identity provider{{ info_tip("Built from the public base URL of the server, in Settings") }}</label>
+            {% if sso_redirect_uri %}
+            <div class="field-static">{{ sso_redirect_uri }}</div>
+            {% else %}
+            <div class="field-static">No SSO until the public base URL is set in <a href="/admin/settings">Settings</a></div>
+            {% endif %}
         </form>
 
         {% if provider.uuid %}
@@ -112,15 +113,6 @@
             enabledCheckbox.addEventListener("change", function () {
                 enabledStateText.textContent = enabledCheckbox.checked ? "enabled" : "disabled";
             });
-
-            var publicBaseUrlInput = document.getElementById("public_base_url");
-            var redirectUriDisplay = document.getElementById("redirect-uri-display");
-            function updateRedirectUri() {
-                var base = publicBaseUrlInput.value.replace(/\/+$/, "");
-                redirectUriDisplay.textContent = base ? base + redirectUriDisplay.dataset.callbackPath : "(fill in the public base URL above)";
-            }
-            publicBaseUrlInput.addEventListener("input", updateRedirectUri);
-            updateRedirectUri();
 
             var ssoForm = document.getElementById("sso-form");
             ssoForm.addEventListener("keydown", function (e) {

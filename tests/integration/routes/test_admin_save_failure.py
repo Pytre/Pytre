@@ -101,7 +101,6 @@ def test_new_sso_provider_failure_shows_the_error_and_redisplays_a_new_provider_
         "client_secret": "s3cret",
         "scopes": "openid",
         "username_claim": "preferred_username",
-        "public_base_url": "https://pytre.example.com",
         "enabled": "1",
     }
 

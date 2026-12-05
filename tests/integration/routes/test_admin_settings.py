@@ -219,3 +219,56 @@ def test_settings_save_without_change_is_not_audited(isolated_local_admin_client
 
     assert response.status_code == 303
     assert audit_records(caplog) == []
+
+
+# ================================================================================
+# Public base URL
+# ================================================================================
+
+
+def test_settings_page_shows_the_public_base_url_and_where_the_redirect_uri_comes_from(admin_client):
+    page = admin_client.get("/admin/settings").text
+
+    assert 'id="public_base_url"' in page
+    assert 'data-callback-path="/login/sso/callback"' in page
+
+
+def test_settings_save_stores_the_public_base_url_normalized_and_audits_it(
+    isolated_local_admin_client, tmp_path, caplog
+):
+    data = {"queries_folder": str(tmp_path), "logs_folder": "", "public_base_url": " https://pytre.example.com/ "}
+
+    with caplog.at_level(logging.INFO):
+        response = isolated_local_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 303
+    assert _stored_settings().public_base_url == "https://pytre.example.com"
+    assert isolated_local_admin_client.app.state.server.app_ctx.settings.public_base_url == "https://pytre.example.com"
+    [record] = audit_records(caplog, "settings.update")
+    assert audit_fields(record)["changes"]["public_base_url"] == ["", "https://pytre.example.com"]
+
+
+def test_settings_save_refuses_an_invalid_public_base_url_without_saving_anything(
+    isolated_local_admin_client, tmp_path
+):
+    data = {"queries_folder": str(tmp_path), "logs_folder": "", "public_base_url": "pytre.example.com"}
+
+    response = isolated_local_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 200
+    assert "Invalid public base URL" in response.text
+    assert 'value="pytre.example.com"' in response.text  # redisplayed for correction
+    stored = _stored_settings()
+    assert stored.public_base_url == ""
+    assert "tests/resources/queries" in str(stored.queries_folder)  # the valid folder isn't saved either
+    assert isolated_local_admin_client.app.state.server.app_ctx.settings.public_base_url == ""
+
+
+def test_remote_connection_cannot_change_the_public_base_url(isolated_admin_client):
+    """It decides where the identity providers send the browsers back"""
+    data = {"queries_folder": "", "logs_folder": "", "public_base_url": "https://elsewhere.example.com"}
+
+    response = isolated_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 403
+    assert _stored_settings().public_base_url == ""

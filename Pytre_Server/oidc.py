@@ -51,13 +51,16 @@ class OidcReverifyError(Exception):
     this fires from the already-authenticated /refresh path, not during the login handshake."""
 
 
-def callback_url(provider: OidcProvider) -> str:
-    """Redirect URI sent to the identity provider, the same for every SSO login of `provider`."""
-    return f"{provider.public_base_url.rstrip('/')}{CALLBACK_PATH}"
+def callback_url(public_base_url: str) -> str:
+    """Redirect URI sent to the identity provider, the same for every SSO login, whichever the provider."""
+    return f"{public_base_url.rstrip('/')}{CALLBACK_PATH}"
 
 
-async def start_login(resources: ServerResources, provider: OidcProvider, flow: SsoFlow, next_path: str) -> str:
-    """Registers a pending login for `flow` and returns the URL to send the browser to."""
+async def start_login(
+    resources: ServerResources, provider: OidcProvider, flow: SsoFlow, next_path: str, public_base_url: str
+) -> str:
+    """Registers a pending login for `flow` and returns the URL to send the browser to. `public_base_url` is the
+    server's, from its settings."""
     try:
         discovery = await resources.oidc_client.discover(provider.issuer)
     except OidcError as e:
@@ -74,7 +77,7 @@ async def start_login(resources: ServerResources, provider: OidcProvider, flow: 
         provider.client_id,
         provider.client_secret,
         scope=scope,
-        redirect_uri=callback_url(provider),
+        redirect_uri=callback_url(public_base_url),
         code_challenge_method="S256",
     )
     auth_url, _ = client.create_authorization_url(
@@ -90,17 +93,19 @@ async def handle_callback(
     users: Users,
     state_token: str,
     code: str,
+    public_base_url: str,
 ) -> tuple[User, str]:
-    """Completes a pending login: exchanges `code`, validates the ID token, links it to a
-    user. Returns (user, next_path) on success. The pending entry is consumed (single-use)
-    whether this succeeds or not, since it's popped before any of the steps that can fail."""
+    """Completes a pending login: exchanges `code`, validates the ID token, links it to a user.
+    Returns (user, next_path) on success. The pending entry is consumed (single-use) whether this succeeds or not,
+    since it's popped before any of the steps that can fail.
+    `public_base_url` is the server's, from its settings: the same as at start_login() to exchange the code."""
     pending = resources.oidc_pop_pending_login(state_token)
     if pending is None:
         raise OidcLoginError("This sign-in link has expired or was already used.", SsoErrorCode.EXPIRED)
 
     # retrieve oidc provider - re-looked-up now, not trusted from what start_login saw earlier
-    provider = oidc_providers.get_all_providers().get(pending.provider_issuer)
-    if provider is None or not provider.is_usable:
+    provider = oidc_providers.get_usable_providers(public_base_url).get(pending.provider_issuer)
+    if provider is None:
         raise OidcLoginError("This identity provider is no longer usable.", SsoErrorCode.UNAVAILABLE)
 
     # re-fetch discovery (cached) to get the token endpoint
@@ -109,8 +114,8 @@ async def handle_callback(
     except OidcError as e:
         raise OidcLoginError(f"Could not reach the identity provider: {e}", SsoErrorCode.UNAVAILABLE) from e
 
-    # fetch OAuth2 token - same redirect URI as start_login(), rebuilt from the provider looked up again above
-    client = AsyncOAuth2Client(provider.client_id, provider.client_secret, redirect_uri=callback_url(provider))
+    # fetch OAuth2 token - same redirect URI as start_login()
+    client = AsyncOAuth2Client(provider.client_id, provider.client_secret, redirect_uri=callback_url(public_base_url))
     try:
         token: dict = await client.fetch_token(
             discovery.token_endpoint, code=code, code_verifier=pending.code_verifier
@@ -243,7 +248,8 @@ async def verify_still_active(resources: ServerResources, oidc_providers: OidcPr
     if link.last_verified is not None and (now - link.last_verified) <= REVERIFY_INTERVAL:
         return False
 
-    # raise an error if the IdP has been disabled
+    # raise an error if the IdP has been disabled - not get_usable_providers(): no redirect here, a session already
+    # open outlives a change of the server's public base URL
     provider = oidc_providers.get_all_providers().get(link.issuer)
     if provider is None or not provider.is_usable:
         msg = f"OIDC re-verification rejected for '{user.username}': provider '{link.issuer}' missing/disabled"

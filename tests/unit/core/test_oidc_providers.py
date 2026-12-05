@@ -24,6 +24,7 @@ TEST_DB_PATH = Path(__file__).parent.parent.parent / "resources" / "Pytre_test.d
 TEST_DB_PASSWORD = "password"
 
 ISSUER = "https://idp.example.com/realms/pytre"
+PUBLIC_BASE_URL = "https://pytre.example.com"
 
 pytestmark = pytest.mark.unit
 
@@ -65,7 +66,7 @@ def _reopened() -> OidcProviders:
 
 def test_a_fresh_database_has_no_oidc(oidcs):
     assert oidcs.get_all_providers() == {}
-    assert oidcs.get_usable_providers() == {}
+    assert oidcs.get_usable_providers(PUBLIC_BASE_URL) == {}
 
 
 def test_a_new_oidc_has_sensible_defaults(oidcs):
@@ -75,7 +76,6 @@ def test_a_new_oidc_has_sensible_defaults(oidcs):
     assert oidc.label == ""
     assert oidc.scopes == "openid profile"  # profile carries the default username claim
     assert oidc.username_claim == "preferred_username"
-    assert oidc.public_base_url == ""
     assert oidc.uuid == ""
 
 
@@ -85,7 +85,6 @@ def test_save_then_reload_from_a_new_kee_keeps_every_field(kee, oidcs):
         label="Company SSO",
         scopes="openid email",
         username_claim="email",
-        public_base_url="https://pytre.example.com",
     )
 
     oidc.save()
@@ -100,7 +99,6 @@ def test_save_then_reload_from_a_new_kee_keeps_every_field(kee, oidcs):
     assert loaded.label == "Company SSO"
     assert loaded.scopes == "openid email"
     assert loaded.username_claim == "email"
-    assert loaded.public_base_url == "https://pytre.example.com"
 
 
 # ================================================================================
@@ -329,7 +327,15 @@ def test_get_usable_oidcs_excludes_disabled_and_incomplete_providers(oidcs):
         "https://disabled.example.com",
         "https://no-secret.example.com",
     }
-    assert set(oidcs.get_usable_providers()) == {"https://ok.example.com"}
+    assert set(oidcs.get_usable_providers(PUBLIC_BASE_URL)) == {"https://ok.example.com"}
+
+
+def test_no_provider_is_usable_without_the_public_base_url_of_the_server(oidcs):
+    """The identity provider sends the browser back to that address: no SSO login can end without it"""
+    _new_oidc(oidcs).save()
+
+    assert set(oidcs.get_all_providers()) == {ISSUER}
+    assert oidcs.get_usable_providers("") == {}
 
 
 # ================================================================================
@@ -403,7 +409,7 @@ def test_oidc_link_is_not_mistaken_for_a_custom_attribute(kee):
 
 
 def test_provider_audit_fields_give_every_followed_field(oidcs):
-    oidc = _new_oidc(oidcs, raw_label="Corp", public_base_url="https://pytre.example.com")
+    oidc = _new_oidc(oidcs, raw_label="Corp")
 
     assert oidc.audit_fields() == {
         "issuer": ISSUER,
@@ -413,7 +419,6 @@ def test_provider_audit_fields_give_every_followed_field(oidcs):
         "client_secret": secret_fingerprint("s3cret"),
         "scopes": DEFAULT_SCOPES,
         "username_claim": "preferred_username",
-        "public_base_url": "https://pytre.example.com",
     }
 
 

@@ -521,6 +521,36 @@ def test_sso_start_redirects_to_the_authorization_endpoint(isolated_client, inst
     assert "state=" in response.headers["location"]
 
 
+def test_login_page_offers_the_sso_of_a_usable_provider(isolated_client):
+    provider = make_oidc_provider(isolated_client.app.state.server.app_ctx)
+
+    page = isolated_client.get("/admin/login").text
+
+    assert f"/admin/login/sso?provider={provider.uuid}" in page
+
+
+def test_login_page_offers_no_sso_without_the_public_base_url(isolated_client):
+    app_ctx = isolated_client.app.state.server.app_ctx
+    provider = make_oidc_provider(app_ctx)
+    app_ctx.settings.public_base_url = ""
+
+    page = isolated_client.get("/admin/login").text
+
+    assert f"/admin/login/sso?provider={provider.uuid}" not in page
+
+
+def test_sso_start_without_the_public_base_url_redirects_to_login_without_starting_a_pending_login(isolated_client):
+    app_ctx = isolated_client.app.state.server.app_ctx
+    provider = make_oidc_provider(app_ctx)
+    app_ctx.settings.public_base_url = ""
+
+    response = isolated_client.get(f"/admin/login/sso?provider={provider.uuid}", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/admin/login"
+    assert isolated_client.app.state.server.resources.oidc_pending == {}
+
+
 def test_sso_start_with_an_unknown_provider_redirects_to_login_without_starting_a_pending_login(isolated_client):
     response = isolated_client.get("/admin/login/sso?provider=not-a-real-uuid", follow_redirects=False)
 

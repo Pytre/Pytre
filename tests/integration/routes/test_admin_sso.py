@@ -36,7 +36,6 @@ def _new_provider_data(issuer: str, **overrides) -> dict:
         "client_secret": "s3cret",
         "scopes": "openid",
         "username_claim": "preferred_username",
-        "public_base_url": "https://pytre.example.com",
         "enabled": "1",
     }
     data.update(overrides)
@@ -47,6 +46,22 @@ def test_sso_list_renders_empty(admin_client):
     response = admin_client.get("/admin/sso")
     assert response.status_code == 200
     assert "<table" in response.text
+
+
+def test_sso_list_warns_that_no_provider_can_be_used_without_the_public_base_url(isolated_admin_client):
+    isolated_admin_client.app.state.server.app_ctx.settings.public_base_url = ""
+
+    page = isolated_admin_client.get("/admin/sso").text
+
+    assert 'No SSO until the public base URL of the server is set in <a href="/admin/settings">Settings</a>' in page
+
+
+def test_sso_list_has_no_warning_with_the_public_base_url(isolated_admin_client):
+    isolated_admin_client.app.state.server.app_ctx.settings.public_base_url = "https://pytre.example.com"
+
+    page = isolated_admin_client.get("/admin/sso").text
+
+    assert "No SSO until the public base URL" not in page
 
 
 def test_create_provider_succeeds_and_appears_in_list(isolated_admin_client):
@@ -84,7 +99,6 @@ def test_create_provider_round_trip_keeps_each_field_distinct(isolated_admin_cli
         client_secret="SECRET_VAL",
         scopes="SCOPES_VAL",
         username_claim="CLAIM_VAL",
-        public_base_url="https://base.example.com",
     )
     response = isolated_admin_client.post("/admin/sso/new", data=data, follow_redirects=False)
     assert response.status_code == 303
@@ -93,7 +107,7 @@ def test_create_provider_round_trip_keeps_each_field_distinct(isolated_admin_cli
     uuid = _find_uuid(list_page.text, "https://idp-roundtrip.example.com")
     edit_page = isolated_admin_client.get(f"/admin/sso/{uuid}/edit").text
 
-    for field in ("label", "issuer", "client_id", "scopes", "username_claim", "public_base_url"):
+    for field in ("label", "issuer", "client_id", "scopes", "username_claim"):
         match = re.search(rf'id="{field}"[^>]*value="([^"]*)"', edit_page)
         assert match is not None, f"{field} input not found"
         assert match.group(1) == data[field], f"{field} did not round-trip correctly: got {match.group(1)!r}"
@@ -554,13 +568,23 @@ def test_provider_form_shows_zero_linked_users_for_an_existing_provider_only(iso
     assert "linked user(s)" not in new_form
 
 
-def test_provider_form_shows_the_shared_callback_as_the_redirect_uri_to_register(isolated_admin_client):
-    """The page builds the URI from the public base URL typed in and this path, for every form display"""
+def test_provider_form_shows_the_redirect_uri_built_from_the_public_base_url_of_the_settings(isolated_admin_client):
     uuid = _create_provider(isolated_admin_client, "https://idp-redirect.example.com")
+    isolated_admin_client.app.state.server.app_ctx.settings.public_base_url = "https://pytre.example.com"
 
     for url in ("/admin/sso/new", f"/admin/sso/{uuid}/edit"):
         form = isolated_admin_client.get(url).text
-        assert 'data-callback-path="/login/sso/callback"' in form
+        assert "https://pytre.example.com/login/sso/callback" in form
+        assert 'id="public_base_url"' not in form  # set in the settings only
+
+
+def test_provider_form_sends_to_the_settings_without_a_public_base_url(isolated_admin_client):
+    isolated_admin_client.app.state.server.app_ctx.settings.public_base_url = ""
+
+    form = isolated_admin_client.get("/admin/sso/new").text
+
+    assert 'No SSO until the public base URL is set in <a href="/admin/settings">Settings</a>' in form
+    assert "/login/sso/callback" not in form
 
 
 def test_providers_list_shows_the_number_of_linked_users(isolated_admin_client):

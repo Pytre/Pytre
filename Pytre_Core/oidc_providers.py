@@ -36,7 +36,6 @@ class OidcProviderField(Enum):
 
     SCOPES = (_DbKind.CUSTOM, "scopes")
     USERNAME_CLAIM = (_DbKind.CUSTOM, "username_claim")
-    PUBLIC_BASE_URL = (_DbKind.CUSTOM, "public_base_url")
 
     def __init__(self, db_kind: _DbKind, db_key: str):
         self.db_kind: _DbKind = db_kind
@@ -67,8 +66,11 @@ class OidcProviders:
 
         return {oidc.issuer: oidc for oidc in oidcs}
 
-    def get_usable_providers(self, reload: bool = False) -> dict[str, OidcProvider]:
-        """Returns usable OIDC Providers."""
+    def get_usable_providers(self, public_base_url: str, reload: bool = False) -> dict[str, OidcProvider]:
+        """Returns the OIDC providers an SSO login can use: none without `public_base_url`, the server's address
+        (from its settings) where the identity provider sends the browser back."""
+        if not public_base_url:
+            return {}
         return {k: o for k, o in self.get_all_providers(reload).items() if o.is_usable}
 
     def find_entry_by_uuid(self, uuid: str) -> Entry | None:
@@ -100,7 +102,6 @@ class OidcProvider:
         self.client_secret: str = ""
         self.scopes: str = DEFAULT_SCOPES
         self.username_claim: str = "preferred_username"  # claim used to find the Pytre user at first login
-        self.public_base_url: str = ""  # base of the redirect URLs, explicit to stay right with a reverse proxy
 
         if entry:
             self._load_from_entry(entry)
@@ -131,7 +132,6 @@ class OidcProvider:
             "client_secret": secret_fingerprint(self.client_secret),
             "scopes": self.scopes,
             "username_claim": self.username_claim,
-            "public_base_url": self.public_base_url,
         }
 
     def _load_from_entry(self, entry: Entry):
@@ -146,9 +146,6 @@ class OidcProvider:
 
         self.scopes = entry.get_custom_property(OidcProviderField.SCOPES.db_key) or self.scopes
         self.username_claim = entry.get_custom_property(OidcProviderField.USERNAME_CLAIM.db_key) or self.username_claim
-        self.public_base_url = (
-            entry.get_custom_property(OidcProviderField.PUBLIC_BASE_URL.db_key) or self.public_base_url
-        )
 
     def reload(self) -> None:
         self.providers.open_db(True)
@@ -196,7 +193,6 @@ class OidcProvider:
         entry.set_custom_property(OidcProviderField.ENABLED.db_key, "true" if self.enabled else "false")
         entry.set_custom_property(OidcProviderField.SCOPES.db_key, self.scopes)
         entry.set_custom_property(OidcProviderField.USERNAME_CLAIM.db_key, self.username_claim)
-        entry.set_custom_property(OidcProviderField.PUBLIC_BASE_URL.db_key, self.public_base_url)
 
         if save_db:
             self.providers.kee.save_db()

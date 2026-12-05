@@ -21,6 +21,15 @@
         {% if error %}<p class="error form-error" style="margin-top: 0;">{{ error }}</p>{% endif %}
     </div>
 
+    {% if no_public_base_url %}
+    <div class="users-banner">
+        <p class="error form-error" style="margin-top: 0;">
+            No SSO until the public base URL of the server is set in <a href="/admin/settings">Settings</a>:
+            no provider can be used for now, even those marked usable.
+        </p>
+    </div>
+    {% endif %}
+
     <div class="users-table-wrap">
         <table id="sso-table">
             <thead>

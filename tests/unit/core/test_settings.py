@@ -12,6 +12,8 @@ import logging
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
+from pykeepass.entry import Entry
+
 from Pytre_Core.app_folders import get_install_folder
 from Pytre_Core.settings import Settings, DEFAULT_QUERIES_FOLDER, DEFAULT_LOGS_FOLDER
 
@@ -489,10 +491,92 @@ def test_audit_fields_give_the_settings_the_web_administration_changes(mock_kee)
     settings.queries_folder = Path("/srv/pytre/queries")
     settings.logs_are_on = True
     settings.logs_folder = Path("/srv/pytre/logs")
+    settings.public_base_url = "https://pytre.example.com"
     settings.jwt_secret = "never-followed"
 
     assert settings.audit_fields() == {
         "queries_folder": str(Path("/srv/pytre/queries")),
         "logs_are_on": True,
         "logs_folder": str(Path("/srv/pytre/logs")),
+        "public_base_url": "https://pytre.example.com",
     }
+
+
+# ================================================================================
+# Public base URL
+# ================================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("", ""),
+        ("   ", ""),
+        ("https://pytre.example.com", "https://pytre.example.com"),
+        (" https://pytre.example.com/ ", "https://pytre.example.com"),
+        ("https://example.com:8443/pytre/", "https://example.com:8443/pytre"),
+        ("http://localhost:8000", "http://localhost:8000"),
+    ],
+)
+def test_normalize_public_base_url_strips_the_address(url, expected):
+    assert Settings.normalize_public_base_url(url) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url",
+    [
+        "pytre.example.com",
+        "ftp://pytre.example.com",
+        "https://",
+        "https://pytre.example.com:99999",
+        "https://pytre.example.com:abc",
+        "https://pytre.example.com:0",
+        "https://pytre.example.com/a b",
+    ],
+)
+def test_normalize_public_base_url_refuses_what_is_not_the_address_of_a_host(url):
+    with pytest.raises(ValueError, match="Invalid public base URL"):
+        Settings.normalize_public_base_url(url)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url", ["https://user:pwd@pytre.example.com", "https://pytre.example.com/?a=1", "https://pytre.example.com/#top"]
+)
+def test_normalize_public_base_url_refuses_credentials_a_query_or_a_fragment(url):
+    with pytest.raises(ValueError, match="credentials, a query or a fragment"):
+        Settings.normalize_public_base_url(url)
+
+
+@pytest.mark.unit
+def test_save_writes_the_normalized_public_base_url(mock_kee, tmp_path):
+    entries: dict[str, Mock] = {}
+    mock_kee.db.find_entries = lambda title, group, first: entries.setdefault(title, Mock(spec=Entry, username=""))
+    settings = Settings(mock_kee)
+    settings.queries_folder = tmp_path
+    settings.public_base_url = " https://pytre.example.com/ "
+
+    settings.save()
+
+    assert settings.public_base_url == "https://pytre.example.com"
+    assert entries["PUBLIC_BASE_URL"].username == "https://pytre.example.com"
+
+
+@pytest.mark.unit
+def test_save_refuses_an_invalid_public_base_url_before_changing_any_entry(mock_kee, tmp_path):
+    """An entry changed in memory but not saved would be written by the next save of the database"""
+    entries: dict[str, Mock] = {}
+    mock_kee.db.find_entries = lambda title, group, first: (
+        entries.setdefault(title, Mock(spec=Entry, username="before"))
+    )
+    settings = Settings(mock_kee)
+    settings.queries_folder = tmp_path
+    settings.public_base_url = "not an address"
+
+    with pytest.raises(ValueError, match="Invalid public base URL"):
+        settings.save()
+
+    assert all(entry.username == "before" for entry in entries.values())
+    assert not mock_kee.save_db.called

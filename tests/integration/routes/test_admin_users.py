@@ -436,7 +436,6 @@ def _new_provider_data(issuer: str, **overrides) -> dict:
         "client_secret": "s3cret",
         "scopes": "openid",
         "username_claim": "preferred_username",
-        "public_base_url": "https://pytre.example.com",
         "enabled": "1",
     }
     data.update(overrides)

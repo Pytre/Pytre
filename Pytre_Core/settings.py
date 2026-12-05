@@ -4,6 +4,7 @@ import secrets
 from enum import Enum
 from pathlib import Path, PureWindowsPath
 from typing import Any
+from urllib.parse import urlsplit
 
 from pykeepass.entry import Entry
 from pykeepass.group import Group
@@ -29,6 +30,7 @@ class _KeepassEnum(Enum):
     LOGS_FOLDER = "logs_folder"
     SETTINGS_VERSION = "settings_version"
     JWT_SECRET = "jwt_secret"
+    PUBLIC_BASE_URL = "public_base_url"
 
 
 class Settings:
@@ -36,12 +38,13 @@ class Settings:
         self.kee: Kee = kee
         self.kee_grp: Group | None = None
 
-        self.settings_version: str = ""  # version actuelle des settings
-        self.queries_folder: Path = DEFAULT_QUERIES_FOLDER  # répertoire des requêtes SQL
-        self.logs_are_on: bool = False  # indicateur si logs centraux
-        self.logs_folder: Path = DEFAULT_LOGS_FOLDER  # répertoire où stocker les logs centraux
+        self.settings_version: str = ""  # settings current version
+        self.queries_folder: Path = DEFAULT_QUERIES_FOLDER  # queries folder
+        self.logs_are_on: bool = False  # central logs flag
+        self.logs_folder: Path = DEFAULT_LOGS_FOLDER  # folder for central logs
 
-        self.jwt_secret: str = ""  # signature JWT pour Pytre_Server
+        self.jwt_secret: str = ""  # Pytre_Server JWT signature
+        self.public_base_url: str = ""  # address the browsers reach the server at, base of the SSO redirect URL
 
         self.load()
 
@@ -65,6 +68,7 @@ class Settings:
             "queries_folder": str(self.queries_folder),
             "logs_are_on": self.logs_are_on,
             "logs_folder": str(self.logs_folder),
+            "public_base_url": self.public_base_url,
         }
 
     def load(self, reload: bool = False) -> None:
@@ -118,6 +122,8 @@ class Settings:
 
     def save(self) -> None:
         self.open_db()
+
+        self.public_base_url = self.normalize_public_base_url(self.public_base_url)  # before any entry is changed
 
         assert self.kee.db is not None
         for setting_item in _KeepassEnum:
@@ -186,6 +192,30 @@ class Settings:
         min_nums += [0] * (max_len - len(min_nums))
 
         return curr_nums >= min_nums
+
+    @staticmethod
+    def normalize_public_base_url(url: str) -> str:
+        """`url` as stored: stripped, without a trailing slash. Empty is allowed: no SSO then. Raises ValueError
+        unless it is the http(s) address of a host, e.g. https://pytre.example.com or https://example.com:8443/pytre,
+        without credentials, query or fragment."""
+        url = url.strip()
+        if not url:
+            return ""
+
+        parts = urlsplit(url)
+        try:
+            port_ok = parts.port is None or parts.port > 0
+        except ValueError:  # not a number, or out of range
+            port_ok = False
+
+        has_space = any(char.isspace() for char in url)
+
+        if parts.scheme not in ("http", "https") or not parts.hostname or not port_ok or has_space:
+            raise ValueError(f"Invalid public base URL, expected e.g. https://pytre.example.com: '{url}'")
+        if parts.username or parts.password or parts.query or parts.fragment:
+            raise ValueError(f"The public base URL can't have credentials, a query or a fragment: '{url}'")
+
+        return url.rstrip("/")
 
 
 if __name__ == "__main__":

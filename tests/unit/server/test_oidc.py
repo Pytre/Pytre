@@ -31,6 +31,7 @@ from Pytre_Core.oidc_client import (
     OidcUserInfoError,
 )
 from Pytre_Core.oidc_providers import OidcProvider, OidcProviders
+from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.users import AuthType, OidcLink, User, Users
 from Pytre_Server.oidc import (
     CALLBACK_PATH,
@@ -74,7 +75,6 @@ def _provider(**overrides) -> OidcProvider:
     provider.issuer = ISSUER
     provider.client_id = "pytre-client"
     provider.client_secret = "s3cret"
-    provider.public_base_url = PUBLIC_BASE_URL
     provider.enabled = True
     for name, value in overrides.items():
         setattr(provider, name, value)
@@ -84,6 +84,9 @@ def _provider(**overrides) -> OidcProvider:
 def _oidc_providers(*providers: OidcProvider) -> OidcProviders:
     mock = Mock(spec=OidcProviders)
     mock.get_all_providers.return_value = {p.issuer: p for p in providers}
+    mock.get_usable_providers.side_effect = lambda public_base_url, reload=False: (
+        OidcProviders.get_usable_providers(mock, public_base_url, reload)
+    )
     return mock
 
 
@@ -162,9 +165,7 @@ def oauth_client_factory(monkeypatch) -> _FakeOAuth2ClientFactory:
 
 @pytest.mark.parametrize("public_base_url", ["https://pytre.example.com", "https://pytre.example.com/"])
 def test_callback_url_appends_the_callback_path_to_the_public_base_url(public_base_url):
-    provider = _provider(public_base_url=public_base_url)
-
-    assert callback_url(provider) == "https://pytre.example.com/login/sso/callback"
+    assert callback_url(public_base_url) == "https://pytre.example.com/login/sso/callback"
 
 
 def test_callback_path_is_outside_admin():
@@ -182,7 +183,9 @@ async def test_start_login_returns_an_authorization_url_carrying_the_state_and_p
     resources = _resources()
     provider = _provider()
 
-    url = await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin")
+    url = await start_login(
+        resources, provider, flow=SsoFlow.ADMIN, next_path="/admin", public_base_url=PUBLIC_BASE_URL
+    )
 
     assert url.startswith(f"{ISSUER}/auth?")
     assert "code_challenge=" in url
@@ -196,7 +199,9 @@ async def test_start_login_registers_a_pending_login_matching_the_provider_and_n
     resources = _resources()
     provider = _provider(issuer="https://other-idp.example.com")
 
-    await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin/servers")
+    await start_login(
+        resources, provider, flow=SsoFlow.ADMIN, next_path="/admin/servers", public_base_url=PUBLIC_BASE_URL
+    )
 
     (pending,) = resources.oidc_pending.values()
     assert pending.provider_issuer == provider.issuer
@@ -210,7 +215,7 @@ async def test_start_login_registers_the_flow_and_sends_the_shared_redirect_uri(
     resources = _resources()
     provider = _provider()
 
-    url = await start_login(resources, provider, flow=flow, next_path="/admin")
+    url = await start_login(resources, provider, flow=flow, next_path="/admin", public_base_url=PUBLIC_BASE_URL)
 
     (pending,) = resources.oidc_pending.values()
     assert pending.flow is flow
@@ -222,8 +227,8 @@ async def test_start_login_generates_a_fresh_nonce_and_verifier_on_each_call():
     resources = _resources()
     provider = _provider()
 
-    await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin")
-    await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin")
+    await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin", public_base_url=PUBLIC_BASE_URL)
+    await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin", public_base_url=PUBLIC_BASE_URL)
 
     first, second = resources.oidc_pending.values()
     assert first.nonce != second.nonce
@@ -236,7 +241,7 @@ async def test_start_login_wraps_a_discovery_failure():
     provider = _provider()
 
     with pytest.raises(OidcLoginError) as exc_info:
-        await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin")
+        await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin", public_base_url=PUBLIC_BASE_URL)
     assert isinstance(exc_info.value.__cause__, OidcDiscoveryError)
 
 
@@ -246,7 +251,7 @@ async def test_start_login_registers_no_pending_login_when_discovery_fails():
     provider = _provider()
 
     with pytest.raises(OidcLoginError):
-        await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin")
+        await start_login(resources, provider, flow=SsoFlow.ADMIN, next_path="/admin", public_base_url=PUBLIC_BASE_URL)
 
     assert resources.oidc_pending == {}
 
@@ -261,7 +266,7 @@ async def test_handle_callback_rejects_an_unknown_state():
     resources = _resources()
 
     with pytest.raises(OidcLoginError, match="expired or was already used"):
-        await handle_callback(resources, _oidc_providers(), Mock(spec=Users), "never-issued", "code")
+        await handle_callback(resources, _oidc_providers(), Mock(spec=Users), "never-issued", "code", PUBLIC_BASE_URL)
 
 
 @pytest.mark.anyio
@@ -271,11 +276,11 @@ async def test_handle_callback_rejects_a_reused_state(oauth_client_factory, monk
     state_token = resources.oidc_start_pending_login(provider.issuer, SsoFlow.ADMIN, "n", "v", "/admin")
     monkeypatch.setattr("Pytre_Server.oidc.link_user", Mock(return_value=Mock(spec=User)))
 
-    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code")
+    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
     with pytest.raises(OidcLoginError, match="expired or was already used"):
         await handle_callback(
-            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code"
+            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL
         )
 
 
@@ -285,7 +290,7 @@ async def test_handle_callback_rejects_when_the_provider_is_no_longer_known():
     state_token = resources.oidc_start_pending_login("https://gone.example.com", SsoFlow.ADMIN, "n", "v", "/admin")
 
     with pytest.raises(OidcLoginError, match="no longer usable"):
-        await handle_callback(resources, _oidc_providers(), Mock(spec=Users), state_token, "code")
+        await handle_callback(resources, _oidc_providers(), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
 
 @pytest.mark.anyio
@@ -296,8 +301,23 @@ async def test_handle_callback_rejects_when_the_provider_has_been_disabled_since
 
     with pytest.raises(OidcLoginError, match="no longer usable"):
         await handle_callback(
-            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code"
+            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL
         )
+
+
+@pytest.mark.anyio
+async def test_handle_callback_rejects_when_the_public_base_url_has_been_emptied_since_start_login(
+    oauth_client_factory,
+):
+    resources = _resources()
+    provider = _provider()
+    state_token = resources.oidc_start_pending_login(provider.issuer, SsoFlow.ADMIN, "n", "v", "/admin")
+
+    with pytest.raises(OidcLoginError, match="no longer usable") as exc_info:
+        await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", "")
+
+    assert exc_info.value.code is SsoErrorCode.UNAVAILABLE
+    assert oauth_client_factory.instances == []  # the code is never exchanged
 
 
 @pytest.mark.anyio
@@ -306,7 +326,7 @@ async def test_handle_callback_consumes_the_pending_login_even_when_it_fails():
     state_token = resources.oidc_start_pending_login("https://gone.example.com", SsoFlow.ADMIN, "n", "v", "/admin")
 
     with pytest.raises(OidcLoginError):
-        await handle_callback(resources, _oidc_providers(), Mock(spec=Users), state_token, "code")
+        await handle_callback(resources, _oidc_providers(), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
     assert state_token not in resources.oidc_pending
 
@@ -324,7 +344,7 @@ async def test_handle_callback_wraps_a_discovery_failure():
 
     with pytest.raises(OidcLoginError) as exc_info:
         await handle_callback(
-            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code"
+            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL
         )
     assert isinstance(exc_info.value.__cause__, OidcDiscoveryError)
 
@@ -339,7 +359,7 @@ async def test_handle_callback_exchanges_the_code_with_the_stored_pkce_verifier(
     monkeypatch.setattr("Pytre_Server.oidc.link_user", Mock(return_value=Mock(spec=User)))
 
     await handle_callback(
-        resources, _oidc_providers(provider), Mock(spec=Users), state_token, "the-code"
+        resources, _oidc_providers(provider), Mock(spec=Users), state_token, "the-code", PUBLIC_BASE_URL
     )
 
     assert oauth_client_factory.instances[0].fetch_token_kwargs == {
@@ -358,9 +378,9 @@ async def test_handle_callback_exchanges_the_code_with_the_redirect_uri_sent_by_
     state_token = resources.oidc_start_pending_login(provider.issuer, SsoFlow.CLIENT, "n", "v", "{}")
     monkeypatch.setattr("Pytre_Server.oidc.link_user", Mock(return_value=Mock(spec=User)))
 
-    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code")
+    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
-    assert oauth_client_factory.init_kwargs[0]["redirect_uri"] == callback_url(provider)
+    assert oauth_client_factory.init_kwargs[0]["redirect_uri"] == callback_url(PUBLIC_BASE_URL)
 
 
 @pytest.mark.anyio
@@ -372,7 +392,7 @@ async def test_handle_callback_wraps_a_code_exchange_failure_and_still_closes_th
 
     with pytest.raises(OidcLoginError, match="exchange"):
         await handle_callback(
-            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code"
+            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL
         )
 
     assert oauth_client_factory.instances[0].aclose_called is True
@@ -385,7 +405,7 @@ async def test_handle_callback_closes_the_client_on_success_too(oauth_client_fac
     state_token = resources.oidc_start_pending_login(provider.issuer, SsoFlow.ADMIN, "n", "v", "/admin")
     monkeypatch.setattr("Pytre_Server.oidc.link_user", Mock(return_value=Mock(spec=User)))
 
-    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code")
+    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
     assert oauth_client_factory.instances[0].aclose_called is True
 
@@ -399,7 +419,7 @@ async def test_handle_callback_rejects_a_token_response_without_an_id_token(oaut
 
     with pytest.raises(OidcLoginError, match="ID token"):
         await handle_callback(
-            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code"
+            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL
         )
 
 
@@ -411,7 +431,7 @@ async def test_handle_callback_wraps_an_invalid_id_token(oauth_client_factory):
 
     with pytest.raises(OidcLoginError) as exc_info:
         await handle_callback(
-            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code"
+            resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL
         )
     assert isinstance(exc_info.value.__cause__, OidcTokenError)
 
@@ -426,7 +446,7 @@ async def test_handle_callback_validates_the_id_token_against_the_stored_nonce_a
     state_token = resources.oidc_start_pending_login(provider.issuer, SsoFlow.ADMIN, "the-nonce", "v", "/admin")
     monkeypatch.setattr("Pytre_Server.oidc.link_user", Mock(return_value=Mock(spec=User)))
 
-    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code")
+    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
     oidc_client.validate_id_token.assert_called_once()
     _, kwargs = oidc_client.validate_id_token.call_args
@@ -450,7 +470,7 @@ async def test_handle_callback_returns_the_linked_user_and_the_stored_next_path(
     users = Mock(spec=Users)
 
     user, next_path = await handle_callback(
-        resources, _oidc_providers(provider), users, state_token, "code"
+        resources, _oidc_providers(provider), users, state_token, "code", PUBLIC_BASE_URL
     )
 
     assert user is fake_user
@@ -487,7 +507,7 @@ async def _callback_claims(
     link_user_mock = Mock(return_value=Mock(spec=User))
     monkeypatch.setattr("Pytre_Server.oidc.link_user", link_user_mock)
 
-    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code")
+    await handle_callback(resources, _oidc_providers(provider), Mock(spec=Users), state_token, "code", PUBLIC_BASE_URL)
 
     return link_user_mock.call_args.args[2], fetch_userinfo
 

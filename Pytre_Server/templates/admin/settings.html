@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "admin/_macros.html" import info_tip %}
 {% block title %}Settings — Pytre Server{% endblock %}
 {% block main_class %}main-flush{% endblock %}
 {% block content %}
@@ -18,6 +19,7 @@
             <p class="error form-error" style="margin-top: 14px;">
                 <strong>Queries folder</strong> takes effect on the next reload click on the queries page.<br>
                 <strong>Logs are on</strong> and <strong>Logs folder</strong> takes effect on the next restart.
+                <br><strong>Public base URL</strong> takes effect at once.
             </p>
 
             <fieldset {% if not is_local %}disabled{% endif %} style="border: 0; padding: 0; margin: 0; min-width: 0;">
@@ -31,6 +33,12 @@
 
             <label for="logs_folder">Logs folder</label>
             <input type="text" id="logs_folder" name="logs_folder" value="{{ values.logs_folder }}" {% if not values.logs_are_on %}disabled{% endif %}>
+
+            <label for="public_base_url">Public base URL{{ info_tip("Address the browsers reach this server at, through the reverse proxy if any. Required for SSO, empty turns it off.") }}</label>
+            <input type="text" id="public_base_url" name="public_base_url" value="{{ values.public_base_url }}" placeholder="https://pytre.example.com">
+
+            <label>Redirect URI to register with the identity providers</label>
+            <div class="field-static" id="redirect-uri-display" data-callback-path="{{ sso_callback_path }}"></div>
             </fieldset>
 
             {% if is_local %}
@@ -58,6 +66,17 @@
             }
 
             logsOnCheckbox.addEventListener("change", syncLogsState);
+
+            var publicBaseUrlInput = document.getElementById("public_base_url");
+            var redirectUriDisplay = document.getElementById("redirect-uri-display");
+
+            function updateRedirectUri() {
+                var base = publicBaseUrlInput.value.trim().replace(/\/+$/, "");
+                redirectUriDisplay.textContent = base ? base + redirectUriDisplay.dataset.callbackPath : "(no SSO without a public base URL)";
+            }
+
+            publicBaseUrlInput.addEventListener("input", updateRedirectUri);
+            updateRedirectUri();
         })();
         </script>
     </div>

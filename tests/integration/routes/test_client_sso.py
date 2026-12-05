@@ -118,6 +118,26 @@ def test_sso_start_with_no_usable_provider_redirects_to_the_loopback_with_an_err
     assert isolated_client.app.state.server.resources.oidc_pending == {}
 
 
+def test_sso_start_without_the_public_base_url_redirects_to_the_loopback_with_an_error(isolated_client, caplog):
+    app_ctx = isolated_client.app.state.server.app_ctx
+    make_oidc_provider(app_ctx)
+    app_ctx.settings.public_base_url = ""
+    _code_verifier, code_challenge = _code_verifier_and_challenge()
+
+    with caplog.at_level(logging.WARNING):
+        response = isolated_client.get(
+            f"/login/sso/start?port={CLIENT_PORT}&state={CLIENT_STATE}&code_challenge={code_challenge}",
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert location.startswith(f"http://127.0.0.1:{CLIENT_PORT}/?")
+    assert "error=" in location
+    assert isolated_client.app.state.server.resources.oidc_pending == {}
+    assert "the server's public base URL in the settings" in caplog.text
+
+
 def test_sso_start_with_two_usable_providers_redirects_to_the_loopback_with_an_error(isolated_client):
     app_ctx = isolated_client.app.state.server.app_ctx
     make_oidc_provider(app_ctx)
@@ -438,6 +458,16 @@ def test_auth_methods_reports_enabled_with_exactly_one_usable_provider(isolated_
     response = isolated_client.get("/auth-methods")
 
     assert response.json()["sso_enabled"] is True
+
+
+def test_auth_methods_reports_disabled_without_the_public_base_url(isolated_client):
+    app_ctx = isolated_client.app.state.server.app_ctx
+    make_oidc_provider(app_ctx)
+    app_ctx.settings.public_base_url = ""
+
+    response = isolated_client.get("/auth-methods")
+
+    assert response.json()["sso_enabled"] is False
 
 
 def test_auth_methods_reports_disabled_with_two_usable_providers(isolated_client):

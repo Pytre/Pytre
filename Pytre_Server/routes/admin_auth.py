@@ -249,9 +249,8 @@ def admin_login_form(
 
     no_admin_yet = not state.app_ctx.users.users_admin_exists()
 
-    sso_providers = [
-        {"uuid": p.uuid, "label": p.label} for p in state.app_ctx.oidc_providers.get_usable_providers().values()
-    ]
+    providers = state.app_ctx.oidc_providers.get_usable_providers(state.app_ctx.settings.public_base_url)
+    sso_providers = [{"uuid": p.uuid, "label": p.label} for p in providers.values()]
 
     context = LoginContext(
         next=next,
@@ -396,13 +395,14 @@ async def admin_login_sso_start(
 ) -> RedirectResponse:
     """Starts an SSO login for the OidcProvider identified by its uuid (never the issuer itself -
     keeps the URL opaque) and redirects the browser to the identity provider."""
-    usable_by_uuid = {p.uuid: p for p in state.app_ctx.oidc_providers.get_usable_providers().values()}
+    public_base_url = state.app_ctx.settings.public_base_url
+    usable_by_uuid = {p.uuid: p for p in state.app_ctx.oidc_providers.get_usable_providers(public_base_url).values()}
     oidc_provider = usable_by_uuid.get(provider)
     if oidc_provider is None:
         return RedirectResponse("/admin/login", status_code=status.HTTP_303_SEE_OTHER)
 
     try:
-        auth_url = await start_login(state.resources, oidc_provider, SsoFlow.ADMIN, _safe_next(next))
+        auth_url = await start_login(state.resources, oidc_provider, SsoFlow.ADMIN, _safe_next(next), public_base_url)
     except OidcLoginError as e:
         log(f"SSO sign-in to the web admin could not start ({e.code}): {str(e)!r}", logging.WARNING)
         return _sso_error_redirect(e.code)
@@ -435,6 +435,7 @@ async def finish_sso_login(
             state.app_ctx.users,
             state_token,
             code,
+            state.app_ctx.settings.public_base_url,
         )
     except OidcLoginError as e:
         level = logging.INFO if e.code is SsoErrorCode.EXPIRED else logging.WARNING

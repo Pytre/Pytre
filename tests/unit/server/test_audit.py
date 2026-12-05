@@ -5,6 +5,7 @@ Tests for Pytre_Server/audit.py - the audit events, their text in the logs and t
 import json
 import logging
 import re
+import sys
 import time
 from datetime import datetime
 
@@ -27,7 +28,10 @@ from Pytre_Core.users import AuthType, User
 from tests.conftest import audit_fields, audit_records
 
 
-pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("pristine_pytre_logger", "pristine_audit_logger")]  # see tests/conftest.py
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.usefixtures("pristine_pytre_logger", "pristine_audit_logger"),
+]  # see tests/conftest.py
 
 
 def logged_audit(caplog, *args, **kwargs) -> logging.LogRecord:
@@ -63,10 +67,11 @@ def test_iso_time_reads_back_as_the_same_instant_in_winter_and_summer(month):
     assert datetime.fromisoformat(iso_time(created)).timestamp() == created
 
 
-@pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset() only exists on Unix")
 def test_iso_time_writes_the_utc_offset_in_force_at_that_time(monkeypatch):
     """Around a change of daylight saving time, each date keeps its own offset - in a time zone with daylight saving
     time whatever the system's, e.g. on a UTC CI runner."""
+    if sys.platform == "win32":
+        pytest.skip("time.tzset() only exists on Unix")
     monkeypatch.setenv("TZ", "Europe/Paris")
     time.tzset()
     try:
@@ -409,7 +414,7 @@ def test_audited_records_log_a_creation_with_the_fields_it_sets(caplog):
     assert event == "thing.create"
     assert record.levelno == logging.INFO
     assert record.message == (
-        f'Thing \'a\' created by admin \'alice\' from {IP}: name null -> "a", secret changed, size null -> 0, '
+        f"Thing 'a' created by admin 'alice' from {IP}: name null -> \"a\", secret changed, size null -> 0, "
         'tags null -> ["x"]'
     )
     assert audit_fields(record)["actor"] == "alice"
@@ -569,11 +574,11 @@ def test_audit_json_formatter_keeps_every_event_on_one_line(caplog):
         "client.login",
         "10.0.0.5",
         "Failed login for 'alice\r\n2026-11-16 - INFO - forged'",
-        target="alice forged",
+        target="aliceforged",
     )
 
     assert line.splitlines() == [line]
-    assert json.loads(line)["target"] == "alice forged"
+    assert json.loads(line)["target"] == "aliceforged"
 
 
 def test_audit_json_formatter_escapes_non_ascii_characters(caplog):

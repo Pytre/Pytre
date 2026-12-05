@@ -14,6 +14,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Self
 from unittest.mock import Mock, call, patch
 from uuid import UUID
 
@@ -197,16 +198,14 @@ def test_csv_import_uses_generator_for_search(tmp_path, mock_kee):
     """
 
     # Create existing entries
-    existing_entry = Mock()
-    existing_entry.title = "EXISTING_USER"
-    existing_entry.username = "old_user"
-    existing_entry.password = "old_pass"
-    existing_entry.notes = "Doe"
-    existing_entry.tags = []
-    existing_entry.custom_properties = []
-    existing_entry.set_custom_property = Mock()
-
-    existing_entry.username = "old_user"  # matched case-insensitively against csv_row["id"]
+    existing_entry = Mock(
+        title="EXISTING_USER",
+        username="old_user",  # matched case-insensitively against csv_row["id"]
+        password="old_pass",
+        notes="Doe",
+        tags=[],
+        custom_properties=[],
+    )
     mock_kee.grp_users.entries = [existing_entry]
 
     users = Users(mock_kee)
@@ -704,7 +703,7 @@ def test_users_add_groups_updates_every_user_in_a_multi_user_batch(mock_kee):
     entry_a = _make_user_entry(uuid_a, "jdoe", ["users"])
     entry_b = _make_user_entry(uuid_b, "asmith", ["users"])
     entries = {uuid_a: entry_a, uuid_b: entry_b}
-    mock_kee.db.find_entries = Mock(side_effect=lambda uuid, first: entries[str(uuid)])
+    mock_kee.db.find_entries = Mock(side_effect=lambda uuid, **_: entries[str(uuid)])
 
     users = Users(mock_kee)
     users.users_add_groups([uuid_a, uuid_b], ["admin"])
@@ -950,7 +949,7 @@ class _FakeWinDll:
         self.dns_name = dns_name
         self.sam_name = sam_name
 
-    def __call__(self, _library: str, use_last_error: bool = False) -> _FakeWinDll:
+    def __call__(self, _library: str, **_options: bool) -> Self:
         return self
 
     def GetUserNameExW(self, _name_format: int, buffer, size_ref) -> int:
@@ -1019,8 +1018,9 @@ def test_get_current_username_ignores_the_environment_variables(windows, monkeyp
 
 
 @pytest.mark.unit
-@pytest.mark.skipif(sys.platform == "win32", reason="the account database of Linux and macOS")
 def test_get_current_username_is_the_account_of_the_process_out_of_windows(monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("the account database of Linux and macOS")
     import os
     import pwd
 

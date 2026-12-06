@@ -1,6 +1,6 @@
 """
 Tests for Pytre_Client.wxs - the MSI installer of the client folder, checked against about.py, the build
-workflow and the README without running WiX
+workflow and its deployment documentation without running WiX
 """
 
 import re
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[3]
 WXS_FILE = ROOT / "Pytre_Client.wxs"
 WORKFLOW_FILE = ROOT / ".github" / "workflows" / "build.yml"
-README_FILE = ROOT / "README.md"
+DEPLOYMENT_DOC = ROOT / "docs" / "deployment.md"
 WIX_NS = {"wix": "http://wixtoolset.org/schemas/v4/wxs"}
 
 # Windows Installer finds the installed versions to replace by this code: changing it would install a new
@@ -51,9 +51,9 @@ def test_upgrade_code_never_changes(package):
     assert package.get("UpgradeCode") == UPGRADE_CODE
 
 
-def test_readme_gives_the_upgrade_code_of_the_installer():
+def test_deployment_doc_gives_the_upgrade_code_of_the_installer():
     """Deployments use it in their detection rules"""
-    assert UPGRADE_CODE in README_FILE.read_text(encoding="utf-8")
+    assert UPGRADE_CODE in DEPLOYMENT_DOC.read_text(encoding="utf-8")
 
 
 def test_installer_replaces_previous_versions_and_rebuilds_of_the_same_version(package):

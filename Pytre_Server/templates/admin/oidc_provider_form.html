@@ -69,7 +69,7 @@
                     <input type="text" id="scopes" name="scopes" value="{{ provider.scopes }}">
                 </div>
                 <div class="form-col">
-                    <label for="username_claim">Username claim{{ info_tip("Claim matched against the user Id at the first SSO login of an account, which then stays linked to its identity provider account") }}</label>
+                    <label for="username_claim">Username claim{{ info_tip("Claim matched against the SSO login of the accounts at their first SSO login, which then stay linked to their identity provider account") }}</label>
                     <input type="text" id="username_claim" name="username_claim" value="{{ provider.username_claim }}">
                 </div>
             </div>

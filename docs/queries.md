@@ -1,6 +1,6 @@
 # Writing queries
 
-A query is a `.sql` file in the queries folder: the shared folder of a hybrid installation, or the queries folder of a server. It has three parts:
+A query is a `.sql` file in the [queries folder](#queries-folder): the shared folder of a hybrid installation, or the queries folder of a server. It has three parts:
 
 1. a header comment describing the query: its name, who can see it, on which servers it runs;
 2. a `DECLARE` block listing its parameters, which are turned into input fields;
@@ -179,6 +179,11 @@ As its value becomes part of the SQL, an inlined parameter can only use `list` o
 - The `DECLARE` block and everything before it are left out: only the command after the block is sent.
 - Parameters, except inlined ones, are sent to the database as query parameters, never written into the SQL text. This works the same way for SQL Server and PostgreSQL.
 - In a PostgreSQL query, write `%%` for a `%` character, as in `LIKE 'abc%%'`: the PostgreSQL drivers would read a single `%` as a parameter marker. In a SQL Server query, write a single `%`.
-- Through a server, the client only sends the query identifier and the parameter values: the server reads the query from its own folder and checks the values again. See [Server security](../README.md#server-security).
+- Through a server, the client only sends the query identifier and the parameter values: the server reads the query from its own folder and checks the values again. See [Running queries](security.md#running-queries).
 
 Query files are read as UTF-8, or as Windows-1252 when they aren't valid UTF-8.
+
+## Queries folder
+
+- A hybrid client reads the queries from the shared queries folder, a server from its own one. The folder is set in the settings, from the client's settings window or the web administration: a `Queries` folder next to the application by default.
+- In hybrid mode, the queries folder should contain `_version_min.json` (see `templates/`). It is used to make sure no one is using an old version when implementing new restrictions.

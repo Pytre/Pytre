@@ -451,16 +451,16 @@ def test_main_accepts_another_file_for_the_audit_events(monkeypatch):
 
 
 # ================================================================================
-# Consistency with the README
+# Consistency with the server documentation
 # ================================================================================
 
-README_FILE = Path(__file__).resolve().parents[3] / "README.md"
+SERVER_DOC = Path(__file__).resolve().parents[3] / "docs" / "server.md"
 
 
-def readme_server_options() -> dict[str, list[str]]:
-    """Rows of the tables of the README "Server options" section: option -> its other cells"""
-    readme = README_FILE.read_text(encoding="utf-8")
-    section = readme.split("\n## Server options\n", 1)[1].split("\n## ", 1)[0]
+def documented_server_options() -> dict[str, list[str]]:
+    """Rows of the tables of the "Server options" section of docs/server.md: option -> its other cells"""
+    doc = SERVER_DOC.read_text(encoding="utf-8")
+    section = doc.split("\n## Server options\n", 1)[1].split("\n## ", 1)[0]
 
     rows: dict[str, list[str]] = {}
     for line in section.splitlines():
@@ -480,14 +480,14 @@ def parser_options() -> dict[str, argparse.Action]:
 
 
 @pytest.mark.unit
-def test_readme_lists_every_server_option_and_no_other():
-    assert set(readme_server_options()) == set(parser_options())
+def test_server_doc_lists_every_server_option_and_no_other():
+    assert set(documented_server_options()) == set(parser_options())
 
 
 @pytest.mark.unit
-def test_readme_gives_the_default_value_of_the_server_options():
+def test_server_doc_gives_the_default_value_of_the_server_options():
     """Commands have no default, and a None default is computed elsewhere (uvicorn's for --forwarded-allow-ips)"""
-    rows = readme_server_options()
+    rows = documented_server_options()
 
     for option, action in parser_options().items():
         if action.default not in (None, False):

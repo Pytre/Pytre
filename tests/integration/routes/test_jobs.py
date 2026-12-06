@@ -23,6 +23,7 @@ from Pytre_Server import app as app_module, jobs as jobs_module
 from Pytre_Server.app import create_app
 from Pytre_Server.sessions import RevokeReason
 from tests.integration.conftest import (
+    TEST_BASE_URL,
     TEST_DB_PASSWORD,
     TEST_DB_PATH,
     TEST_DISPLAY_FORMAT,
@@ -42,7 +43,7 @@ BATCH_SIZE = 1  # every result is read in several batches, a single row one too:
 def jobs_client(monkeypatch):
     monkeypatch.setattr(kee_module, "KEE_FILE", TEST_DB_PATH)
     monkeypatch.setattr(jobs_module, "JOB_WAIT_SECS", 0.2)
-    with TestClient(create_app(master_key=TEST_DB_PASSWORD, batch_size=BATCH_SIZE)) as client:
+    with TestClient(create_app(master_key=TEST_DB_PASSWORD, batch_size=BATCH_SIZE), base_url=TEST_BASE_URL) as client:
         yield client
 
 

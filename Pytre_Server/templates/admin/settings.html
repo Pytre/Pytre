@@ -19,7 +19,7 @@
             <p class="error form-error" style="margin-top: 14px;">
                 <strong>Queries folder</strong> takes effect on the next reload click on the queries page.<br>
                 <strong>Logs are on</strong> and <strong>Logs folder</strong> takes effect on the next restart.
-                <br><strong>Public base URL</strong> takes effect at once.
+                <br><strong>Public base URL</strong> and <strong>Allow plain HTTP</strong> takes effect at once.
             </p>
 
             <fieldset {% if not is_local %}disabled{% endif %} style="border: 0; padding: 0; margin: 0; min-width: 0;">
@@ -34,11 +34,18 @@
             <label for="logs_folder">Logs folder</label>
             <input type="text" id="logs_folder" name="logs_folder" value="{{ values.logs_folder }}" {% if not values.logs_are_on %}disabled{% endif %}>
 
-            <label for="public_base_url">Public base URL{{ info_tip("Address the browsers reach this server at, through the reverse proxy if any. Required for SSO, empty turns it off.") }}</label>
+            <label for="public_base_url">Public base URL (only required for SSO){{ info_tip("Address the browsers reach this server at, through the reverse proxy if any.") }}</label>
             <input type="text" id="public_base_url" name="public_base_url" value="{{ values.public_base_url }}" placeholder="https://pytre.example.com">
+            <p class="description">Must start with https:// unless plain HTTP is allowed.</p>
 
             <label>Redirect URI to register with the identity providers</label>
             <div class="field-static" id="redirect-uri-display" data-callback-path="{{ sso_callback_path }}"></div>
+
+            <label for="logs_folder">Plain HTTP {{ info_tip("Passwords, tokens and query results will cross the network in clear. Prefer HTTPS through a reverse proxy. Requests from the server itself are always accepted.") }}</label>
+            <label class="checkbox-item" for="plain_http_allowed"">
+                <input type="checkbox" id="plain_http_allowed" name="plain_http_allowed" value="1" {% if values.plain_http_allowed %}checked{% endif %}>
+                Allow plain HTTP (not recommended)
+            </label>
             </fieldset>
 
             {% if is_local %}

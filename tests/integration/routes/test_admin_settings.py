@@ -272,3 +272,74 @@ def test_remote_connection_cannot_change_the_public_base_url(isolated_admin_clie
 
     assert response.status_code == 403
     assert _stored_settings().public_base_url == ""
+
+
+# ================================================================================
+# Plain HTTP
+# ================================================================================
+
+
+def _checkbox_tag(html: str, name: str) -> str:
+    match = re.search(rf'<input type="checkbox" id="{name}"[^>]*>', html)
+    assert match is not None, f"{name} checkbox not found"
+    return match.group(0)
+
+
+def test_settings_page_shows_plain_http_refused_by_default(admin_client):
+    page = admin_client.get("/admin/settings").text
+
+    assert "checked" not in _checkbox_tag(page, "plain_http_allowed")
+
+
+def test_settings_save_allows_plain_http_and_audits_it(isolated_local_admin_client, tmp_path, caplog):
+    data = {"queries_folder": str(tmp_path), "logs_folder": "", "plain_http_allowed": "1"}
+
+    with caplog.at_level(logging.INFO):
+        response = isolated_local_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 303
+    assert _stored_settings().plain_http_allowed is True
+    assert isolated_local_admin_client.app.state.server.app_ctx.settings.plain_http_allowed is True
+    [record] = audit_records(caplog, "settings.update")
+    assert audit_fields(record)["changes"]["plain_http_allowed"] == [False, True]
+    page = isolated_local_admin_client.get("/admin/settings").text
+    assert "checked" in _checkbox_tag(page, "plain_http_allowed")
+
+
+def test_settings_save_refuses_an_http_public_base_url_while_plain_http_is_refused(
+    isolated_local_admin_client, tmp_path
+):
+    data = {"queries_folder": str(tmp_path), "logs_folder": "", "public_base_url": "http://pytre.example.com"}
+
+    response = isolated_local_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 200
+    assert "must start with https://" in response.text
+    assert 'value="http://pytre.example.com"' in response.text  # redisplayed for correction
+    assert "checked" not in _checkbox_tag(response.text, "plain_http_allowed")
+    assert _stored_settings().public_base_url == ""
+
+
+def test_settings_save_accepts_an_http_public_base_url_with_plain_http_allowed(isolated_local_admin_client, tmp_path):
+    data = {
+        "queries_folder": str(tmp_path),
+        "logs_folder": "",
+        "public_base_url": "http://pytre.example.com",
+        "plain_http_allowed": "1",
+    }
+
+    response = isolated_local_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 303
+    stored = _stored_settings()
+    assert stored.public_base_url == "http://pytre.example.com"
+    assert stored.plain_http_allowed is True
+
+
+def test_remote_connection_cannot_allow_plain_http(isolated_admin_client):
+    data = {"queries_folder": "", "logs_folder": "", "plain_http_allowed": "1"}
+
+    response = isolated_admin_client.post("/admin/settings", data=data, follow_redirects=False)
+
+    assert response.status_code == 403
+    assert _stored_settings().plain_http_allowed is False

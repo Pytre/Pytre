@@ -23,6 +23,7 @@ from Pytre_Server.app import create_app
 from Pytre_Server.query_logs_reader import QueryLogsSource
 from Pytre_Server.routes import admin_query_logs
 from tests.integration.conftest import (
+    TEST_BASE_URL,
     TEST_DB_PASSWORD,
     TEST_DB_PATH,
     TEST_QUERY_ID,
@@ -50,7 +51,7 @@ def _enable_query_logs(monkeypatch, tmp_path):
 
 
 def _logged_in_client() -> TestClient:
-    client = TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    client = TestClient(create_app(master_key=TEST_DB_PASSWORD), base_url=TEST_BASE_URL)
     client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     return client
 

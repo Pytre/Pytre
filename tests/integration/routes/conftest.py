@@ -30,6 +30,7 @@ from Pytre_Core.users import AuthType, User
 from Pytre_Server.server_state import PASSWORD_MAX_CONCURRENT_CHECKS, ServerResources
 from Pytre_Server.routes.client_auth import session_tokens
 from Pytre_Server.sessions import Session
+from tests.integration.conftest import TEST_BASE_URL
 
 
 @contextmanager
@@ -83,7 +84,7 @@ def active_session(client: TestClient, username: str) -> Session | None:
 
 def client_from(client: TestClient, host: str) -> TestClient:
     """A client of the same app as `client`, connecting from the address `host`."""
-    return TestClient(client.app, client=(host, 50000))
+    return TestClient(client.app, client=(host, 50000), base_url=TEST_BASE_URL)
 
 
 def fail_from_one_address(client: TestClient, count: int) -> None:
@@ -106,7 +107,7 @@ SSO_ISSUER = "https://idp.example.com"
 SSO_CLIENT_ID = "pytre-client"
 SSO_USERNAME = "sso_user"
 SSO_KID = "test-key"
-SSO_PUBLIC_BASE_URL = "http://testserver"
+SSO_PUBLIC_BASE_URL = TEST_BASE_URL
 
 _RealAsyncClient = httpx2.AsyncClient  # captured before any monkeypatching, see install_idp_transport
 

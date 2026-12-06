@@ -9,12 +9,15 @@ REGRESSION TESTS:
 import pytest
 import json
 import logging
+import shutil
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
 from pykeepass.entry import Entry
 
+import Pytre_Core.kee as kee_module
 from Pytre_Core.app_folders import get_install_folder
+from Pytre_Core.kee import Kee
 from Pytre_Core.settings import Settings, DEFAULT_QUERIES_FOLDER, DEFAULT_LOGS_FOLDER
 
 
@@ -34,6 +37,16 @@ def mock_kee():
     mock.open_db = Mock(return_value=True)
     mock.save_db = Mock()
     return mock
+
+
+def _entries(mock_kee, username: str = "") -> dict[str, Mock]:
+    """The entries of the settings by title, created on first look-up with `username`: what save() writes stays
+    readable, and a new Settings(mock_kee) reads it back"""
+    entries: dict[str, Mock] = {}
+    mock_kee.db.find_entries = lambda title, group, first: (
+        entries.setdefault(title, Mock(spec=Entry, username=username))
+    )
+    return entries
 
 
 @pytest.fixture
@@ -165,6 +178,24 @@ def test_save_logs_folder_invalid_raises_error_when_logs_are_on(mock_kee, tmp_pa
 
     with pytest.raises(ValueError, match="Folder doesn't exist"):
         settings.save()
+
+
+@pytest.mark.unit
+def test_save_refuses_an_invalid_logs_folder_before_changing_any_entry(mock_kee, tmp_path):
+    """The queries folder and the logs switch, valid, come first: an entry changed in memory but not saved would be
+    written by the next save of the database, whatever is saved then"""
+    entries = _entries(mock_kee, username="before")
+    settings = Settings(mock_kee)
+    settings.public_base_url = ""  # read as "before" from the fake entries, refused before the folders
+    settings.queries_folder = tmp_path
+    settings.logs_are_on = True
+    settings.logs_folder = tmp_path / "nonexistent"
+
+    with pytest.raises(ValueError, match="Folder doesn't exist"):
+        settings.save()
+
+    assert all(entry.username == "before" for entry in entries.values())
+    assert not mock_kee.save_db.called
 
 
 @pytest.mark.unit
@@ -492,6 +523,7 @@ def test_audit_fields_give_the_settings_the_web_administration_changes(mock_kee)
     settings.logs_are_on = True
     settings.logs_folder = Path("/srv/pytre/logs")
     settings.public_base_url = "https://pytre.example.com"
+    settings.plain_http_allowed = True
     settings.jwt_secret = "never-followed"
 
     assert settings.audit_fields() == {
@@ -499,6 +531,7 @@ def test_audit_fields_give_the_settings_the_web_administration_changes(mock_kee)
         "logs_are_on": True,
         "logs_folder": str(Path("/srv/pytre/logs")),
         "public_base_url": "https://pytre.example.com",
+        "plain_http_allowed": True,
     }
 
 
@@ -552,8 +585,7 @@ def test_normalize_public_base_url_refuses_credentials_a_query_or_a_fragment(url
 
 @pytest.mark.unit
 def test_save_writes_the_normalized_public_base_url(mock_kee, tmp_path):
-    entries: dict[str, Mock] = {}
-    mock_kee.db.find_entries = lambda title, group, first: entries.setdefault(title, Mock(spec=Entry, username=""))
+    entries = _entries(mock_kee)
     settings = Settings(mock_kee)
     settings.queries_folder = tmp_path
     settings.public_base_url = " https://pytre.example.com/ "
@@ -567,10 +599,7 @@ def test_save_writes_the_normalized_public_base_url(mock_kee, tmp_path):
 @pytest.mark.unit
 def test_save_refuses_an_invalid_public_base_url_before_changing_any_entry(mock_kee, tmp_path):
     """An entry changed in memory but not saved would be written by the next save of the database"""
-    entries: dict[str, Mock] = {}
-    mock_kee.db.find_entries = lambda title, group, first: (
-        entries.setdefault(title, Mock(spec=Entry, username="before"))
-    )
+    entries = _entries(mock_kee, username="before")
     settings = Settings(mock_kee)
     settings.queries_folder = tmp_path
     settings.public_base_url = "not an address"
@@ -580,3 +609,108 @@ def test_save_refuses_an_invalid_public_base_url_before_changing_any_entry(mock_
 
     assert all(entry.username == "before" for entry in entries.values())
     assert not mock_kee.save_db.called
+
+
+# ================================================================================
+# Plain HTTP
+# ================================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://pytre.example.com", True),
+        ("HTTP://Pytre.example.com", True),
+        ("http://10.0.0.5:8000", True),  # a private address still goes through the network
+        ("http://localhost:8000", False),
+        ("http://127.0.0.1:8000", False),
+        ("http://127.5.5.5", False),
+        ("http://[::1]:8000", False),
+        ("https://pytre.example.com", False),
+        ("", False),
+    ],
+)
+def test_is_plain_http_address_is_true_for_http_to_another_machine_than_the_server(url, expected):
+    assert Settings.is_plain_http_address(url) is expected
+
+
+@pytest.mark.unit
+def test_plain_http_is_refused_without_its_entry():
+    """No entry in a database written before the setting: the server then refuses plain HTTP"""
+    mock = Mock(is_ko=False, grp_settings=Mock())
+    mock.db.find_entries = Mock(return_value=None)
+
+    assert Settings(mock).plain_http_allowed is False
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("allowed", "stored"), [(True, "true"), (False, "false")])
+def test_save_writes_plain_http_allowed_and_load_reads_it_back(mock_kee, tmp_path, allowed, stored):
+    entries = _entries(mock_kee)
+    settings = Settings(mock_kee)
+    settings.queries_folder = tmp_path
+    settings.plain_http_allowed = allowed
+
+    settings.save()
+
+    assert entries["PLAIN_HTTP_ALLOWED"].username == stored
+    assert Settings(mock_kee).plain_http_allowed is allowed
+
+
+@pytest.mark.unit
+def test_save_refuses_an_http_public_base_url_while_plain_http_is_refused_before_changing_any_entry(
+    mock_kee, tmp_path
+):
+    entries = _entries(mock_kee, username="before")
+    settings = Settings(mock_kee)
+    settings.queries_folder = tmp_path
+    settings.public_base_url = "http://pytre.example.com"
+    settings.plain_http_allowed = False
+
+    with pytest.raises(ValueError, match="must start with https://"):
+        settings.save()
+
+    assert all(entry.username == "before" for entry in entries.values())
+    assert not mock_kee.save_db.called
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("public_base_url", "plain_http_allowed"),
+    [
+        ("http://pytre.example.com", True),
+        ("http://localhost:8000", False),  # the server itself, which it never refuses
+        ("https://pytre.example.com", False),
+        ("", False),  # no SSO
+    ],
+)
+def test_save_accepts_a_public_base_url_the_server_accepts_requests_at(
+    mock_kee, tmp_path, public_base_url, plain_http_allowed
+):
+    entries = _entries(mock_kee)
+    settings = Settings(mock_kee)
+    settings.queries_folder = tmp_path
+    settings.public_base_url = public_base_url
+    settings.plain_http_allowed = plain_http_allowed
+
+    settings.save()
+
+    assert entries["PUBLIC_BASE_URL"].username == public_base_url
+
+
+@pytest.mark.unit
+def test_plain_http_allowed_and_the_public_base_url_survive_a_real_database(monkeypatch, tmp_path):
+    """Against pykeepass itself: a mock entry accepts any value, a real one only text"""
+    db_copy = tmp_path / "Pytre_test.db"
+    shutil.copy(Path(__file__).parent.parent.parent / "resources" / "Pytre_test.db", db_copy)
+    monkeypatch.setattr(kee_module, "KEE_FILE", db_copy)
+    settings = Settings(Kee(password="password"))
+    settings.plain_http_allowed = True
+    settings.public_base_url = "http://pytre.example.com/"
+
+    settings.save()
+
+    reopened = Settings(Kee(password="password"))
+    assert reopened.plain_http_allowed is True
+    assert reopened.public_base_url == "http://pytre.example.com"

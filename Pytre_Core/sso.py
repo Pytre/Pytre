@@ -19,6 +19,7 @@ from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from Pytre_Core.about import APP_NAME
 from Pytre_Core.oidc_client import new_token
 from Pytre_Core.remote_protocol import SsoErrorCode
+from Pytre_Core.remotes import https_required_error
 
 
 class SsoLoginError(Exception):
@@ -169,6 +170,8 @@ def login_via_browser(
     code_challenge = create_s256_code_challenge(code_verifier)
     build_url = lambda route: server_url.rstrip("/") + route
 
+    _check_https_not_required(server_url, build_url("/auth-methods"))
+
     listener = LoopbackListener(timeout_secs=timeout_secs)
     if on_listener_ready is not None:
         on_listener_ready(listener)
@@ -194,8 +197,22 @@ def login_via_browser(
         )
         response.raise_for_status()
     except (httpx2.HTTPStatusError, httpx2.RequestError) as e:
+        if isinstance(e, httpx2.HTTPStatusError) and (https_error := https_required_error(server_url, e.response)):
+            raise SsoLoginError(str(https_error)) from e
         raise SsoLoginError(f"Could not exchange the code for tokens: {e}") from e
 
     data = response.json()
 
     return data["refresh_token"], data["access_token"]
+
+
+def _check_https_not_required(server_url: str, url: str) -> None:
+    """Raises SsoLoginError if the server refuses plain HTTP, before the browser opens on a page saying so while the
+    loopback listener would wait for nothing. Any other answer goes on: the browser shows what goes wrong then."""
+    try:
+        response = httpx2.get(url=url, timeout=10)
+    except httpx2.RequestError as e:
+        raise SsoLoginError(f"Could not reach {server_url}: {e}") from e
+
+    if (https_error := https_required_error(server_url, response)) is not None:
+        raise SsoLoginError(str(https_error))

@@ -11,6 +11,7 @@ and login_via_browser()'s orchestration logic.
 import threading
 import time
 from urllib.parse import parse_qs, urlparse
+from typing import Any
 
 import httpx2
 import pytest
@@ -28,6 +29,31 @@ from Pytre_Core.sso import (
 )
 
 pytestmark = pytest.mark.unit
+
+SERVER_URL = "http://pytre.example.com"
+_REAL_GET = httpx2.get  # the loopback requests of the tests go through it
+
+
+def _response(status: int, json_data: dict | None = None, headers: dict | None = None) -> httpx2.Response:
+    return httpx2.Response(status, json=json_data, headers=headers, request=httpx2.Request("GET", SERVER_URL))
+
+
+@pytest.fixture(autouse=True)
+def server_get(monkeypatch) -> dict[str, Any]:
+    """The GET requests to the server, before the browser opens: answered as a server accepting the request unless
+    a test sets `response`, their URLs kept in `urls`. The requests to the loopback listener stay real."""
+    server: dict[str, Any] = {"response": _response(200, {"sso_enabled": True}), "urls": []}
+
+    def fake_get(url, **kwargs):
+        if not url.startswith(SERVER_URL):
+            return _REAL_GET(url=url, **kwargs)
+        server["urls"].append(url)
+        if isinstance(server["response"], Exception):
+            raise server["response"]
+        return server["response"]
+
+    monkeypatch.setattr(httpx2, "get", fake_get)
+    return server
 
 
 class _FakeResponse:
@@ -238,7 +264,8 @@ def test_login_via_browser_rejects_a_missing_code():
 
 def test_login_via_browser_wraps_a_token_exchange_http_error(monkeypatch):
     def fake_post(url, json, timeout):
-        raise httpx2.HTTPStatusError("401 Unauthorized", request=None, response=None)  # type: ignore
+        response = _response(401, {"detail": "Invalid code"})
+        raise httpx2.HTTPStatusError("401 Unauthorized", request=response.request, response=response)
 
     monkeypatch.setattr(httpx2, "post", fake_post)
 
@@ -282,6 +309,70 @@ def test_login_via_browser_handles_a_trailing_slash_in_server_url(monkeypatch):
     login_via_browser("http://pytre.example.com/", _open_browser_that_calls_back(code="c1"), timeout_secs=5)
 
     assert captured["url"] == "http://pytre.example.com/login/sso/token"
+
+
+# ================================================================================
+# login_via_browser() - a server refusing plain HTTP
+# ================================================================================
+
+HTTPS_REQUIRED = {"detail": "This server requires HTTPS", "code": "https_required"}
+
+
+def _token_pair(url, json, timeout) -> _FakeResponse:
+    return _FakeResponse({"refresh_token": "r", "access_token": "a"})
+
+
+def _browser_never_opened(url: str) -> None:
+    raise AssertionError(f"browser opened on {url}")
+
+
+def test_login_via_browser_asks_the_auth_methods_of_the_server_before_opening_the_browser(monkeypatch, server_get):
+    monkeypatch.setattr(httpx2, "post", _token_pair)
+
+    login_via_browser(f"{SERVER_URL}/", _open_browser_that_calls_back(code="c1"), timeout_secs=5)
+
+    assert server_get["urls"] == [f"{SERVER_URL}/auth-methods"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [_response(403, HTTPS_REQUIRED), _response(308, headers={"Location": "https://pytre.example.com/auth-methods"})],
+    ids=["refused-by-the-server", "redirected-by-a-proxy"],
+)
+def test_login_via_browser_never_opens_the_browser_when_the_server_requires_https(server_get, response):
+    """The browser would show a page saying so, while the loopback listener waited for nothing"""
+    server_get["response"] = response
+
+    with pytest.raises(SsoLoginError, match=f"{SERVER_URL} requires HTTPS"):
+        login_via_browser(SERVER_URL, _browser_never_opened, timeout_secs=5)
+
+
+def test_login_via_browser_never_opens_the_browser_when_the_server_is_unreachable(server_get):
+    server_get["response"] = httpx2.ConnectError("refused")
+
+    with pytest.raises(SsoLoginError, match=f"Could not reach {SERVER_URL}"):
+        login_via_browser(SERVER_URL, _browser_never_opened, timeout_secs=5)
+
+
+def test_login_via_browser_goes_on_after_any_other_answer_of_the_server(monkeypatch, server_get):
+    """The browser then shows what goes wrong, e.g. SSO not configured on the server"""
+    server_get["response"] = _response(404, {"detail": "Not Found"})
+    monkeypatch.setattr(httpx2, "post", _token_pair)
+
+    assert login_via_browser(SERVER_URL, _open_browser_that_calls_back(code="c1"), timeout_secs=5) == ("r", "a")
+
+
+def test_login_via_browser_tells_a_code_exchange_refused_over_plain_http(monkeypatch):
+    """The setting changed during the sign-in"""
+
+    def fake_post(url, json, timeout):
+        response = _response(403, HTTPS_REQUIRED)
+        raise httpx2.HTTPStatusError("403 Forbidden", request=response.request, response=response)
+
+    monkeypatch.setattr(httpx2, "post", fake_post)
+
+    with pytest.raises(SsoLoginError, match=f"{SERVER_URL} requires HTTPS"):
+        login_via_browser(SERVER_URL, _open_browser_that_calls_back(code="c1"), timeout_secs=5)
 
 
 # ================================================================================

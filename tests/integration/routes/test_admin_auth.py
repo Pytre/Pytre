@@ -25,7 +25,7 @@ from Pytre_Server.audit import shorten
 from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType, create_token, decode_token
 from Pytre_Server.routes.admin_auth import SSO_ERROR_MESSAGES
 from tests.conftest import audit_fields, audit_records
-from tests.integration.conftest import TEST_DB_PASSWORD, TEST_USER_PASSWORD, TEST_USERNAME
+from tests.integration.conftest import TEST_BASE_URL, TEST_DB_PASSWORD, TEST_USER_PASSWORD, TEST_USERNAME
 from tests.integration.routes.conftest import (
     IP_THRESHOLD,
     SSO_ISSUER,
@@ -50,7 +50,7 @@ def _loopback_client() -> TestClient:
     route (POST /admin/bootstrap) and the GET /admin/login bootstrap-form check care about this;
     every other /admin/* route ignores it entirely (see the earlier "bootstrap-only loopback
     access" decision - no general loopback bypass exists)."""
-    return TestClient(create_app(master_key=TEST_DB_PASSWORD), client=("127.0.0.1", 12345))
+    return TestClient(create_app(master_key=TEST_DB_PASSWORD), client=("127.0.0.1", 12345), base_url=TEST_BASE_URL)
 
 
 def test_unauthenticated_access_redirects_to_login(client):
@@ -93,7 +93,7 @@ def test_login_valid_but_non_admin_shows_same_generic_error(isolated_admin_clien
 
     # a fresh, non-loopback client sharing the same monkeypatched KeePass file as
     # isolated_admin_client (the monkeypatch is active for the whole test function)
-    non_loopback_client = TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    non_loopback_client = TestClient(create_app(master_key=TEST_DB_PASSWORD), base_url=TEST_BASE_URL)
     response = non_loopback_client.post(
         "/admin/login", data={"username": "regular_user", "password": "RegularPass123!"}
     )
@@ -161,7 +161,7 @@ def test_login_failure_of_a_non_admin_account_is_audited_as_such(isolated_admin_
     )
 
     with caplog.at_level(logging.INFO):
-        TestClient(create_app(master_key=TEST_DB_PASSWORD)).post(
+        TestClient(create_app(master_key=TEST_DB_PASSWORD), base_url=TEST_BASE_URL).post(
             "/admin/login", data={"username": "regular_user", "password": "RegularPass123!"}
         )
 
@@ -625,7 +625,7 @@ def test_sso_start_sends_the_shared_redirect_uri(isolated_client, install_idp_tr
 
     response = isolated_client.get(f"/admin/login/sso?provider={provider.uuid}", follow_redirects=False)
 
-    assert "redirect_uri=http%3A%2F%2Ftestserver%2Flogin%2Fsso%2Fcallback" in response.headers["location"]
+    assert "redirect_uri=https%3A%2F%2Ftestserver%2Flogin%2Fsso%2Fcallback" in response.headers["location"]
 
 
 def test_sso_login_cookie_is_scoped_to_admin_although_set_by_the_shared_callback(
@@ -979,7 +979,7 @@ def test_bootstrap_created_account_can_log_in_normally_afterwards(monkeypatch, i
         data={"username": "newadmin", "password": "Secret123!", "confirm_password": "Secret123!"},
     )
 
-    non_loopback_client = TestClient(create_app(master_key=TEST_DB_PASSWORD))
+    non_loopback_client = TestClient(create_app(master_key=TEST_DB_PASSWORD), base_url=TEST_BASE_URL)
     response = non_loopback_client.post(
         "/admin/login", data={"username": "newadmin", "password": "Secret123!"}, follow_redirects=False
     )

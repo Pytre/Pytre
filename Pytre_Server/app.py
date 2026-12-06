@@ -13,6 +13,7 @@ from Pytre_Core.context import AppContext, AppMode
 from Pytre_Core.logs_central import ServerDriven
 from Pytre_Core.utils import log as _log
 
+from Pytre_Server.https_required import https_required_middleware
 from Pytre_Server.jobs import ZSTD_AVAILABLE
 from Pytre_Server.log_buffer import BUFFER_MAX_SIZE_MB, setup_log_buffer
 from Pytre_Server.logs import LOG_BACKUP_COUNT
@@ -113,8 +114,9 @@ def create_app(
         resources=ServerResources(execution_logs=execution_logs, log_buffer=log_buffer),
     )
 
-    # add middleware (to allow for admin webui timeout on inactivity)
-    app.add_middleware(BaseHTTPMiddleware, dispatch=admin_session_middleware)
+    # add middlewares
+    app.add_middleware(BaseHTTPMiddleware, dispatch=admin_session_middleware)  # admin webui timeout on inactivity
+    app.add_middleware(BaseHTTPMiddleware, dispatch=https_required_middleware)  # last, runs first: refuses before all
 
     # declare routes
     @app.get("/", include_in_schema=False)
@@ -125,14 +127,16 @@ def create_app(
     app.include_router(admin_router)
     app.include_router(sso_callback_router)  # shared by the web administration and the client
 
-    # exception handler to redirect to /admin/login when no valid admin session
-    app.add_exception_handler(AdminAuthRequired, admin_auth_required_handler)
+    # add exception handlers
+    app.add_exception_handler(AdminAuthRequired, admin_auth_required_handler)  # redirect when no valid admin session
+    app.add_exception_handler(OSError, os_error_handler)  # storage errors not handled by the routes
 
-    # exception handler for storage errors not handled by the routes
-    app.add_exception_handler(OSError, os_error_handler)
-
+    # startup logs
     if not ZSTD_AVAILABLE:
         log("No zstd module: the batches of the jobs will be sent uncompressed", logging.WARNING)
+
+    if _app_ctx.settings.plain_http_allowed:
+        log("Plain HTTP is allowed, see the settings", logging.INFO)
 
     log("Server started", logging.INFO)
 

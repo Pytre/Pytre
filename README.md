@@ -65,7 +65,7 @@ The executables and the zip need no installation: run the executable, or extract
 
 The prebuilt client only runs as a pure client: hybrid mode needs `Pytre_Core/credentials_secrets.py` with your own key, so the client has to be built from source.
 
-Before making the server reachable from other computers, read [Server security](#server-security): it doesn't handle HTTPS itself, and a reverse proxy in front of it must be set up as described there.
+Before making the server reachable from other computers, read [Server security](#server-security): it doesn't handle HTTPS itself and refuses plain HTTP from other computers unless explicitly allowed in the general settings. A reverse proxy in front of it must be set up as described there.
 
 ### Verifying a download
 
@@ -183,14 +183,20 @@ Put a `Pytre.remotes.json` file next to the client executable, encoded in UTF-8,
 
 The server listens on `127.0.0.1` by default and doesn't handle HTTPS itself: put it behind a reverse proxy that terminates TLS (see `--forwarded-allow-ips`).
 
-The proxy must add `X-Forwarded-For` and `X-Forwarded-Proto` headers to every request. Without them, a proxy running on the server itself makes every request look local: the actions reserved to the server itself, and the creation of the first admin account, would then be reachable from anywhere. Apache, Caddy and Traefik add them by default, nginx needs:
+The server refuses every request not over HTTPS (HTTP 403), to the client API and to the web administration alike, except:
+
+- the requests from the server itself (e.g. `http://127.0.0.1:8000/admin`, or through an SSH tunnel),
+- `/health`, which carries no secret, for the monitoring and the health checks of the proxy,
+- every request if *Allow plain HTTP* is ticked in the general settings, which can only be changed from the server itself. Passwords, tokens and query results then cross the network in clear: keep it for a test network.
+
+The proxy must add `X-Forwarded-For` and `X-Forwarded-Proto` headers to every request. The server knows a request came over HTTPS from `X-Forwarded-Proto` only: without it, every request is refused. Without them, a proxy running on the server itself would also make every request look local: the actions reserved to the server itself, and the creation of the first admin account, would then be reachable from anywhere. Apache, Caddy and Traefik add them by default, nginx needs:
 
 ```nginx
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-The proxy must also be listed in `--forwarded-allow-ips`. Failed sign-ins are counted per client address (see [Sign-in throttling](#sign-in-throttling)), and without it every request seems to come from the proxy: 20 failed sign-ins would then block signing in for everyone.
+The proxy must also be listed in `--forwarded-allow-ips`, otherwise its headers are ignored: every request is refused as plain HTTP, and seems to come from the proxy. Failed sign-ins being counted per client address (see [Sign-in throttling](#sign-in-throttling)), 20 failed sign-ins would then block signing in for everyone.
 
 The web administration (`/admin`) shares its port with the client API: the proxy can also restrict `/admin` to the networks admins work from.
 
@@ -223,7 +229,7 @@ Each sign-in of a client, with a password or through SSO, starts a session: one 
 - The page of an account in the web administration lists its active sessions, with their last use and address, and revokes one of them or all of them.
 - An execution gets a token of its own, valid for that execution only. Before starting one, the client makes sure its session lasts at least 4 more hours, and signs in again otherwise.
 - Sessions are kept in `Pytre_Sessions.db`, next to the settings database, which the server's account must be able to write: fingerprints of the refresh tokens only, never a token. Ended sessions are removed after 7 days. Losing the file signs every client out, it doesn't let anyone in.
-- Over plain HTTP, the tokens can be read on the network: use HTTPS, see [Network and reverse proxy](#network-and-reverse-proxy).
+- The tokens only cross the network in clear if plain HTTP is allowed in the general settings, see [Network and reverse proxy](#network-and-reverse-proxy).
 
 ### Running queries
 
@@ -257,7 +263,8 @@ The web administration is served at `/admin`, by the same process and on the sam
 - Queries are files in the server's queries folder: the web administration lists them, reloads them from disk, and can exempt one from the version check for a limited time.
 - The page of an account lists its client sessions and revokes them, see [Client sessions](#client-sessions).
 - An admin can reveal, replace or delete the master password of the settings database stored in the keyring, and re-encrypt the database with a new one, only from the server itself (e.g. `http://127.0.0.1:8000/admin`, or through an SSH tunnel): requests through a reverse proxy are refused. Each of these actions is logged as a warning.
-- The general settings (queries folder, query execution logs and their folder) can also only be changed from the server itself: through a reverse proxy, the page is read-only. Each change is logged as a warning.
+- The general settings (queries folder, query execution logs and their folder, public base URL, plain HTTP) can also only be changed from the server itself: through a reverse proxy, the page is read-only. Each change is logged as a warning.
+- SSO needs the public base URL of the server in the general settings, the address the browsers reach it at through the proxy, in `https://` unless plain HTTP is allowed. The redirect URI to register with the identity providers, `<public base URL>/login/sso/callback`, is shown under it. Without it, no provider can be used.
 - Every change made in the web administration is written to the audit log, with the admin, their address and what changed, see [Audit log](#audit-log).
 
 ### Audit log

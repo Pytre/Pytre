@@ -128,3 +128,39 @@ class SsoErrorCode(StrEnum):
     UNAVAILABLE = "unavailable"  # SSO not configured, or identity provider unreachable
     FAILED = "failed"  # any other failure: code exchange, invalid ID token, account not linked...
     NOT_ADMIN = "not_admin"  # a valid account without admin rights, web administration only
+
+
+# ------------------------------------------------------------------------------------------
+# Errors of the server identified by a code, beyond their HTTP status
+# ------------------------------------------------------------------------------------------
+class ApiErrorCode(StrEnum):
+    """`code` of an error answer the client must tell apart from the others with the same HTTP status"""
+
+    HTTPS_REQUIRED = "https_required"  # a request over plain HTTP, refused by the server (403)
+
+
+@dataclass(frozen=True)
+class ApiError:
+    """An error answer of Pytre_Server identified by `code`, beyond its HTTP status, never by its `detail`"""
+
+    code: ApiErrorCode
+    detail: str
+
+    def to_payload(self) -> dict[str, str]:
+        return {"detail": self.detail, "code": self.code.value}
+
+    @classmethod
+    def from_payload(cls, payload: Any) -> ApiError | None:
+        """The error in `payload`, the JSON of an answer. None without a code this version knows: the caller has to
+        handle it as any other error, from its HTTP status and `detail`."""
+        if not isinstance(payload, dict):
+            return None
+
+        try:
+            code = ApiErrorCode(payload.get("code"))
+        except ValueError:
+            return None
+
+        detail = payload.get("detail")
+
+        return cls(code, detail if isinstance(detail, str) else "")

@@ -9,6 +9,8 @@ from decimal import Decimal
 import pytest
 
 from Pytre_Core.remote_protocol import (
+    ApiError,
+    ApiErrorCode,
     Batch,
     JobKey,
     JobStatus,
@@ -108,3 +110,46 @@ def test_batch_encode_raises_type_error_for_a_value_json_can_not_encode():
 def test_batch_decode_raises_key_error_for_a_response_without_rows():
     with pytest.raises(KeyError):
         Batch.decode({"status": "ok", "batch": 1, "last": True})
+
+
+# ================================================================================
+# ApiError
+# ================================================================================
+
+HTTPS_REQUIRED = ApiError(ApiErrorCode.HTTPS_REQUIRED, "This server requires HTTPS")
+
+
+@pytest.mark.unit
+def test_api_error_payload_keeps_the_detail_of_fastapi_and_adds_the_code():
+    """The detail_from_response() of the clients reads `detail` whatever the code"""
+    assert HTTPS_REQUIRED.to_payload() == {"detail": "This server requires HTTPS", "code": "https_required"}
+
+
+@pytest.mark.unit
+def test_api_error_round_trips_through_its_json_payload():
+    payload = json.loads(json.dumps(HTTPS_REQUIRED.to_payload()))
+
+    assert ApiError.from_payload(payload) == HTTPS_REQUIRED
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"detail": "Not authenticated"},
+        {"detail": "Added later", "code": "a_code_of_a_newer_server"},
+        {"detail": "Wrong type", "code": 403},
+        ["https_required"],
+        "https_required",
+        None,
+    ],
+    ids=["no-code", "unknown-code", "code-not-a-string", "list", "string", "none"],
+)
+def test_api_error_from_payload_gives_none_without_a_known_code(payload):
+    assert ApiError.from_payload(payload) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("payload", [{"code": "https_required"}, {"code": "https_required", "detail": ["x"]}])
+def test_api_error_from_payload_keeps_the_code_without_a_text_detail(payload):
+    assert ApiError.from_payload(payload) == ApiError(ApiErrorCode.HTTPS_REQUIRED, "")

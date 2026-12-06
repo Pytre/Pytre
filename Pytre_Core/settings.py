@@ -2,6 +2,7 @@ import json
 import logging
 import secrets
 from enum import Enum
+from ipaddress import ip_address
 from pathlib import Path, PureWindowsPath
 from typing import Any
 from urllib.parse import urlsplit
@@ -31,6 +32,7 @@ class _KeepassEnum(Enum):
     SETTINGS_VERSION = "settings_version"
     JWT_SECRET = "jwt_secret"
     PUBLIC_BASE_URL = "public_base_url"
+    PLAIN_HTTP_ALLOWED = "plain_http_allowed"
 
 
 class Settings:
@@ -45,6 +47,7 @@ class Settings:
 
         self.jwt_secret: str = ""  # Pytre_Server JWT signature
         self.public_base_url: str = ""  # address the browsers reach the server at, base of the SSO redirect URL
+        self.plain_http_allowed: bool = False  # the server refuses any request not over HTTPS but its own otherwise
 
         self.load()
 
@@ -55,13 +58,6 @@ class Settings:
         self.kee_grp = self.kee.grp_settings
         return True
 
-    def _validate_folder(self, folder: str | Path) -> bool:
-        """if not valid raise a ValueError"""
-        if not Path(folder).is_dir():
-            raise ValueError(f"Folder doesn't exist: '{folder}'")
-
-        return True
-
     def audit_fields(self) -> dict[str, Any]:
         """The settings the web administration can change, as the audit log follows them"""
         return {
@@ -69,6 +65,7 @@ class Settings:
             "logs_are_on": self.logs_are_on,
             "logs_folder": str(self.logs_folder),
             "public_base_url": self.public_base_url,
+            "plain_http_allowed": self.plain_http_allowed,
         }
 
     def load(self, reload: bool = False) -> None:
@@ -85,7 +82,7 @@ class Settings:
 
             value = info.username if info.username is not None else ""
 
-            if setting_item is _KeepassEnum.LOGS_ARE_ON:
+            if setting_item in (_KeepassEnum.LOGS_ARE_ON, _KeepassEnum.PLAIN_HTTP_ALLOWED):
                 value = True if value.lower() == "true" else False
             elif setting_item is _KeepassEnum.LOGS_FOLDER:
                 value = Path(value) if value and Path(value).is_dir() else DEFAULT_LOGS_FOLDER
@@ -123,7 +120,7 @@ class Settings:
     def save(self) -> None:
         self.open_db()
 
-        self.public_base_url = self.normalize_public_base_url(self.public_base_url)  # before any entry is changed
+        self._validate_all()  # before changing any entry: it would be written by the next save of the database
 
         assert self.kee.db is not None
         for setting_item in _KeepassEnum:
@@ -134,16 +131,33 @@ class Settings:
                 info = self.kee.db.add_entry(self.kee_grp, kee_title, username="", password="")
 
             value = getattr(self, attr_name)
-            if setting_item is _KeepassEnum.LOGS_ARE_ON:
+            if setting_item in (_KeepassEnum.LOGS_ARE_ON, _KeepassEnum.PLAIN_HTTP_ALLOWED):
                 value = "true" if value else "false"
             elif setting_item in (_KeepassEnum.QUERIES_FOLDER, _KeepassEnum.LOGS_FOLDER):
-                if setting_item is not _KeepassEnum.LOGS_FOLDER or self.logs_are_on:
-                    self._validate_folder(value)
                 value = PureWindowsPath(value).as_posix()  # always save path as posix for OSes compatibility
 
             info.username = str(value)
 
         self.kee.save_db()
+
+    def _validate_all(self) -> None:
+        """Checks every setting, the public base URL normalized on the way. Raises ValueError for the first invalid
+        one."""
+
+        self.public_base_url = self.normalize_public_base_url(self.public_base_url)
+        if not self.plain_http_allowed and self.is_plain_http_address(self.public_base_url):
+            raise ValueError("The public base URL must start with https:// with plain HTTP refused")
+
+        self._validate_folder(self.queries_folder)
+        if self.logs_are_on:
+            self._validate_folder(self.logs_folder)
+
+    def _validate_folder(self, folder: str | Path) -> bool:
+        """if not valid raise a ValueError"""
+        if not Path(folder).is_dir():
+            raise ValueError(f"Folder doesn't exist: '{folder}'")
+
+        return True
 
     def get_min_version(self, queries_folder: str | Path) -> tuple[str, str, bool]:
         """for query_folder return min version needed for application and settings and
@@ -216,6 +230,23 @@ class Settings:
             raise ValueError(f"The public base URL can't have credentials, a query or a fragment: '{url}'")
 
         return url.rstrip("/")
+
+    @staticmethod
+    def is_plain_http_address(url: str) -> bool:
+        """True for an http:// address of another machine than the server itself (localhost, 127.0.0.1, ::1), which
+        the server refuses unless plain HTTP is allowed. False for an https:// address, or an empty one."""
+        parts = urlsplit(url)
+        if parts.scheme.lower() != "http":
+            return False
+
+        host = parts.hostname or ""
+        if host == "localhost":
+            return False
+
+        try:
+            return not ip_address(host).is_loopback
+        except ValueError:  # a host name
+            return True
 
 
 if __name__ == "__main__":

@@ -20,7 +20,16 @@ from filelock import FileLock
 from Pytre_Core.app_folders import get_config_folder, get_install_folder, REMOTES_FILENAME
 from Pytre_Core.keyring import KeyringCatalog
 from Pytre_Core.policy import PlainHttpRemotesPolicy
-from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, Batch, JobKey, JobStatus
+from Pytre_Core.remote_protocol import (
+    ApiError,
+    ApiErrorCode,
+    Batch,
+    JOB_ABANDON_SECS,
+    JOB_MAX_DURATION,
+    JOB_WAIT_SECS,
+    JobKey,
+    JobStatus,
+)
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.utils import detect_encoding, log as _log
@@ -144,6 +153,26 @@ def detail_from_response(response: JsonResponse | None, fallback: str) -> str:
         except (ValueError, AttributeError):
             pass
     return fallback
+
+
+def https_required_error(remote_id: str, response: httpx2.Response) -> RemoteInsecureChannelError | None:
+    """The error to raise when `response` says the remote requires HTTPS: its 403 with ApiErrorCode.HTTPS_REQUIRED,
+    or a redirect of a reverse proxy to an https:// address. None for any other answer."""
+    if response.has_redirect_location:
+        required = response.headers["location"].lower().startswith("https://")
+    elif response.status_code == httpx2.codes.FORBIDDEN:
+        try:
+            error = ApiError.from_payload(response.json())
+        except ValueError:  # not JSON, e.g. a page of a proxy
+            error = None
+        required = error is not None and error.code is ApiErrorCode.HTTPS_REQUIRED
+    else:
+        required = False
+
+    if not required:
+        return None
+
+    return RemoteInsecureChannelError(f"{remote_id} requires HTTPS: its address must start with https://")
 
 
 # ------------------------------------------------------------------------------------------
@@ -503,6 +532,7 @@ class Remote:
             response = httpx2.get(url=self.address.build_url("/health"), timeout=_REQUEST_TIMEOUT)
             response.raise_for_status()
         except httpx2.HTTPStatusError as e:
+            self._raise_if_https_required(e)
             msg = f"Couldn't reach {self.id} : {detail_from_response(e.response, str(e))}"
             log(msg, logging.WARNING)
             self.last_error = RemoteHTTPStatusError(msg, cause=e)
@@ -533,6 +563,15 @@ class Remote:
 
         self.last_error = RemoteInsecureChannelError(msg)
         raise self.last_error
+
+    def _raise_if_https_required(self, error: httpx2.HTTPStatusError) -> None:
+        """Raises RemoteInsecureChannelError if `error` is a refusal of plain HTTP by the remote"""
+        if (https_error := https_required_error(self.id, error.response)) is None:
+            return
+
+        log(str(https_error), logging.ERROR)
+        self.last_error = https_error
+        raise https_error from error
 
     @contextmanager
     def _remotes_file_lock(self) -> Generator[None]:
@@ -615,6 +654,8 @@ class Remote:
                         self.save(reload=False)
                 return True
             except (httpx2.RequestError, httpx2.HTTPStatusError) as e:
+                if isinstance(e, httpx2.HTTPStatusError):
+                    self._raise_if_https_required(e)  # don't send the password to /login if https is required
                 log(f"Failed to retrieve an acces token for {self.id} : {e}", logging.DEBUG)
                 self.address.access_token = ""
 
@@ -643,6 +684,7 @@ class Remote:
             if self.remotes is not None:
                 self.save(reload=False)
         except httpx2.HTTPStatusError as e:
+            self._raise_if_https_required(e)  # not a wrong password: no new prompt for it
             detail = detail_from_response(e.response, str(e))
             err_msg = f"Login failed for {self.id} - check username/password : {detail}"
             self.address.refresh_token, self.address.access_token = "", ""
@@ -694,6 +736,11 @@ class Remote:
             self.last_error = RemoteRequestError(msg, cause=e)
             return self.servers
         except httpx2.HTTPStatusError as e:
+            if (https_error := https_required_error(self.id, e.response)) is not None:
+                log(str(https_error), logging.ERROR)
+                self.last_error = https_error
+                return self.servers
+
             detail = detail_from_response(e.response, str(e))
             msg = f"Couldn't retrieve remote servers from {self.id} : {detail}"
             log(msg, logging.WARNING)
@@ -1084,6 +1131,11 @@ class RemoteServer:
             self.last_error = RemoteRequestError(msg, cause=e)
             return self.serialized_queries
         except httpx2.HTTPStatusError as e:
+            if (https_error := https_required_error(self.remote.id, e.response)) is not None:
+                log(str(https_error), logging.ERROR)
+                self.last_error = https_error
+                return self.serialized_queries
+
             detail = detail_from_response(e.response, str(e))
             msg = f"Couldn't retrieve queries from {id_for_error_msg} : {detail}"
             log(msg, logging.WARNING)
@@ -1316,9 +1368,12 @@ class RemoteJob:
         try:
             response.raise_for_status()
         except httpx2.HTTPStatusError as e:
+            if (https_error := https_required_error(self._remote.id, e.response)) is not None:
+                raise https_error from e
             if e.response.status_code == httpx2.codes.NOT_FOUND and self.id is not None:
                 msg = f"Execution lost by {self._remote.id}: the server restarted, or the job was abandoned"
                 raise RemoteExecutionError(msg, cause=e) from e
+
             raise RemoteHTTPStatusError(detail_from_response(e.response, str(e)), cause=e) from e
 
         try:

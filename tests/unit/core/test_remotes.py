@@ -43,6 +43,7 @@ from Pytre_Core.remotes import (
     RemoteStopped,
     Remotes,
     detail_from_response,
+    https_required_error,
 )
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.user_prefs import DisplayFormat
@@ -62,6 +63,13 @@ class _FakeResponse:
 
     def json(self):
         return self._json_data
+
+
+def _status_error(status: int, json_data: dict | None = None, headers: dict | None = None) -> httpx2.HTTPStatusError:
+    """The error raise_for_status() raises for `status`, with a real response as httpx gives one"""
+    request = httpx2.Request("GET", "http://pytre.example.com/route")
+    response = httpx2.Response(status, json=json_data, headers=headers, request=request)
+    return httpx2.HTTPStatusError(str(status), request=request, response=response)
 
 
 def _servers_payload(servers: list[dict], user_infos: dict | None = None) -> dict:
@@ -662,8 +670,7 @@ def test_check_health_raises_remote_request_error_on_connection_failure(address,
 
 @pytest.mark.unit
 def test_check_health_raises_remote_http_status_error_with_detail(address, remotes, monkeypatch):
-    fake_response = _FakeResponse(json_data={"detail": "Server is shutting down"})
-    error = httpx2.HTTPStatusError("503", request=None, response=fake_response)  # type: ignore
+    error = _status_error(503, {"detail": "Server is shutting down"})
     monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_error=error))
 
     remote = Remote(remotes, address)
@@ -872,7 +879,7 @@ def test_login_raises_remote_auth_error_and_clears_tokens_on_http_status_error(a
     """A HTTPStatusError on /login is always a credentials problem - the API has no other
     reason to reject a login attempt with a non-2xx status."""
     address.access_token = "stale-access-token"
-    error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
+    error = _status_error(401)
     monkeypatch.setattr(httpx2, "post", lambda **kwargs: _FakeResponse(status_error=error))
 
     remote = Remote(remotes, address)
@@ -1304,7 +1311,7 @@ def test_get_authenticated_raises_remote_auth_error_if_login_fails_with_bad_cred
     """Distinct from the network-failure case above - a 401 on /login itself means the
     credentials are wrong, not that the remote is unreachable."""
     monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_code=401))
-    error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
+    error = _status_error(401)
     monkeypatch.setattr(httpx2, "post", lambda **kwargs: _FakeResponse(status_error=error))
 
     with pytest.raises(RemoteAuthError):
@@ -1384,7 +1391,7 @@ def test_refresh_servers_keeps_previous_list_on_request_error(address, remotes, 
 @pytest.mark.unit
 def test_refresh_servers_keeps_previous_list_on_http_status_error(address, remotes, monkeypatch):
     address.access_token = _make_token()
-    error = httpx2.HTTPStatusError("500", request=None, response=None)  # type: ignore
+    error = _status_error(500)
     monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_code=200, status_error=error))
 
     remote = Remote(remotes, address=address)
@@ -1405,7 +1412,7 @@ def test_refresh_servers_keeps_previous_list_and_sets_remote_auth_error_on_relog
     RemoteError branch), not misreport it as a generic connectivity failure."""
     address.access_token = _make_token()
     monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_code=401))
-    error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
+    error = _status_error(401)
     monkeypatch.setattr(httpx2, "post", lambda **kwargs: _FakeResponse(status_error=error))
 
     remote = Remote(remotes, address=address)
@@ -1496,7 +1503,7 @@ def test_get_serialized_queries_keeps_previous_list_on_request_error(remote_serv
 @pytest.mark.unit
 def test_get_serialized_queries_keeps_previous_list_on_http_status_error(remote_server, monkeypatch):
     remote_server.address.access_token = _make_token()
-    error = httpx2.HTTPStatusError("500", request=None, response=None)  # type: ignore
+    error = _status_error(500)
     monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_code=200, status_error=error))
     remote_server.serialized_queries = [{"name": "old"}]
 
@@ -1515,7 +1522,7 @@ def test_get_serialized_queries_keeps_previous_list_and_sets_remote_auth_error_o
     RemoteError branch), not misreport it as a generic connectivity failure."""
     remote_server.address.access_token = _make_token()
     monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_code=401))
-    error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
+    error = _status_error(401)
     monkeypatch.setattr(httpx2, "post", lambda **kwargs: _FakeResponse(status_error=error))
     remote_server.serialized_queries = [{"name": "old"}]
 
@@ -3049,7 +3056,7 @@ class _RotatingServer:
 
         if route == "refresh" and json["refresh_token"] != self.current:
             self.reused = True
-            error = httpx2.HTTPStatusError("401", request=None, response=None)  # type: ignore
+            error = _status_error(401)
             return _FakeResponse({"detail": "Refresh token reused"}, status_code=401, status_error=error)
 
         self.current = _new_refresh_token()
@@ -3241,3 +3248,139 @@ def test_a_remote_without_collection_renews_without_the_lock(address, monkeypatc
 
     assert server.routes == ["refresh"]
     assert address.refresh_token == server.current
+
+
+# ================================================================================
+# Plain HTTP refused by the remote
+# ================================================================================
+
+HTTPS_REQUIRED = {"detail": "This server requires HTTPS", "code": "https_required"}
+
+
+def _answer(
+    status: int, json_data: dict | None = None, headers: dict | None = None, text: str = ""
+) -> httpx2.Response:
+    request = httpx2.Request("GET", "http://pytre.example.com/servers")
+    if json_data is not None:
+        return httpx2.Response(status, json=json_data, headers=headers, request=request)
+    return httpx2.Response(status, text=text, headers=headers, request=request)
+
+
+def _refused_over_plain_http(**_kwargs) -> _FakeResponse:
+    return _FakeResponse(status_code=403, status_error=_status_error(403, HTTPS_REQUIRED))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "response",
+    [
+        _answer(403, HTTPS_REQUIRED),
+        _answer(308, headers={"Location": "https://pytre.example.com/servers"}),
+        _answer(301, headers={"Location": "HTTPS://pytre.example.com/"}),
+    ],
+    ids=["refused-by-the-server", "redirected-by-a-proxy", "redirected-in-capitals"],
+)
+def test_https_required_error_recognizes_a_refusal_of_plain_http(response):
+    error = https_required_error("alice@pytre.example.com:8000", response)
+
+    assert isinstance(error, RemoteInsecureChannelError)
+    assert str(error) == "alice@pytre.example.com:8000 requires HTTPS: its address must start with https://"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "response",
+    [
+        _answer(403, {"detail": "Only available from the server itself"}),
+        _answer(403, text="<html>Forbidden by the proxy</html>"),
+        _answer(302, headers={"Location": "http://pytre.example.com/elsewhere"}),
+        _answer(401, HTTPS_REQUIRED),
+        _answer(500, {"detail": "Internal Server Error"}),
+    ],
+    ids=["other-403", "403-not-json", "redirected-to-http", "code-on-another-status", "500"],
+)
+def test_https_required_error_ignores_any_other_answer(response):
+    assert https_required_error("alice@pytre.example.com:8000", response) is None
+
+
+@pytest.mark.unit
+def test_login_never_sends_the_password_after_a_refresh_refused_over_plain_http(address, remotes, monkeypatch):
+    address.refresh_token = _make_token()
+    sent: list[str] = []
+
+    def fake_post(url, json, timeout):
+        sent.append(url.rsplit("/", 1)[-1])
+        return _refused_over_plain_http()
+
+    monkeypatch.setattr(httpx2, "post", fake_post)
+    remote = Remote(remotes, address)
+
+    with pytest.raises(RemoteInsecureChannelError, match="requires HTTPS"):
+        remote.login()
+
+    assert sent == ["refresh"]
+    assert isinstance(remote.last_error, RemoteInsecureChannelError)
+
+
+@pytest.mark.unit
+def test_a_login_refused_over_plain_http_isnt_taken_for_a_wrong_password(address, remotes, monkeypatch):
+    """No new prompt for the password, and the session the remote had is kept"""
+    address.refresh_token = refresh_token = _make_token()
+    monkeypatch.setattr(httpx2, "post", _refused_over_plain_http)
+    remote = Remote(remotes, address)
+
+    with pytest.raises(RemoteInsecureChannelError) as exc_info:
+        remote.login(new_session=True)  # straight to /login
+
+    assert not isinstance(exc_info.value, RemoteAuthError)
+    assert address.refresh_token == refresh_token
+    assert address.password == "secret"
+
+
+@pytest.mark.unit
+def test_check_health_tells_a_proxy_redirecting_to_https(address, remotes, monkeypatch):
+    error = httpx2.HTTPStatusError(
+        "308", request=httpx2.Request("GET", "http://x"), response=_answer(308, headers={"Location": "https://x/"})
+    )
+    monkeypatch.setattr(httpx2, "get", lambda **kwargs: _FakeResponse(status_code=308, status_error=error))
+    remote = Remote(remotes, address)
+
+    with pytest.raises(RemoteInsecureChannelError, match="requires HTTPS"):
+        remote.check_health()
+
+    assert isinstance(remote.last_error, RemoteInsecureChannelError)
+
+
+@pytest.mark.unit
+def test_refresh_servers_keeps_its_list_without_raising_when_the_remote_requires_https(address, remotes, monkeypatch):
+    address.access_token = _make_token()
+    monkeypatch.setattr(httpx2, "get", _refused_over_plain_http)
+    remote = Remote(remotes, address)
+    remote.servers = [RemoteServer(id="old", description="Old", remote=remote)]
+
+    remote.refresh_servers()
+
+    assert [s.id_on_remote for s in remote.servers] == ["old"]
+    assert isinstance(remote.last_error, RemoteInsecureChannelError)
+
+
+@pytest.mark.unit
+def test_get_serialized_queries_keeps_its_list_without_raising_when_the_remote_requires_https(
+    remote_server, monkeypatch
+):
+    remote_server.address.access_token = _make_token()
+    monkeypatch.setattr(httpx2, "get", _refused_over_plain_http)
+    remote_server.serialized_queries = [{"name": "old"}]
+
+    result = remote_server.get_serialized_queries(DisplayFormat())
+
+    assert result == [{"name": "old"}]
+    assert isinstance(remote_server.last_error, RemoteInsecureChannelError)
+
+
+@pytest.mark.unit
+def test_execute_tells_a_job_refused_over_plain_http(remote_server, jobs_server):
+    jobs_server.script("POST", "/jobs", (403, HTTPS_REQUIRED))
+
+    with pytest.raises(RemoteInsecureChannelError, match="requires HTTPS"):
+        _run(remote_server)

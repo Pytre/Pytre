@@ -18,7 +18,7 @@ from Pytre_Core.sql_query.file_parser import FileParser
 from Pytre_Server.app import create_app
 from Pytre_Server.query_catalog import QueryCatalog
 from tests.conftest import audit_fields, audit_records
-from tests.integration.conftest import TEST_DB_PASSWORD, TEST_DB_PATH, TEST_USERNAME
+from tests.integration.conftest import TEST_BASE_URL, TEST_DB_PASSWORD, TEST_DB_PATH, TEST_USERNAME
 from tests.integration.routes.conftest import TESTCLIENT_HOST
 from tests.resources.build_test_keepass import TEST_USER_PASSWORD
 
@@ -192,7 +192,7 @@ def test_server_starts_without_queries_when_the_folder_is_missing(monkeypatch, t
     assert app.state.server.query_catalog.parsers == []
     assert any("No query loaded" in r.message and r.levelno == logging.WARNING for r in caplog.records)
 
-    client = TestClient(app)
+    client = TestClient(app, base_url=TEST_BASE_URL)
     client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     response = client.get("/admin/queries")
     assert response.status_code == 200

@@ -99,7 +99,7 @@ def test_sso_start_sends_the_shared_redirect_uri(isolated_client, install_idp_tr
         follow_redirects=False,
     )
 
-    assert "redirect_uri=http%3A%2F%2Ftestserver%2Flogin%2Fsso%2Fcallback" in response.headers["location"]
+    assert "redirect_uri=https%3A%2F%2Ftestserver%2Flogin%2Fsso%2Fcallback" in response.headers["location"]
 
 
 def test_sso_start_with_no_usable_provider_redirects_to_the_loopback_with_an_error(isolated_client):

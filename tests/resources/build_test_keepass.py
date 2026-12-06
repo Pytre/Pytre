@@ -14,6 +14,8 @@ test file needs touching.
 
 from pathlib import Path
 
+from pykeepass import PyKeePass
+
 import Pytre_Core.kee as kee_module
 from Pytre_Core.kee import BLANK_PWD, Kee
 from Pytre_Core.servers import Server, Servers
@@ -53,6 +55,20 @@ RESOURCES_DIR = Path(__file__).parent
 DB_PATH = RESOURCES_DIR / "Pytre_test.db"
 QUERIES_FOLDER = "tests/resources/queries"  # relative to repo root, matches Settings.load()'s Path.cwd() resolution
 LOGS_FOLDER = "tests/resources/logs"  # unused (LOGS_ARE_ON stays false) - just needs to not be Path.home()
+
+# Argon2 of the key derivation at its minimum: 1 iteration, 1 MiB, 1 lane. The cost of a real database (14 iterations,
+# 64 MiB) protects nothing here, its password being in the repo, and every test opening or saving a copy pays it
+# - many times over with the processes of pytest-xdist computing it at once.
+TEST_KDF_PARAMETERS = {"I": 1, "M": 1024 * 1024, "P": 1}
+
+
+def lower_key_derivation(db_path: Path) -> None:
+    """Sets the Argon2 parameters of the database at `db_path` to TEST_KDF_PARAMETERS, its content unchanged"""
+    kp = PyKeePass(str(db_path), password=BLANK_PWD)
+    kdf = kp.kdbx.header.value.dynamic_header.kdf_parameters.data.dict
+    for key, value in TEST_KDF_PARAMETERS.items():
+        kdf[key].value = value
+    kp.save()
 
 
 def main() -> None:
@@ -115,6 +131,8 @@ def main() -> None:
     leftover = Path("./queries")
     if leftover.exists() and not any(leftover.iterdir()):
         leftover.rmdir()
+
+    lower_key_derivation(DB_PATH)
 
     print(f"Test KeePass database built at {DB_PATH}")
 

@@ -24,6 +24,7 @@ from Pytre_Core.remotes import Remote
 from Pytre_Core.users import AuthType
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
+    date_header,
     status_error,
     make_token,
     make_expired_token,
@@ -750,19 +751,32 @@ def test_login_from_two_threads_at_once_refreshes_once(address, remotes, monkeyp
 
 
 class _SignInServer:
-    """Answers /refresh and /login with the tokens set by the test, recording the routes asked for"""
+    """Answers /refresh and /login with the tokens set by the test, recording the routes asked for, and /health,
+    counted apart. Its answers carry a Date header once the test sets how far ahead its clock is."""
 
     def __init__(self, monkeypatch) -> None:
         self.routes: list[str] = []
+        self.health_checks = 0
         self.refresh_answer = token_expiring_in(timedelta(days=7))
         self.login_answer = token_expiring_in(timedelta(days=30))
+        self.clock_ahead: timedelta | None = None  # no Date header while None
         monkeypatch.setattr(httpx2, "post", self.post)
+        monkeypatch.setattr(httpx2, "get", self.get)
+
+    def _headers(self) -> dict[str, str]:
+        return date_header(self.clock_ahead) if self.clock_ahead is not None else {}
 
     def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
         route = url.rsplit("/", 1)[-1]
         self.routes.append(route)
         refresh_token = self.refresh_answer if route == "refresh" else self.login_answer
-        return FakeResponse({"refresh_token": refresh_token, "access_token": make_token()})
+        answer = {"refresh_token": refresh_token, "access_token": make_token()}
+        return FakeResponse(answer, headers=self._headers())
+
+    def get(self, url: str, timeout: float) -> FakeResponse:
+        assert url.endswith("/health"), f"unexpected GET {url}"
+        self.health_checks += 1
+        return FakeResponse({"status": "ok"}, headers=self._headers())
 
 
 @pytest.mark.unit
@@ -827,6 +841,98 @@ def test_ensure_session_without_a_saved_password_asks_for_a_sign_in(address, rem
         Remote(remotes, address).ensure_session()
 
     assert server.routes == ["refresh"]
+
+
+# ================================================================================
+# The server's clock: noted from its answers, the tokens judged by it
+# ================================================================================
+
+_AN_HOUR = timedelta(hours=1)
+
+
+def _close_to(offset: timedelta | None, expected: timedelta) -> bool:
+    """Whether `offset` is `expected`, give or take the second of the Date header and the time of the test"""
+    return offset is not None and abs(offset - expected) < timedelta(seconds=2)
+
+
+@pytest.mark.unit
+def test_check_health_notes_the_server_s_clock(address, remotes, monkeypatch):
+    monkeypatch.setattr(httpx2, "get", lambda **kwargs: FakeResponse({"status": "ok"}, headers=date_header(_AN_HOUR)))
+
+    Remote(remotes, address).check_health()
+
+    assert _close_to(address.clock.offset, _AN_HOUR)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("new_session", [False, True], ids=["refresh", "login"])
+def test_signing_in_notes_the_server_s_clock(address, remotes, monkeypatch, new_session):
+    server = _SignInServer(monkeypatch)
+    server.clock_ahead = _AN_HOUR
+    address.refresh_token = token_expiring_in(timedelta(days=5))
+
+    Remote(remotes, address).login(new_session=new_session)
+
+    assert server.routes == ["login" if new_session else "refresh"]
+    assert _close_to(address.clock.offset, _AN_HOUR)
+
+
+@pytest.mark.unit
+def test_get_authenticated_notes_the_server_s_clock(address, remotes, monkeypatch):
+    address.access_token = make_token()
+    monkeypatch.setattr(httpx2, "get", lambda **kwargs: FakeResponse({}, headers=date_header(-_AN_HOUR)))
+
+    Remote(remotes, address).get_authenticated("http://127.0.0.1:8000/servers")
+
+    assert _close_to(address.clock.offset, -_AN_HOUR)
+
+
+@pytest.mark.unit
+def test_ensure_session_renews_an_access_token_expired_for_the_server_on_a_computer_behind(
+    address, remotes, monkeypatch
+):
+    """The case of a computer an hour behind: by its clock the access token lasts long enough, by the server's it
+    expired - the execution would be refused with a 401 its process can't recover from"""
+    server = _SignInServer(monkeypatch)
+    server.clock_ahead = _AN_HOUR
+    address.refresh_token = token_expiring_in(timedelta(days=5))
+    address.access_token = token_expiring_in(timedelta(minutes=20))  # by this computer's clock
+
+    Remote(remotes, address).ensure_session()
+
+    assert server.health_checks == 1  # nothing read from the server yet: its clock first
+    assert server.routes == ["refresh"]
+
+
+@pytest.mark.unit
+def test_ensure_session_reads_the_server_s_clock_only_while_unknown(address, remotes, monkeypatch):
+    server = _SignInServer(monkeypatch)
+    address.refresh_token = token_expiring_in(timedelta(days=5))
+    address.access_token = make_token()
+    address.clock.offset = timedelta(0)
+
+    Remote(remotes, address).ensure_session()
+
+    assert server.health_checks == 0
+    assert server.routes == []
+
+
+@pytest.mark.unit
+def test_ensure_session_goes_on_when_the_server_can_t_be_reached_for_its_clock(address, remotes, monkeypatch):
+    """Judged by this computer's clock then, as before: the sign-in or the execution reports the server unreachable"""
+    server = _SignInServer(monkeypatch)
+    address.refresh_token = token_expiring_in(timedelta(days=5))
+    address.access_token = make_token()
+
+    def unreachable(**kwargs):
+        raise httpx2.ConnectError("boom")
+
+    monkeypatch.setattr(httpx2, "get", unreachable)
+
+    Remote(remotes, address).ensure_session()
+
+    assert address.clock.offset is None
+    assert server.routes == []
 
 
 # ================================================================================

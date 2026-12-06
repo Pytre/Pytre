@@ -4,6 +4,7 @@ Fakes and helpers shared by the tests of the remotes: answers of Pytre_Server, t
 
 import json
 from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 
 import httpx2
 import jwt
@@ -14,10 +15,17 @@ from Pytre_Core.remote_address import RemoteAddress
 class FakeResponse:
     """Minimal stand-in for httpx2.Response - only what Remote/RemoteServer actually use."""
 
-    def __init__(self, json_data=None, status_code: int = 200, status_error: Exception | None = None):
+    def __init__(
+        self,
+        json_data=None,
+        status_code: int = 200,
+        status_error: Exception | None = None,
+        headers: dict[str, str] | None = None,
+    ):
         self._json_data = json_data
         self.status_code = status_code
         self._status_error = status_error
+        self.headers = httpx2.Headers(headers)  # none by default: the server's clock stays unknown
 
     def raise_for_status(self) -> None:
         if self._status_error is not None:
@@ -51,8 +59,8 @@ def make_token() -> str:
 
 def make_expired_token() -> str:
     """A well-formed but already-expired JWT - used to confirm _token_is_valid() actually
-    checks expiry (regression: verify_signature=False silently disables verify_exp too,
-    unless it's explicitly re-enabled)."""
+    checks expiry (regression: verify_signature=False silently disables PyJWT's own expiry
+    check too, _token_is_valid() compares exp itself)."""
     payload = {"sub": "alice", "exp": datetime.now(timezone.utc) - timedelta(minutes=5)}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
 
@@ -79,6 +87,11 @@ def read_remotes_file(path) -> dict:
 def token_expiring_in(delta: timedelta) -> str:
     payload = {"sub": "alice", "exp": datetime.now(timezone.utc) + delta}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
+
+
+def date_header(server_ahead: timedelta) -> dict[str, str]:
+    """Date header of an answer of a server whose clock is `server_ahead` of this computer's (behind if negative)"""
+    return {"date": format_datetime(datetime.now(timezone.utc) + server_ahead, usegmt=True)}
 
 
 HTTPS_REQUIRED = {"detail": "This server requires HTTPS", "code": "https_required"}

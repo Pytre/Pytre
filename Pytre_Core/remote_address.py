@@ -6,10 +6,14 @@ its form in the remotes files.
 import ipaddress
 import jwt
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Self
 from urllib.parse import urlparse
 from uuid import uuid4
+
+import httpx2
 
 from Pytre_Core.keyring import KeyringCatalog
 from Pytre_Core.users import AuthType
@@ -21,10 +25,55 @@ MANAGED_FIELDS = ("url", "port", "description", "auth_method", "allow_unsecure_c
 REMOTES_CIPHER: KeyringCatalog = KeyringCatalog.REMOTES_ENCRYPTION_KEY
 
 _TOKEN_MIN_REMAINING = timedelta(seconds=5)  # a token about to expire is renewed before it's sent
+_CLOCK_OFFSET_WARNING = timedelta(minutes=2)  # a wider offset with a server's clock is logged when it appears
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     _log(msg, level=level, sublogger=sublogger)
+
+
+@dataclass
+class RemoteClock:
+    """The clock of a remote's server as seen from this computer: tokens are judged by it, the server being the one
+    that decides while this computer's clock may be off"""
+
+    offset: timedelta | None = None  # server's clock minus this computer's, None until a response was read
+
+    def now(self) -> datetime:
+        """The server's time now, this computer's until an offset is known"""
+        return datetime.now(timezone.utc) + (self.offset or timedelta(0))
+
+    def note(self, response: httpx2.Response, remote_id: str) -> None:
+        """Keeps the offset read in `response`, the last one known if it has none. Logs a wide offset when it
+        appears."""
+
+        offset = self.offset_in(response)
+        if offset is None:
+            return
+
+        was_wide = self.offset is not None and abs(self.offset) >= _CLOCK_OFFSET_WARNING
+        self.offset = offset
+
+        if abs(offset) >= _CLOCK_OFFSET_WARNING and not was_wide:
+            minutes = abs(offset).total_seconds() / 60
+            direction = "behind" if offset > timedelta(0) else "ahead of"
+            msg = f"Clock of this computer is {minutes:.0f} min {direction} the one of {remote_id}"
+            log(f"{msg}: tokens are judged by the server's clock", logging.WARNING)
+
+    @staticmethod
+    def offset_in(response: httpx2.Response) -> timedelta | None:
+        """How far the clock of the server that sent `response` is ahead of this computer's (negative if behind),
+        read in its Date header to the second. None if the header is missing or unreadable, e.g. a date without
+        time zone."""
+        try:
+            server_now = parsedate_to_datetime(response.headers.get("date", ""))
+        except (TypeError, ValueError):
+            return None
+
+        if server_now.tzinfo is None:
+            return None
+
+        return server_now - datetime.now(timezone.utc)
 
 
 class RemoteAddress:
@@ -58,6 +107,7 @@ class RemoteAddress:
         self.ask_for_login: bool = ask_for_login  # whether the client asks to log in when no session is available
 
         self._stored_refresh_token: str = ""  # as last read from or written to the remotes file by this instance
+        self.clock: RemoteClock = RemoteClock()  # in memory only
 
     @property
     def base_id(self) -> str:
@@ -131,15 +181,19 @@ class RemoteAddress:
         return self._token_is_valid(self.access_token, min_remaining)
 
     def _token_is_valid(self, token: str, min_remaining: timedelta) -> bool:
-        """Return whether the token exists, well-formed, and won't expire within `min_remaining`"""
+        """Return whether the token exists, well-formed, and won't expire within `min_remaining`, by the server's
+        clock once known, see RemoteClock"""
         try:
-            decoded = jwt.decode(token, options={"verify_signature": False, "verify_exp": True})
+            decoded = jwt.decode(token, options={"verify_signature": False, "verify_exp": False})
         except jwt.InvalidTokenError:
             return False
 
-        exp = datetime.fromtimestamp(decoded.get("exp", 0), tz=timezone.utc)
+        exp = decoded.get("exp")
+        if not isinstance(exp, (int, float)):
+            return False
+        exp = datetime.fromtimestamp(exp, tz=timezone.utc)
 
-        return datetime.now(timezone.utc) < exp - (min_remaining or timedelta(seconds=5))
+        return self.clock.now() < exp - (min_remaining or timedelta(seconds=5))
 
     def remember_stored_refresh_token(self) -> None:
         """Remembers its refresh token as the one in the remotes file, once read from or written to it"""

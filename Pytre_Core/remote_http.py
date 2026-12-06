@@ -1,5 +1,5 @@
 """
-What the the remotes share about HTTP: the timeout of a short request, the errors they raise, and the reading of the
+What the remotes share about HTTP: the timeout of a short request, the errors they raise, and the reading of the
 answers of Pytre_Server.
 """
 

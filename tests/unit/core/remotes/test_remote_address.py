@@ -2,14 +2,18 @@
 Tests for Pytre_Core/remote_address.py
 """
 
-from datetime import timedelta
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import httpx2
+import jwt
 import pytest
 
-from Pytre_Core.remote_address import RemoteAddress
+from Pytre_Core.remote_address import RemoteAddress, RemoteClock
 from Pytre_Core.users import AuthType
 from tests.unit.core.remotes.fakes import (
+    date_header,
     make_token,
     make_expired_token,
     make_soon_to_expire_token,
@@ -365,8 +369,8 @@ def test_refresh_token_is_valid_true_for_a_well_formed_unexpired_token():
 @pytest.mark.unit
 def test_refresh_token_is_valid_false_when_expired():
     """Regression: jwt.decode(token, options={"verify_signature": False}) silently disables
-    expiry checking too unless verify_exp is explicitly re-enabled - a token past its exp
-    claim used to be reported as valid."""
+    PyJWT's own expiry check too - a token past its exp claim used to be reported as valid.
+    _token_is_valid() compares exp itself, by the server's clock."""
     remote = RemoteAddress(url="http://a", port=8000, username="alice")
     remote.refresh_token = make_expired_token()
 
@@ -413,6 +417,136 @@ def test_access_token_is_valid_false_when_expiring_within_margin():
     remote.access_token = make_soon_to_expire_token()
 
     assert remote.access_token_is_valid() is False
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "claims", [{"sub": "alice"}, {"sub": "alice", "exp": "tomorrow"}], ids=["none", "not-a-number"]
+)
+def test_token_without_a_numeric_exp_is_not_valid(claims):
+    remote = RemoteAddress(url="http://a", port=8000, username="alice")
+    remote.access_token = jwt.encode(claims, "test-secret-at-least-32-bytes-long", algorithm="HS256")
+
+    assert remote.access_token_is_valid() is False
+
+
+# ================================================================================
+# RemoteClock: the tokens judged by the server's clock
+# ================================================================================
+
+
+def _answer(server_ahead: timedelta | None = None, date: str | None = None) -> httpx2.Response:
+    """An answer of a server whose clock is `server_ahead` of this computer's, or with `date` as Date header, or
+    without any"""
+    headers = date_header(server_ahead) if server_ahead is not None else {}
+    if date is not None:
+        headers = {"date": date}
+    return httpx2.Response(200, headers=headers)
+
+
+def _close_to(offset: timedelta | None, expected: timedelta) -> bool:
+    """Whether `offset` is `expected`, give or take the second of the Date header and the time of the test"""
+    return offset is not None and abs(offset - expected) < timedelta(seconds=2)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("server_ahead", [timedelta(hours=1), timedelta(hours=-1), timedelta(0)])
+def test_clock_offset_in_reads_how_far_ahead_the_server_is(server_ahead):
+    assert _close_to(RemoteClock.offset_in(_answer(server_ahead)), server_ahead)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "date",
+    [None, "", "not a date", "Sun, 06 Dec 2026 16:18:33 -0000"],
+    ids=["missing", "empty", "unreadable", "no-tz"],
+)
+def test_clock_offset_in_is_none_without_a_readable_date(date):
+    assert RemoteClock.offset_in(_answer(date=date)) is None
+
+
+@pytest.mark.unit
+def test_clock_now_is_this_computer_s_until_an_offset_is_known():
+    clock = RemoteClock()
+
+    assert clock.offset is None
+    assert abs(clock.now() - datetime.now(timezone.utc)) < timedelta(seconds=1)
+
+
+@pytest.mark.unit
+def test_clock_now_is_the_server_s_once_noted():
+    clock = RemoteClock()
+
+    clock.note(_answer(timedelta(hours=1)), "srv:8000")
+
+    assert abs(clock.now() - (datetime.now(timezone.utc) + timedelta(hours=1))) < timedelta(seconds=2)
+
+
+@pytest.mark.unit
+def test_clock_keeps_the_last_offset_when_an_answer_has_no_date():
+    """e.g. a proxy removing the header: the clock doesn't fall back to this computer's"""
+    clock = RemoteClock()
+    clock.note(_answer(timedelta(hours=1)), "srv:8000")
+
+    clock.note(_answer(), "srv:8000")
+
+    assert _close_to(clock.offset, timedelta(hours=1))
+
+
+@pytest.mark.unit
+def test_clock_logs_a_wide_offset_when_it_appears(caplog):
+    """Once while it stays wide, again if it comes back after the clock was set right: a computer whose clock drifts
+    (e.g. a virtual machine after its host slept) is reported each time"""
+    clock = RemoteClock()
+
+    with caplog.at_level(logging.WARNING):
+        for server_ahead in (timedelta(0), timedelta(hours=1), timedelta(hours=1), timedelta(0), timedelta(hours=-1)):
+            clock.note(_answer(server_ahead), "srv:8000")
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert len(messages) == 2
+    assert "60 min behind the one of srv:8000" in messages[0]
+    assert "60 min ahead of the one of srv:8000" in messages[1]
+
+
+@pytest.mark.unit
+def test_clock_doesnt_log_a_small_offset(caplog):
+    with caplog.at_level(logging.WARNING):
+        RemoteClock().note(_answer(timedelta(minutes=1)), "srv:8000")
+
+    assert caplog.records == []
+
+
+@pytest.mark.unit
+def test_token_expired_for_the_server_is_not_valid_on_a_computer_behind():
+    """The case of a computer an hour behind: its clock alone takes a token expired for the server as valid, the
+    execution then refused with a 401 it can't recover from"""
+    remote = RemoteAddress(url="http://a", port=8000, username="alice")
+    remote.access_token = token_expiring_in(timedelta(minutes=20))  # by this computer's clock
+    assert remote.access_token_is_valid() is True
+
+    remote.clock.note(_answer(timedelta(hours=1)), remote.base_id)
+
+    assert remote.access_token_is_valid() is False
+
+
+@pytest.mark.unit
+def test_token_still_valid_for_the_server_is_valid_on_a_computer_ahead():
+    remote = RemoteAddress(url="http://a", port=8000, username="alice")
+    remote.access_token = token_expiring_in(timedelta(minutes=-20))  # by this computer's clock
+    assert remote.access_token_is_valid() is False
+
+    remote.clock.note(_answer(timedelta(hours=-1)), remote.base_id)
+
+    assert remote.access_token_is_valid() is True
+
+
+@pytest.mark.unit
+def test_clock_is_kept_in_memory_only():
+    remote = RemoteAddress(url="http://a", port=8000, username="alice")
+    remote.clock.note(_answer(timedelta(hours=1)), remote.base_id)
+
+    assert RemoteAddress.from_dict(remote.to_dict()).clock.offset is None
 
 
 # ================================================================================

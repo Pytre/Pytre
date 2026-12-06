@@ -13,7 +13,7 @@ from collections.abc import Callable, Generator
 from datetime import timedelta
 from functools import cache
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 from uuid import uuid4
 
 import httpx2
@@ -410,10 +410,22 @@ class Remote:
             return {}
         return {"Authorization": f"Bearer {self.address.access_token}"}
 
+    def _get(self, url: str, **kwargs: Any) -> httpx2.Response:
+        """httpx2.get() with the timeout of a short request, the server's clock noted from its answer"""
+        response = httpx2.get(url=url, timeout=REQUEST_TIMEOUT, **kwargs)
+        self.address.clock.note(response, self.base_id)
+        return response
+
+    def _post(self, url: str, **kwargs: Any) -> httpx2.Response:
+        """httpx2.post() with the timeout of a short request, the server's clock noted from its answer"""
+        response = httpx2.post(url=url, timeout=REQUEST_TIMEOUT, **kwargs)
+        self.address.clock.note(response, self.base_id)
+        return response
+
     def check_health(self) -> bool:
         """Checks if remote is reachable. Returns True on success, raises on failure."""
         try:
-            response = httpx2.get(url=self.address.build_url("/health"), timeout=REQUEST_TIMEOUT)
+            response = self._get(self.address.build_url("/health"))
             response.raise_for_status()
         except httpx2.HTTPStatusError as e:
             self._raise_if_https_required(e)
@@ -483,8 +495,16 @@ class Remote:
     ) -> None:
         """Makes sure a long task can run on the tokens of now, e.g. an execution, whose process only gets the access
         token: renews the access token if it's about to expire, and signs in again if the session ends within
-        `session_min`. Raises as login() when it can't, e.g. RemoteAuthError when the user must sign in."""
+        `session_min`. The tokens are judged by the server's clock, read first if nothing was read from it yet.
+        Raises as login() when it can't, e.g. RemoteAuthError when the user must sign in."""
+
         address = self.address
+
+        if address.clock.offset is None:
+            try:
+                self._get(address.build_url("/health"))
+            except httpx2.RequestError:
+                pass  # unreachable: signing in below reports it, or the execution does
 
         if address.refresh_token_is_valid(session_min) and address.access_token_is_valid(access_min):
             return  # long enough for the task
@@ -527,7 +547,7 @@ class Remote:
             try:
                 url_route = self.address.build_url("/refresh")
                 body = {"refresh_token": self.address.refresh_token}
-                response = httpx2.post(url=url_route, json=body, timeout=REQUEST_TIMEOUT)
+                response = self._post(url_route, json=body)
                 response.raise_for_status()
                 data = response.json()
                 self.address.access_token = data["access_token"]
@@ -561,7 +581,7 @@ class Remote:
         try:
             url_route = self.address.build_url("/login")
             body = {"username": self.address.username, "password": self.address.password}
-            response = httpx2.post(url=url_route, json=body, timeout=REQUEST_TIMEOUT)
+            response = self._post(url_route, json=body)
             response.raise_for_status()
             self.address.refresh_token = response.json()["refresh_token"]
             self.address.access_token = response.json()["access_token"]
@@ -594,11 +614,11 @@ class Remote:
         response = None
 
         if self.address.access_token_is_valid():
-            response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=REQUEST_TIMEOUT)
+            response = self._get(url, params=params, headers=self.auth_headers)
 
         if response is None or response.status_code == 401:
             self.login()
-            response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=REQUEST_TIMEOUT)
+            response = self._get(url, params=params, headers=self.auth_headers)
 
         return response
 

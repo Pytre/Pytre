@@ -30,6 +30,8 @@ SERVER_PENDING_FILE: str = "Pytre_Server_Logs.json"  # default filename for pend
 
 LATEST_VERSION: int = 3  # latest version model of central database
 ENCODING: str = "utf-8"
+HEARTBEAT_JOIN_TIMEOUT: float = 10  # seconds to wait for the heartbeat thread to finish a write in progress
+LOCK_RENAME_RETRY_DELAYS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.4)  # seconds between renaming attempts
 
 VIEW_MONTHLY_STATS = """
                         SELECT
@@ -271,6 +273,7 @@ class ClientDriven(CentralLogs):
 
         self.sync_heartbeat: int = 90  # seconds after which heartbeat will be updated
         self.stop_heartbeat: Event = Event()
+        self.heartbeat_thread: Thread | None = None
 
     def trigger_sync(self, user_logs: Path, user_id: str = "", user_display_name: str = ""):
         if not self.db_path:
@@ -610,7 +613,7 @@ class ClientDriven(CentralLogs):
                         log("Lock verification failed! Another process may have taken it")
                         return False
 
-                self.heartbeat_thread: Thread = self.start_heartbeat_thread()
+                self.heartbeat_thread = self.start_heartbeat_thread()
                 log("Successfully acquired lock")
                 return True
             else:
@@ -650,13 +653,13 @@ class ClientDriven(CentralLogs):
     def release_lock(self) -> bool:
         if self.sync_locked_file.exists():
             try:
-                self.stop_heartbeat.set()
+                self.stop_heartbeat_thread()
 
                 # remove unlocked_file if it exists when it shouldn't
                 if self.sync_unlocked_file.exists():
                     self.sync_unlocked_file.unlink()
 
-                self.sync_locked_file.rename(self.sync_unlocked_file)
+                self.rename_lock_file(self.sync_locked_file, self.sync_unlocked_file)
                 self.set_unlocked_data()
                 log("Lock released")
                 return True
@@ -664,6 +667,19 @@ class ClientDriven(CentralLogs):
                 log(f"Failed to release lock: {e}", logging.WARNING)
                 return False
         return False
+
+    @staticmethod
+    def rename_lock_file(source: Path, target: Path) -> None:
+        """Renames `source` to `target`, trying again for a short while on PermissionError: under Windows, a file
+        can't be renamed while another instance holds it open, even just to read it"""
+        for delay in LOCK_RENAME_RETRY_DELAYS:
+            try:
+                source.rename(target)
+                return
+            except PermissionError:
+                time.sleep(delay)
+
+        source.rename(target)
 
     def set_unlocked_data(self, not_exists_ok: bool = False) -> None:
         if not not_exists_ok and not self.sync_unlocked_file.exists():
@@ -677,17 +693,24 @@ class ClientDriven(CentralLogs):
     # ------------------------------------------------------------------------------------------
     # Functions to add heartbeat to lock file
     # ------------------------------------------------------------------------------------------
-    def start_heartbeat_thread(self):
+    def start_heartbeat_thread(self) -> Thread:
         def heartbeat_worker():
-            while not self.stop_heartbeat.is_set():
-                if self.sync_locked_file.exists():
-                    self.update_heartbeat()
-                time.sleep(self.sync_heartbeat)
+            # the lock file has just been written: first heartbeat after one period, stops as soon as asked
+            while not self.stop_heartbeat.wait(self.sync_heartbeat):
+                self.update_heartbeat()
 
         self.stop_heartbeat.clear()
         heartbeat_thread = Thread(target=heartbeat_worker, daemon=True)
         heartbeat_thread.start()
         return heartbeat_thread
+
+    def stop_heartbeat_thread(self) -> None:
+        """Stops the heartbeat thread and waits for it: under Windows, the lock file can't be renamed while the
+        thread holds it open"""
+        self.stop_heartbeat.set()
+        if self.heartbeat_thread is not None:
+            self.heartbeat_thread.join(timeout=HEARTBEAT_JOIN_TIMEOUT)
+            self.heartbeat_thread = None
 
     def update_heartbeat(self) -> bool:
         if not self.sync_locked_file.exists():

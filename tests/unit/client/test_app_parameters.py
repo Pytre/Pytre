@@ -64,14 +64,6 @@ def event(widget: tk.Misc, event_type: tk.EventType = tk.EventType.FocusOut, key
 
 
 @pytest.fixture
-def root():
-    r = tk.Tk()
-    r.withdraw()
-    yield r
-    r.destroy()
-
-
-@pytest.fixture
 def output():
     return FakeOutput()
 

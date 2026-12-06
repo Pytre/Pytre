@@ -9,19 +9,9 @@ per test instead of relying on it - this decouples the tests from window-manager
 policy while still exercising MsgDialog's own logic for real.
 """
 
-import tkinter as tk
-
 import pytest
 
 from Pytre_Client.MsgDialog import MsgDialog
-
-
-@pytest.fixture
-def root():
-    r = tk.Tk()
-    r.withdraw()
-    yield r
-    r.destroy()
 
 
 @pytest.fixture

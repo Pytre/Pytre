@@ -215,7 +215,9 @@ class ServerResources:
         check = asyncio.create_task(asyncio.to_thread(verify_password, password, password_hash))
         check.add_done_callback(end_check)
 
-        return await asyncio.shield(check)  # a cancelled caller doesn't cancel the check, which keeps its slot
+        # unlike awaiting it or asyncio.shield(), asyncio.wait() leaves the check running when the caller is cancelled
+        await asyncio.wait([check])
+        return check.result()
 
     # ------------------------------------------------------------------------------------------
     # OIDC pending login (web administration and client SSO)

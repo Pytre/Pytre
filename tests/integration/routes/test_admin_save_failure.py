@@ -7,6 +7,7 @@ discarding the unsaved changes - except for the last test, which uses a real rea
 
 import logging
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -14,10 +15,12 @@ from pykeepass import PyKeePass
 
 from Pytre_Core.users import User, Users
 from tests.integration.conftest import TEST_USER_PASSWORD, TEST_USERNAME
+from tests.resources.build_test_keepass import QUERIES_FOLDER
 
 pytestmark = pytest.mark.integration
 
 ERROR_TEXT = "check write access"
+QUERIES_FOLDER_SHOWN = str(Path(QUERIES_FOLDER))  # as the settings write it, with the separator of the OS
 
 
 def _writes_denied():
@@ -128,7 +131,7 @@ def test_settings_failure_shows_the_error_and_restores_the_settings(isolated_loc
     assert not any("Settings changed by admin" in r.message for r in caplog.records)
 
     still_current = isolated_local_admin_client.get("/admin/settings")
-    assert "tests/resources/queries" in still_current.text
+    assert QUERIES_FOLDER_SHOWN in still_current.text
     assert new_folder not in still_current.text
 
 

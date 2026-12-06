@@ -16,14 +16,6 @@ from Pytre_Client.ui_utils import listbox_add_sorted, toggle_password, tree_sele
 
 
 @pytest.fixture
-def root():
-    r = tk.Tk()
-    r.withdraw()
-    yield r
-    r.destroy()
-
-
-@pytest.fixture
 def listbox(root):
     return tk.Listbox(root)
 

@@ -162,15 +162,18 @@ class _PymssqlResult:
         try:
             if self._running is not None:
                 await asyncio.wait({self._running})  # whatever its outcome
+                if not self._running.cancelled():
+                    self._running.exception()  # retrieved: the caller may be gone, nobody else will
             await asyncio.get_running_loop().run_in_executor(self._executor, self._worker_close)
         finally:
             self._release_slot()
 
     async def _run(self, func: Callable[..., Any], *args: Any) -> Any:
-        """Runs `func` in a driver thread. Shielded: cancelling the caller can't stop the thread, and
-        `_running` must keep tracking it until it's really done."""
+        """Runs `func` in a driver thread. Not cancelled with its caller: cancelling the caller can't stop the
+        thread, and `_running` must keep tracking it until it's really done."""
         self._running = asyncio.get_running_loop().run_in_executor(self._executor, func, *args)
-        return await asyncio.shield(self._running)
+        await asyncio.wait([self._running])
+        return self._running.result()
 
     # ------------------------------------------------------------------------------------------
     # worker task run from a thread

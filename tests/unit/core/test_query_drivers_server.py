@@ -26,6 +26,7 @@ from Pytre_Core.sql_query.query_drivers_server import (
     PyMssqlDriver,
     get_driver,
     _json_safe,
+    _PymssqlResult,
     _to_positional_style,
 )
 
@@ -370,6 +371,52 @@ async def test_pymssql_cancelled_execute_closes_once_the_thread_is_done(monkeypa
 
     assert connection.call_names() == ["cursor", "execute", "cancel", "close"]
     assert all(thread.startswith("pymssql_SRV1") for _call, thread in connection.calls)
+    assert _free_slots(driver) == 1
+
+
+@pytest.mark.anyio
+async def test_pymssql_cancelled_execute_failing_afterwards_logs_nothing(monkeypatch, make_pymssql_driver):
+    """The error of a query its cancelled caller no longer waits for must not be logged by asyncio: neither at once
+    ("exception in shielded future", from some Python versions on) nor once its future is garbage collected ("Future
+    exception was never retrieved" - often only at exit, so checked on the future itself)."""
+    error = pymssql.ProgrammingError(102, b"Incorrect syntax near 'SELEC'.")
+    connection = _FakePymssqlConnection(execute_error=error, blocked_call="execute")
+    _patch_connect(monkeypatch, connection)
+    driver = make_pymssql_driver(max_concurrency=1)
+
+    results: list[_PymssqlResult] = []
+
+    class RecordedResult(_PymssqlResult):
+        def __init__(self, *args: Any) -> None:
+            super().__init__(*args)
+            results.append(self)
+
+    monkeypatch.setattr("Pytre_Core.sql_query.query_drivers_server._PymssqlResult", RecordedResult)
+
+    loop = asyncio.get_running_loop()
+    loop_errors: list[dict] = []
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: loop_errors.append(context))
+    try:
+        execute_task = asyncio.create_task(driver.execute("SELEC n", {}))
+        await asyncio.to_thread(connection.entered.wait, 5)
+        execute_task.cancel()
+        await asyncio.sleep(0.05)
+
+        connection.gate.set()  # the query fails once its caller is gone
+        with pytest.raises(asyncio.CancelledError):
+            await execute_task
+        await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(previous_handler)
+
+    assert loop_errors == []
+    [result] = results
+    assert result._running is not None
+    assert result._running._log_traceback is False  # retrieved: nothing logged once garbage collected
+    query_error = result._running.exception()
+    assert query_error is not None and query_error.__cause__ is error
+    assert connection.call_names()[-1] == "close"
     assert _free_slots(driver) == 1
 
 

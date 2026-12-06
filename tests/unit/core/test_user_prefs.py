@@ -366,26 +366,16 @@ def test_str_returns_json_string():
 def test_save_handles_permission_error(tmp_path, monkeypatch):
     """save() should handle permission errors gracefully"""
     prefs = UserPrefs()
+    monkeypatch.setattr(prefs, "file", tmp_path / "prefs.json")
 
-    # Create read-only directory
-    readonly_dir = tmp_path / "readonly"
-    readonly_dir.mkdir()
-    readonly_file = readonly_dir / "prefs.json"
+    def denied(*_args, **_kwargs):
+        raise PermissionError("denied")
 
-    monkeypatch.setattr(prefs, "file", readonly_file)
+    # rather than a read-only folder: under Windows, chmod doesn't stop anyone from writing in a folder
+    monkeypatch.setattr("Pytre_Core.user_prefs.open", denied, raising=False)
 
-    # Make directory read-only
-    readonly_dir.chmod(0o444)
-
-    try:
-        # Should not raise error
-        success = prefs.save()
-
-        # Should return False
-        assert success is False
-    finally:
-        # Cleanup - restore permissions
-        readonly_dir.chmod(0o755)
+    assert prefs.save() is False
+    assert not prefs.file.exists()
 
 
 @pytest.mark.regression

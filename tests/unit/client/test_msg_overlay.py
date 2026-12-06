@@ -14,14 +14,6 @@ from Pytre_Client.MsgOverlay import MsgOverlay
 
 
 @pytest.fixture
-def root():
-    r = tk.Tk()
-    r.withdraw()
-    yield r
-    r.destroy()
-
-
-@pytest.fixture
 def window(root):
     return tk.Toplevel(root)
 

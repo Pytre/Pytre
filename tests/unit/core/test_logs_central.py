@@ -647,7 +647,8 @@ def test_top_queries_counts_and_last_run_per_query(central_logs):
 
 @pytest.mark.unit
 def test_db_uri_escapes_special_characters_so_the_database_lands_where_expected(tmp_path):
-    folder = tmp_path / "dir #1 ?"
+    # unescaped, "#" would cut the path and "%3F" be read as "?" (itself not allowed in a name under Windows)
+    folder = tmp_path / "dir #1 %3F"
     folder.mkdir()
     logs = CentralLogs(logs_folder=folder)
 

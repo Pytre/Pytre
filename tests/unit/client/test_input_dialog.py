@@ -2,25 +2,9 @@
 Tests for Pytre_Client/InputDialog.py
 """
 
-import gc
-import tkinter as tk
-
 import pytest
 
 from Pytre_Client.InputDialog import InputDialog
-
-
-@pytest.fixture
-def root():
-    r = tk.Tk()
-    r.withdraw()
-    yield r
-    r.destroy()
-    # InputDialog creates a tk.StringVar, which can form a reference cycle with the widget
-    # tree - without an explicit collect, it can outlive this root and be __del__'d much
-    # later (once Tcl's interpreter is long gone), surfacing as an unrelated warning in a
-    # totally different test module.
-    gc.collect()
 
 
 @pytest.fixture

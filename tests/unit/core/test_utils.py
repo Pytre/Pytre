@@ -69,15 +69,9 @@ def test_validate_path_checks_permissions(tmp_path):
     file_path = tmp_path / "test.txt"
     file_path.write_text("content")
 
-    # Remove all permissions
-    file_path.chmod(0o000)
-
-    try:
-        with pytest.raises(PermissionError):
-            validate_path(file_path)
-    finally:
-        # Cleanup - restore permissions so pytest can delete
-        file_path.chmod(0o644)
+    # rather than chmod 0o000: under Windows, it only sets the read-only flag and the file stays readable
+    with patch("Pytre_Core.utils.os.access", return_value=False), pytest.raises(PermissionError):
+        validate_path(file_path)
 
 
 @pytest.mark.security
@@ -176,8 +170,10 @@ def test_startfile_accepts_str_or_path(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    # Mock subprocess and get_file_manager to avoid actually opening file
+    # Mock subprocess and get_file_manager to avoid actually opening file, Linux's branch whatever the OS (under
+    # Windows, os.startfile() would open it for real)
     with (
+        patch("sys.platform", "linux"),
         patch("Pytre_Core.utils.subprocess.Popen") as mock_popen,
         patch("Pytre_Core.utils.get_file_manager", return_value=None),
     ):
@@ -386,8 +382,7 @@ def test_startfile_windows_calls_os_startfile(tmp_path):
         with patch("os.startfile") as mock_startfile:
             startfile(test_file)
 
-            mock_startfile.assert_called_once()
-            assert str(test_file) in str(mock_startfile.call_args)
+            mock_startfile.assert_called_once_with(str(test_file.resolve()))
 
 
 @pytest.mark.unit

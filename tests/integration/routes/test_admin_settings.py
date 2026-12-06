@@ -6,14 +6,18 @@ general settings shown/edited via the admin webui. They can only be saved from t
 
 import logging
 import re
+from pathlib import Path
 
 import pytest
 
 from Pytre_Core.context import AppContext
 from tests.conftest import audit_fields, audit_records
 from tests.integration.conftest import TEST_USERNAME
+from tests.resources.build_test_keepass import QUERIES_FOLDER
 
 pytestmark = pytest.mark.integration
+
+QUERIES_FOLDER_SHOWN = str(Path(QUERIES_FOLDER))  # as the settings write it, with the separator of the OS
 
 
 def _stored_settings():
@@ -35,7 +39,7 @@ def test_settings_page_shows_current_values(admin_client):
     response = admin_client.get("/admin/settings")
 
     assert response.status_code == 200
-    assert "tests/resources/queries" in response.text
+    assert QUERIES_FOLDER_SHOWN in response.text
     assert 'id="logs_are_on"' in response.text
 
 
@@ -45,7 +49,7 @@ def test_settings_page_is_read_only_from_a_remote_connection(admin_client):
     assert "disabled" in _fieldset_tag(page)
     assert '<button type="submit">Save</button>' not in page
     assert "These settings can only be changed from the server itself" in page
-    assert "tests/resources/queries" in page  # still shown
+    assert QUERIES_FOLDER_SHOWN in page  # still shown
 
 
 def test_settings_page_is_editable_from_the_server_itself(local_admin_client):
@@ -68,7 +72,7 @@ def test_settings_save_is_refused_from_a_remote_connection(isolated_admin_client
 
     assert response.status_code == 403
     assert response.json()["detail"] == "Only available from the server itself"
-    assert "tests/resources/queries" in str(_stored_settings().queries_folder)
+    assert QUERIES_FOLDER_SHOWN in str(_stored_settings().queries_folder)
 
 
 def test_settings_save_refusal_is_logged_as_a_warning(isolated_admin_client, tmp_path, caplog):
@@ -100,7 +104,7 @@ def test_settings_save_through_a_reverse_proxy_is_refused(isolated_local_admin_c
     )
 
     assert response.status_code == 403
-    assert "tests/resources/queries" in str(_stored_settings().queries_folder)
+    assert QUERIES_FOLDER_SHOWN in str(_stored_settings().queries_folder)
 
 
 # ================================================================================
@@ -152,7 +156,7 @@ def test_settings_save_invalid_queries_folder_shows_error_without_corrupting_set
     """Regression test: a failed save() must not leave the shared Settings singleton mutated
     with the bad, unsaved value."""
     original = isolated_local_admin_client.get("/admin/settings")
-    assert "tests/resources/queries" in original.text
+    assert QUERIES_FOLDER_SHOWN in original.text
 
     response = isolated_local_admin_client.post(
         "/admin/settings",
@@ -166,7 +170,7 @@ def test_settings_save_invalid_queries_folder_shows_error_without_corrupting_set
 
     # the shared settings singleton must still hold the last known-good value, not the bad one
     still_current = isolated_local_admin_client.get("/admin/settings")
-    assert "tests/resources/queries" in still_current.text
+    assert QUERIES_FOLDER_SHOWN in still_current.text
     assert "/does/not/exist" not in still_current.text
 
     assert "does" not in str(_stored_settings().queries_folder)
@@ -260,7 +264,7 @@ def test_settings_save_refuses_an_invalid_public_base_url_without_saving_anythin
     assert 'value="pytre.example.com"' in response.text  # redisplayed for correction
     stored = _stored_settings()
     assert stored.public_base_url == ""
-    assert "tests/resources/queries" in str(stored.queries_folder)  # the valid folder isn't saved either
+    assert QUERIES_FOLDER_SHOWN in str(stored.queries_folder)  # the valid folder isn't saved either
     assert isolated_local_admin_client.app.state.server.app_ctx.settings.public_base_url == ""
 
 

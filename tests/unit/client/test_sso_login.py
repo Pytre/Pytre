@@ -7,7 +7,8 @@ from unittest.mock import Mock
 import pytest
 
 from Pytre_Client import sso_login
-from Pytre_Core.remotes import Remote, RemoteAddress
+from Pytre_Core.remote_address import RemoteAddress
+from Pytre_Core.remotes import Remote
 
 pytestmark = pytest.mark.unit
 

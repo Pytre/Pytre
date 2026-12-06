@@ -1,62 +1,54 @@
+"""
+Remotes of the client: their collection, kept in the remotes file and synced with the one deployed by the
+administrator (Remotes), the sign-in to each remote and its session (Remote), and the SQL servers a remote exposes
+with their queries (RemoteServer). The address of a remote is in remote_address, the execution of a query in
+remote_job, the errors and the reading of the answers in remote_http.
+"""
+
 import csv
-import ipaddress
 import json
-import jwt
 import logging
-import time
-from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from collections.abc import Callable, Generator
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from functools import cache
 from pathlib import Path
-from typing import Self, Any, Protocol
-from urllib.parse import urlparse
+from typing import Self
 from uuid import uuid4
 
 import httpx2
 from filelock import FileLock
 
 from Pytre_Core.app_folders import get_config_folder, get_install_folder, REMOTES_FILENAME
-from Pytre_Core.keyring import KeyringCatalog
 from Pytre_Core.policy import PlainHttpRemotesPolicy
-from Pytre_Core.remote_protocol import (
-    ApiError,
-    ApiErrorCode,
-    Batch,
-    JOB_ABANDON_SECS,
-    JOB_MAX_DURATION,
-    JOB_WAIT_SECS,
-    JobKey,
-    JobStatus,
+from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
+from Pytre_Core.remote_http import (
+    AuthenticatedResponse,
+    detail_from_response,
+    https_required_error,
+    RemoteAuthError,
+    RemoteError,
+    RemoteHTTPStatusError,
+    RemoteInsecureChannelError,
+    RemoteRequestError,
+    RemoteSsoRequiredError,
+    REQUEST_TIMEOUT,
 )
+from Pytre_Core.remote_job import RemoteCursor, RemoteJob
+from Pytre_Core.remote_protocol import JOB_MAX_DURATION
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.utils import detect_encoding, log as _log
 
 
 MANAGED_REMOTES_FILENAME: str = "Pytre.remotes.json"  # remotes deployed by the administrator, next to the executable
-MANAGED_FIELDS = ("url", "port", "description", "auth_method", "allow_unsecure_channel")  # the file's, kept in sync
+
 _SECRET_KEYS = ("password", "encrypted_pwd", "token")  # keys to never read from the managed remotes file
 
-REMOTES_CIPHER: KeyringCatalog = KeyringCatalog.REMOTES_ENCRYPTION_KEY
-
-_TOKEN_MIN_REMAINING = timedelta(seconds=5)  # a token about to expire is renewed before it's sent
-_REQUEST_TIMEOUT = 5  # seconds - timeout for short operations
 _REMOTES_LOCK_TIMEOUT = 15  # seconds - the lock of the remotes file is held during a /refresh or a /login at most
 
 SESSION_MIN_REMAINING = JOB_MAX_DURATION  # before an execution, a session ending sooner is renewed
 ACCESS_MIN_REMAINING = timedelta(minutes=5)  # before an execution, enough for its process to create its job
-
-_JOB_READ_TIMEOUT = 3 * JOB_WAIT_SECS  # seconds - a /jobs response comes within JOB_WAIT_SECS, plus a margin
-_JOB_RETRY_SECS = JOB_ABANDON_SECS - 30  # seconds - retried while the server keeps the job, 30 s to spare
-_JOB_RETRIED_STATUSES = {
-    httpx2.codes.BAD_GATEWAY,
-    httpx2.codes.SERVICE_UNAVAILABLE,
-    httpx2.codes.GATEWAY_TIMEOUT,
-}  # a proxy or the server briefly unavailable
-_JOB_DURATION_MARGIN = timedelta(minutes=1)  # a 401 this close to JOB_MAX_DURATION comes from the job's token end
-_STOP_CHECK_SECS = 0.2  # how often a stop is looked for while waiting for the server
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -70,114 +62,6 @@ def plain_http_allowed() -> bool:
     return PlainHttpRemotesPolicy.load() is PlainHttpRemotesPolicy.ALLOWED
 
 
-# ------------------------------------------------------------------------------------------
-# Exceptions
-# ------------------------------------------------------------------------------------------
-class RemoteError(Exception):
-    """Common base class for all remote exceptions."""
-
-    def __init__(self, message: str, cause: Exception | None = None):
-        super().__init__(message)
-        self.__cause__ = cause
-
-
-class RemoteExecutionError(RemoteError):
-    """Raised when Pytre_Server reports the execution failed, or doesn't know it anymore"""
-
-
-class RemoteStopped(RemoteError):
-    """Raised when an execution is stopped at the user's request"""
-
-
-class RemoteInsecureChannelError(RemoteError):
-    """Raised when trying to use an insecure channel"""
-
-
-class RemoteRequestError(RemoteError):
-    """Raised on a request error / httpx2.RequestError wrapper"""
-
-    @property
-    def request(self) -> httpx2.Request | None:
-        if isinstance(self.__cause__, (httpx2.RequestError, RemoteRequestError)):
-            return self.__cause__.request
-
-
-class RemoteHTTPStatusError(RemoteError):
-    """Raised on an HTTP sttus of 4xx or 5xx / httpx2.HTTPStatusError wrapper"""
-
-    @property
-    def request(self) -> httpx2.Request | None:
-        if isinstance(self.__cause__, (httpx2.HTTPStatusError, RemoteHTTPStatusError)):
-            return self.__cause__.request
-
-    @property
-    def response(self) -> httpx2.Response | None:
-        if isinstance(self.__cause__, (httpx2.HTTPStatusError, RemoteHTTPStatusError)):
-            return self.__cause__.response
-
-
-class RemoteAuthError(RemoteHTTPStatusError):
-    """Raised on a failed login because of invalid credentials."""
-
-
-class RemoteSsoRequiredError(RemoteAuthError):
-    """Raised when a remote's auth_method is AuthType.OIDC and no refresh token is available/still
-    valid - the caller must trigger an interactive browser login (Pytre_Client.sso_login), Remote.login()
-    has no way to do this itself. Subclasses RemoteAuthError (not RemoteError directly) so existing
-    isinstance(last_error, RemoteAuthError) checks in Pytre_Client keep treating it as an auth problem."""
-
-
-# ------------------------------------------------------------------------------------------
-# HTTP responses
-# ------------------------------------------------------------------------------------------
-class JsonResponse(Protocol):
-    """Minimal surface needed from a Response - only json()"""
-
-    def json(self) -> Any: ...
-
-
-class AuthenticatedResponse(JsonResponse, Protocol):
-    """Minimal surface needed from a Response by get_authenticated()'s callers -
-    raise_for_status() + json() (inherited from JsonResponse)."""
-
-    def raise_for_status(self) -> Any: ...
-
-
-def detail_from_response(response: JsonResponse | None, fallback: str) -> str:
-    """Extract detail from response - Pytre_Server always fails with HTTPException(detail="...")"""
-    if response is not None:
-        try:
-            detail = response.json().get("detail")
-            if isinstance(detail, str) and detail:
-                return detail
-        except (ValueError, AttributeError):
-            pass
-    return fallback
-
-
-def https_required_error(remote_id: str, response: httpx2.Response) -> RemoteInsecureChannelError | None:
-    """The error to raise when `response` says the remote requires HTTPS: its 403 with ApiErrorCode.HTTPS_REQUIRED,
-    or a redirect of a reverse proxy to an https:// address. None for any other answer."""
-    if response.has_redirect_location:
-        required = response.headers["location"].lower().startswith("https://")
-    elif response.status_code == httpx2.codes.FORBIDDEN:
-        try:
-            error = ApiError.from_payload(response.json())
-        except ValueError:  # not JSON, e.g. a page of a proxy
-            error = None
-        required = error is not None and error.code is ApiErrorCode.HTTPS_REQUIRED
-    else:
-        required = False
-
-    if not required:
-        return None
-
-    return RemoteInsecureChannelError(f"{remote_id} requires HTTPS: its address must start with https://")
-
-
-# ------------------------------------------------------------------------------------------
-# Remotes related classes
-# ------------------------------------------------------------------------------------------
 class Remotes:
     """Manages configured remotes of an user. Servers are not fetched on initialization."""
 
@@ -529,7 +413,7 @@ class Remote:
     def check_health(self) -> bool:
         """Checks if remote is reachable. Returns True on success, raises on failure."""
         try:
-            response = httpx2.get(url=self.address.build_url("/health"), timeout=_REQUEST_TIMEOUT)
+            response = httpx2.get(url=self.address.build_url("/health"), timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
         except httpx2.HTTPStatusError as e:
             self._raise_if_https_required(e)
@@ -643,7 +527,7 @@ class Remote:
             try:
                 url_route = self.address.build_url("/refresh")
                 body = {"refresh_token": self.address.refresh_token}
-                response = httpx2.post(url=url_route, json=body, timeout=_REQUEST_TIMEOUT)
+                response = httpx2.post(url=url_route, json=body, timeout=REQUEST_TIMEOUT)
                 response.raise_for_status()
                 data = response.json()
                 self.address.access_token = data["access_token"]
@@ -677,7 +561,7 @@ class Remote:
         try:
             url_route = self.address.build_url("/login")
             body = {"username": self.address.username, "password": self.address.password}
-            response = httpx2.post(url=url_route, json=body, timeout=_REQUEST_TIMEOUT)
+            response = httpx2.post(url=url_route, json=body, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             self.address.refresh_token = response.json()["refresh_token"]
             self.address.access_token = response.json()["access_token"]
@@ -710,11 +594,11 @@ class Remote:
         response = None
 
         if self.address.access_token_is_valid():
-            response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=_REQUEST_TIMEOUT)
+            response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=REQUEST_TIMEOUT)
 
         if response is None or response.status_code == 401:
             self.login()
-            response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=_REQUEST_TIMEOUT)
+            response = httpx2.get(url=url, params=params, headers=self.auth_headers, timeout=REQUEST_TIMEOUT)
 
         return response
 
@@ -801,259 +685,6 @@ class Remote:
         self.remotes.save_remotes()
 
         return True
-
-
-class RemoteAddress:
-    """Handles a remote definition infos"""
-
-    def __init__(
-        self,
-        url: str,
-        port: int,
-        username: str,
-        auth_method: AuthType = AuthType.BASIC,
-        password: str = "",
-        uuid: str = "",
-        description: str = "",
-        refresh_token: str = "",
-        allow_unsecure_channel: bool = False,
-        managed: bool = False,
-        ask_for_login: bool = True,
-    ):
-        self.uuid: str = uuid if not uuid == "" else str(uuid4())
-        self.url: str = url
-        self.port: int = port
-        self.username: str = username
-        self.auth_method: AuthType = auth_method
-        self.password: str = password
-        self.description: str = description
-        self.refresh_token: str = refresh_token
-        self.access_token: str = ""  # in memory only, to_dict / from_dict don't use it
-        self.allow_unsecure_channel = allow_unsecure_channel
-        self.managed: bool = managed  # deployed by the administrator (MANAGED_REMOTES_FILE), kept in sync with it
-        self.ask_for_login: bool = ask_for_login  # whether the client asks to log in when no session is available
-
-        self._stored_refresh_token: str = ""  # as last read from or written to the remotes file by this instance
-
-    @property
-    def base_id(self) -> str:
-        """Base identity of a remote as url:port"""
-        for val in (self.url, self.port):
-            if str(val).strip() == "":
-                raise ValueError("All values to build id must be set")
-
-        return f"{self.url.strip().rstrip('/').lower()}:{self.port}"
-
-    @property
-    def id(self) -> str:
-        """Return as username@url:port"""
-        if self.username.strip() == "":
-            raise ValueError("All values to build id must be set")
-
-        return f"{self.username.strip()}@{self.base_id}".lower()
-
-    @property
-    def description_for_ui(self) -> str:
-        """Return `description` if not empty else fallback to `id`"""
-        return self.description or self.id
-
-    def channel_is_allowed(self, allow_plain_http: bool) -> bool:
-        """True if credentials and tokens may be sent to this remote: always over HTTPS, and over plain HTTP to the
-        machine itself (localhost, 127.0.0.0/8, ::1). Over plain HTTP elsewhere only if `allow_plain_http`, and then
-        to a private network address (RFC 1918...) or when `allow_unsecure_channel` is set."""
-        parsed_url = urlparse(self.url)
-
-        if parsed_url.scheme == "https":
-            return True
-
-        host = parsed_url.hostname or ""
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            address = None  # a host name
-
-        if host == "localhost" or (address is not None and address.is_loopback):
-            return True
-        if not allow_plain_http:
-            return False
-
-        return (address is not None and address.is_private) or self.allow_unsecure_channel
-
-    def sync_with(self, wanted: RemoteAddress, is_managed: bool | None = None) -> bool:
-        """Sync infos with `wanted`. Force `managed` if `is_managed` not None. Returns if there was any change."""
-        changed = False
-
-        if is_managed is not None and self.managed != is_managed:
-            self.managed = is_managed
-            changed = True
-
-        if (self.url, self.port, self.auth_method) != (wanted.url, wanted.port, wanted.auth_method):
-            self.refresh_token = ""
-            self.access_token = ""
-
-        for field in MANAGED_FIELDS:
-            if getattr(self, field) != getattr(wanted, field):
-                setattr(self, field, getattr(wanted, field))
-                changed = True
-
-        return changed
-
-    def refresh_token_is_valid(self, min_remaining: timedelta = _TOKEN_MIN_REMAINING) -> bool:
-        """Whether the refresh token exists, well-formed, and won't expire within `min_remaining`"""
-        return self._token_is_valid(self.refresh_token, min_remaining)
-
-    def access_token_is_valid(self, min_remaining: timedelta = _TOKEN_MIN_REMAINING) -> bool:
-        """Whether the access token exists, well-formed, and won't expire within `min_remaining`"""
-        return self._token_is_valid(self.access_token, min_remaining)
-
-    def _token_is_valid(self, token: str, min_remaining: timedelta) -> bool:
-        """Return whether the token exists, well-formed, and won't expire within `min_remaining`"""
-        try:
-            decoded = jwt.decode(token, options={"verify_signature": False, "verify_exp": True})
-        except jwt.InvalidTokenError:
-            return False
-
-        exp = datetime.fromtimestamp(decoded.get("exp", 0), tz=timezone.utc)
-
-        return datetime.now(timezone.utc) < exp - (min_remaining or timedelta(seconds=5))
-
-    def remember_stored_refresh_token(self) -> None:
-        """Remembers its refresh token as the one in the remotes file, once read from or written to it"""
-        self._stored_refresh_token = self.refresh_token
-
-    def adopt_stored_refresh_token(self, stored: RemoteAddress) -> bool:
-        """Takes the refresh token of `stored`, this remote as written in the remotes file now, unless this instance
-        got a token of its own since it last read or wrote the file: another instance of the client may have renewed
-        it there. An empty token of its own never wins over the file's. Returns whether it was taken."""
-
-        # don't change if stored has the same token or is not the same account
-        if stored.refresh_token == self.refresh_token or not self._is_same_account(stored):
-            return False
-
-        # keep token if not written yet: no other instance can have used it
-        if self.refresh_token and self.refresh_token != self._stored_refresh_token:
-            return False
-
-        # otherwise use stored token
-        self.refresh_token = stored.refresh_token
-        self.remember_stored_refresh_token()
-        return True
-
-    def _is_same_account(self, other: RemoteAddress) -> bool:
-        """Whether `other` signs in to the same account: same id and authentication method"""
-        try:
-            return self.id == other.id and self.auth_method is other.auth_method
-        except ValueError:  # raised by self.id: url, port or username missing. No account yet
-            return False
-
-    def align_username(self) -> None:
-        """If access_token contains a sub (SSO mode) then use it to align username."""
-        try:
-            claims = jwt.decode(self.access_token, options={"verify_signature": False})
-        except jwt.InvalidTokenError:
-            return
-
-        if (sub := claims.get("sub")) and sub != self.username:
-            self.username = sub
-
-    def build_url(self, route: str = "") -> str:
-        """Builds the URL to access a Remote. Returns the base URL if `route` is empty."""
-        return f"{self.url}:{self.port}{route}"
-
-    def to_dict(self) -> dict[str, str | int]:
-        return {
-            "uuid": self.uuid,
-            "url": self.url,
-            "port": self.port,
-            "username": self.username,
-            "auth_method": self.auth_method.value,
-            "encrypted_pwd": REMOTES_CIPHER.encrypt(self.password),
-            "description": self.description,
-            "allow_unsecure_channel": self.allow_unsecure_channel,
-            "managed": self.managed,
-            "ask_for_login": self.ask_for_login,
-            "token": REMOTES_CIPHER.encrypt(self.refresh_token),
-        }
-
-    @classmethod
-    def from_dict(cls, dict_attr: dict[str, str | int]) -> Self:
-        if not isinstance(dict_attr, dict):
-            msg = f"RemoteAddress.from_dict() expected dict got {type(dict_attr).__name__}"
-            log(msg, logging.ERROR)
-            raise TypeError(msg)
-
-        # determine which password key is in dict_attr
-        # pwd_key will be None unless password has been encrypted
-        pwd_attr_vals = {"password": None, "encrypted_pwd": "encrypted_pwd"}
-
-        pwd_attr_found = [v for k, v in pwd_attr_vals.items() if k in dict_attr.keys()]
-        if len(pwd_attr_found) > 1:
-            raise ValueError("Dict to build RemoteAddress can't have both password and encrypted_pwd")
-
-        pwd_key = pwd_attr_found[0] if pwd_attr_found else None
-
-        # key as class attribute, value as key from dict_attr (None if no difference)
-        kwargs: dict = {
-            "uuid": None,
-            "url": None,
-            "port": None,
-            "username": None,
-            "auth_method": None,
-            "password": pwd_key,
-            "description": None,
-            "allow_unsecure_channel": None,
-            "managed": None,
-            "ask_for_login": None,
-            "refresh_token": "token",
-        }
-
-        # loop kwargs to set args for init with value from dict_attr
-        for key, dict_key in kwargs.items():
-            val = dict_attr.get(dict_key or key)
-
-            # control required attributes are not None
-            if val is None and key in ("url", "port", "username"):
-                msg = f"{key} is required to create a RemoteAddress"
-                log(msg, logging.ERROR)
-                raise ValueError(msg)
-            # special conversion for optional attributes
-            elif key == "auth_method":
-                auth_type = AuthType.from_value(str(val)) if val else None
-                val = auth_type if auth_type is not None and auth_type is not AuthType.NONE else AuthType.BASIC
-            elif key in ("allow_unsecure_channel", "managed"):
-                val = str(val).lower() == "true" if val else False
-            elif key == "ask_for_login":
-                val = str(val).lower() != "false" if val not in (None, "") else True  # absent from a former file
-            # convert None val for other optional attributes
-            else:
-                val = val if val else ""
-
-            if key == "uuid" and not val:
-                val = str(uuid4())  # generate an uuid if missing
-            elif key in ("url", "username") and val == "":
-                msg = f"{key} can't be empty to create a RemoteAddress"
-                log(msg, logging.ERROR)
-                raise ValueError(msg)
-            elif key == "port":
-                val = str(val)
-                if val.isdigit() and val != "0":
-                    val = int(val)
-                else:
-                    msg_not_an_int = f"port must be an integer to create a RemoteAddress, got {val}"
-                    msg_port_0 = f"port can't be 0 to create a RemoteAddress"
-                    msg = msg_port_0 if val == "0" else msg_not_an_int
-                    log(msg, logging.ERROR)
-                    raise ValueError(msg)
-            elif key == "password":
-                if pwd_key is not None:
-                    val = REMOTES_CIPHER.decrypt(str(val))
-            elif key == "refresh_token":
-                val = REMOTES_CIPHER.decrypt(str(val))
-
-            kwargs[key] = val
-
-        # create and return a class instance
-        return cls(**kwargs)
 
 
 class RemoteServer:
@@ -1174,240 +805,3 @@ class RemoteServer:
         remote.user_infos = data.get("user_infos")
 
         return cls(data["id_on_remote"], data["description"], remote)
-
-
-class RemoteJob:
-    """A job of a remote seen from the client, through short requests only. A request that can be stopped is sent
-    from a worker thread, so the caller stops waiting as soon as `should_stop` says so. On exit, as a context
-    manager: the job is deleted on the server and the HTTP connection closed."""
-
-    def __init__(self, remote: Remote, should_stop: Callable[[], bool]) -> None:
-        self.id: str | None = None
-        self._job_token: str = ""  # given by POST /jobs: the only token its other routes accept
-        self._started: float = 0.0  # monotonic time just before POST /jobs: its token can't end sooner
-        self._remote: Remote = remote
-        self._should_stop: Callable[[], bool] = should_stop
-
-        self._http_client = httpx2.Client(timeout=httpx2.Timeout(_REQUEST_TIMEOUT, read=_JOB_READ_TIMEOUT))
-        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="remote_job")
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *_exc_info: object) -> None:
-        try:
-            self._delete()
-        finally:
-            self._worker.shutdown(wait=False, cancel_futures=True)  # a request still waiting is dropped
-            self._http_client.close()
-
-    # ------------------------------------------------------------------------------------------
-    # steps of an execution
-    # ------------------------------------------------------------------------------------------
-    def start(self, query_data: dict[str, Any]) -> None:
-        """Creates the job, then waits for the end of its execution, each status request waiting at most
-        JOB_WAIT_SECS on the server. The creation is never retried automatically: if the job was created but its
-        response lost, a retry would execute the query twice. The error is reported, and the user decides whether
-        to run it again."""
-
-        self._started = time.monotonic()
-        response = self._request("POST", "/jobs", query_data, retry=False, stoppable=False)
-
-        job_data = self._read_data(response)
-        self.id = str(job_data[JobKey.JOB_ID])
-        self._job_token = str(job_data[JobKey.JOB_TOKEN])
-
-        while True:
-            job_data = self._read_data(self._request("GET", f"/jobs/{self.id}"))
-
-            if job_data[JobKey.STATUS] == JobStatus.READY:
-                return
-
-            if job_data[JobKey.STATUS] != JobStatus.RUNNING:
-                raise self._status_error(job_data)
-
-    def cursor(self) -> RemoteCursor:
-        """Cursor over the result: the first batch is asked for at once, for its columns, the next ones as the rows
-        are read"""
-        first = self._get_batch(1)
-        return RemoteCursor(tuple(first.columns or ()), self._rows_from(first))
-
-    def _rows_from(self, batch: Batch) -> Generator[tuple]:
-        """Rows of `batch` then of the next batches, each one asked for once the previous one is read"""
-        while True:
-            yield from batch.rows
-
-            if batch.last:
-                return
-
-            batch = self._get_batch(batch.n + 1)
-
-    def _get_batch(self, n: int) -> Batch:
-        """Batch `n`, asked for again while the server answers it isn't ready yet"""
-        while True:
-            job_data = self._read_data(self._request("GET", f"/jobs/{self.id}/batches/{n}"))
-
-            if job_data[JobKey.STATUS] == JobStatus.PENDING:
-                continue
-
-            if job_data[JobKey.STATUS] != JobStatus.OK:
-                raise self._status_error(job_data)
-
-            try:
-                return Batch.decode(job_data)
-            except (KeyError, TypeError, ValueError) as e:
-                raise RemoteExecutionError(f"Unexpected batch {n} from {self._remote.id}", cause=e) from e
-
-    def _delete(self) -> None:
-        """Stops the job, or acknowledges its last batch. Never raises: the server abandons it anyway"""
-        if self.id is None:
-            return
-
-        try:
-            response = self._request("DELETE", f"/jobs/{self.id}", retry=False, stoppable=False)
-            if response.status_code not in (httpx2.codes.NO_CONTENT, httpx2.codes.NOT_FOUND):
-                log(f"Job {self.id} not deleted on {self._remote.id}: HTTP {response.status_code}", logging.DEBUG)
-        except RemoteError as e:
-            log(f"Job {self.id} not deleted on {self._remote.id}: {e}", logging.DEBUG)
-
-    # ------------------------------------------------------------------------------------------
-    # requests: authentication, retries and stop
-    # ------------------------------------------------------------------------------------------
-    @property
-    def _auth_headers(self) -> dict[str, str]:
-        """The job's token once created otherwise the remote's access token to create it"""
-        if self._job_token:
-            return {"Authorization": f"Bearer {self._job_token}"}
-        return self._remote.auth_headers
-
-    def _job_token_expired(self) -> bool:
-        """Whether the job's token has reached the end of its lifetime, or is about to"""
-        if not self._job_token:
-            return False
-        elapsed = time.monotonic() - self._started
-        return elapsed >= (JOB_MAX_DURATION - _JOB_DURATION_MARGIN).total_seconds()
-
-    def _request(
-        self, method: str, route: str, body: dict | None = None, retry: bool = True, stoppable: bool = True
-    ) -> httpx2.Response:
-        """Authenticated request: a 401 means the session ended, raised as RemoteAuthError, or the execution lasted
-        longer than JOB_MAX_DURATION, raised as RemoteExecutionError. When `retry`, a network error or a
-        _JOB_RETRIED_STATUSES status is retried with a growing delay for _JOB_RETRY_SECS. Raises RemoteStopped when
-        `stoppable` and should_stop says so, RemoteRequestError once the retries are exhausted."""
-
-        url = self._remote.address.build_url(route)
-        deadline = time.monotonic() + _JOB_RETRY_SECS
-        delay = 1.0
-
-        def wait_before_retry(secs: float) -> float:
-            """Waits `secs` then returns the next delay, doubled up to 10 s"""
-            self._wait_unless_stopped(secs)
-            return min(secs * 2, 10.0)
-
-        while True:
-            try:
-                response = self._send(method, url, body, stoppable)
-            except httpx2.RequestError as e:
-                if not retry or time.monotonic() + delay > deadline:
-                    msg = f"Connection to {self._remote.id} lost during the execution : {e}"
-                    log(msg, logging.WARNING)
-                    raise RemoteRequestError(msg, cause=e) from e
-
-                log(f"Request to {self._remote.id} failed, retried in {delay:g} s: {e}", logging.WARNING)
-                delay = wait_before_retry(delay)
-
-                continue
-
-            if response.status_code == httpx2.codes.UNAUTHORIZED:
-                if self._job_token_expired():
-                    hours = JOB_MAX_DURATION.total_seconds() / 3600
-                    msg = f"Execution on {self._remote.id} stopped: it lasted more than {hours:g} h, the maximum"
-                    raise RemoteExecutionError(msg)
-
-                # process can't sign in: only the UI's holds a refresh token, see Remote.ensure_session()
-                msg = f"Session on {self._remote.id} ended during the execution: sign in again and run it again"
-                raise RemoteAuthError(msg)
-
-            status = response.status_code
-            if not retry or status not in _JOB_RETRIED_STATUSES or time.monotonic() + delay > deadline:
-                return response
-
-            log(f"{self._remote.id} answered HTTP {status}, retried in {delay:g} s", logging.WARNING)
-            delay = wait_before_retry(delay)
-
-    def _send(self, method: str, url: str, body: dict | None, stoppable: bool) -> httpx2.Response:
-        """Sends the request: when `stoppable` from the worker thread, should_stop checked meanwhile"""
-        headers = self._auth_headers
-        if not stoppable:
-            return self._http_client.request(method, url, json=body, headers=headers)
-
-        future = self._worker.submit(self._http_client.request, method, url, json=body, headers=headers)
-        while True:
-            done, _not_done = wait({future}, timeout=_STOP_CHECK_SECS)
-            if done:
-                return future.result()
-            self._check_stop()
-
-    def _wait_unless_stopped(self, secs: float) -> None:
-        """Waits `secs`, raising RemoteStopped as soon as should_stop says so"""
-        end = time.monotonic() + secs
-        while (remaining := end - time.monotonic()) > 0:
-            self._check_stop()
-            time.sleep(min(remaining, _STOP_CHECK_SECS))
-
-    def _check_stop(self) -> None:
-        if self._should_stop():
-            raise RemoteStopped(f"Execution on {self._remote.id} stopped")
-
-    # ------------------------------------------------------------------------------------------
-    # responses
-    # ------------------------------------------------------------------------------------------
-    def _read_data(self, response: httpx2.Response) -> dict[str, Any]:
-        """Decoded JSON of a successful /jobs response. Raises RemoteHTTPStatusError for an error status, and
-        RemoteExecutionError for a job the server doesn't know anymore or a body that isn't a /jobs response."""
-        try:
-            response.raise_for_status()
-        except httpx2.HTTPStatusError as e:
-            if (https_error := https_required_error(self._remote.id, e.response)) is not None:
-                raise https_error from e
-            if e.response.status_code == httpx2.codes.NOT_FOUND and self.id is not None:
-                msg = f"Execution lost by {self._remote.id}: the server restarted, or the job was abandoned"
-                raise RemoteExecutionError(msg, cause=e) from e
-
-            raise RemoteHTTPStatusError(detail_from_response(e.response, str(e)), cause=e) from e
-
-        try:
-            job_data = response.json()
-        except ValueError as e:  # e.g. a page of a proxy
-            raise RemoteExecutionError(f"Unexpected response from {self._remote.id}", cause=e) from e
-
-        if not isinstance(job_data, dict) or JobKey.STATUS not in job_data:
-            raise RemoteExecutionError(f"Unexpected response from {self._remote.id}")
-
-        return job_data
-
-    def _status_error(self, job_data: dict[str, Any]) -> RemoteExecutionError:
-        """Error of a JobStatus.ERROR or JobStatus.CANCELLED response"""
-        if job_data[JobKey.STATUS] == JobStatus.ERROR:
-            error = job_data.get(JobKey.ERROR) or {}
-            return RemoteExecutionError(f"{error.get('type')}: {error.get('message')}")
-
-        return RemoteExecutionError(f"Execution {job_data[JobKey.STATUS]} on {self._remote.id}")
-
-
-class RemoteCursor:
-    """Wraps the row iterator from RemoteServer.execute() with the columns already parsed out.
-    Lets QueryExecute read `.description` the same way as a local cursor's `.description`"""
-
-    def __init__(self, col_names: tuple[str, ...], rows: Generator[tuple]) -> None:
-        self._col_names: tuple[str, ...] = col_names
-        self._rows: Generator[tuple] = rows
-
-    def __iter__(self) -> Generator[tuple]:
-        return self._rows
-
-    @property
-    def description(self) -> tuple[Any, ...]:
-        """Describes columns the same way a local cursor's `.description` would.
-        Only column names are available - other fields are always None."""
-        return tuple((col_name, None, None, None, None, None, None) for col_name in self._col_names)

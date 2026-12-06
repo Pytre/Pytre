@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from Pytre_Core.context import AppContext, UserContext
-from Pytre_Core.remotes import RemoteError, RemoteServer
+from Pytre_Core.remote_http import RemoteError
+from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.servers import Servers, Server
 from Pytre_Core.users import User
 from Pytre_Core.sql_query.file_parser import FileParser

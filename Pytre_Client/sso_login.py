@@ -8,7 +8,8 @@ from tkinter import Event, ttk, messagebox
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
-from Pytre_Core.remotes import Remote, RemoteInsecureChannelError
+from Pytre_Core.remote_http import RemoteInsecureChannelError
+from Pytre_Core.remotes import Remote
 from Pytre_Core.sso import LoopbackListener, SsoLoginCancelled, SsoLoginError, login_via_browser
 
 
@@ -141,7 +142,7 @@ def prompt_sso_login(
 
 
 if __name__ == "__main__":
-    from Pytre_Core.remotes import RemoteAddress
+    from Pytre_Core.remote_address import RemoteAddress
 
     root = tk.Tk()
     # root.withdraw()

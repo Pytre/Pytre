@@ -7,7 +7,9 @@ from typing import Any
 
 from Pytre_Core import users, logs_user
 from Pytre_Core.context import AppContext, UserContext
-from Pytre_Core.remotes import RemoteCursor, RemoteError, RemoteRequestError, RemoteServer, RemoteStopped
+from Pytre_Core.remote_http import RemoteError, RemoteRequestError, RemoteStopped
+from Pytre_Core.remote_job import RemoteCursor
+from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.servers import Server
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg

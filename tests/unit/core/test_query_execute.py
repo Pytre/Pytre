@@ -12,13 +12,13 @@ from unittest.mock import Mock, patch, MagicMock
 import pymssql
 
 from Pytre_Core.context import AppContext, AppMode
-from Pytre_Core.remotes import (
-    RemoteCursor,
+from Pytre_Core.remote_http import (
     RemoteExecutionError,
     RemoteHTTPStatusError,
     RemoteRequestError,
     RemoteStopped,
 )
+from Pytre_Core.remote_job import RemoteCursor
 from Pytre_Core.sql_query.query_drivers_client import ServerConnectionError
 from Pytre_Core.sql_query.query_execute import QueryExecute
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg

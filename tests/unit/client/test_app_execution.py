@@ -18,7 +18,7 @@ import Pytre_Client.app_execution as app_execution_module
 from Pytre_Client.app_execution import PROCESS_WAIT_TRIES, TIMER_TAG, QueryExecution
 from Pytre_Core import utils
 from Pytre_Core.context import AppMode
-from Pytre_Core.remotes import RemoteAuthError, RemoteRequestError, RemoteSsoRequiredError
+from Pytre_Core.remote_http import RemoteAuthError, RemoteRequestError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 
 pytestmark = pytest.mark.unit

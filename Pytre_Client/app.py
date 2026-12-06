@@ -17,7 +17,8 @@ from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_m
 from Pytre_Core.credentials import secret_key_available
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.old_files import delete_files, list_old_files
-from Pytre_Core.remotes import Remote, RemoteServer, RemoteAuthError, RemoteSsoRequiredError
+from Pytre_Core.remote_http import RemoteAuthError, RemoteSsoRequiredError
+from Pytre_Core.remotes import Remote, RemoteServer
 from Pytre_Core.servers import Server
 from Pytre_Core.updater import Updater
 from Pytre_Core.user_prefs import PrefEnum

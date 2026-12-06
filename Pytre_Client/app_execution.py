@@ -14,7 +14,7 @@ from typing import Any, Protocol
 from Pytre_Core import utils
 from Pytre_Core.context import AppMode
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
-from Pytre_Core.remotes import RemoteAuthError, RemoteError, RemoteSsoRequiredError
+from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 from Pytre_Core.sql_query.execution_runner import ExecutionRunner
 from Pytre_Core.sql_query.query import Query

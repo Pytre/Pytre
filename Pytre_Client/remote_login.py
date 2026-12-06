@@ -1,6 +1,7 @@
 import tkinter as tk
 
-from Pytre_Core.remotes import Remote, RemoteAddress
+from Pytre_Core.remote_address import RemoteAddress
+from Pytre_Core.remotes import Remote
 
 from Pytre_Client.LoginDialog import LoginDialog
 

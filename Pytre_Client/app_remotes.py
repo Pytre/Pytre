@@ -9,16 +9,9 @@ from collections.abc import Iterator
 
 from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME
-from Pytre_Core.remotes import (
-    MANAGED_FIELDS,
-    Remotes,
-    Remote,
-    RemoteAddress,
-    RemoteAuthError,
-    RemoteError,
-    RemoteSsoRequiredError,
-    plain_http_allowed,
-)
+from Pytre_Core.remote_address import MANAGED_FIELDS, RemoteAddress
+from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteSsoRequiredError
+from Pytre_Core.remotes import Remotes, Remote, plain_http_allowed
 from Pytre_Core.users import AuthType
 
 import Pytre_Client.ui_utils as ui_utils

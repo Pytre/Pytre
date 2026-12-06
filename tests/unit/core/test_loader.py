@@ -8,10 +8,10 @@ from typing import cast
 from unittest.mock import Mock
 
 from Pytre_Core.context import UserContext
+from Pytre_Core.remote_address import RemoteAddress
+from Pytre_Core.remote_http import RemoteRequestError
 from Pytre_Core.remotes import Remote
 from Pytre_Core.remotes import RemoteServer
-from Pytre_Core.remotes import RemoteAddress
-from Pytre_Core.remotes import RemoteRequestError
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.sql_query.query import Query
 import Pytre_Core.sql_query.loader as loader

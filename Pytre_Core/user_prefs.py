@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import re
+import warnings
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -85,7 +86,9 @@ class DisplayFormat:
 
         try:
             formatted = test_date.strftime(date_format)
-            parsed = datetime.strptime(formatted, date_format)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)  # a format without a year is refused below:
+                parsed = datetime.strptime(formatted, date_format)  # no need for Python's warning
             if parsed.date() != test_date.date():
                 raise ValueError(f"Invalid date format: '{date_format}' does not round-trip")
         except ValueError as e:

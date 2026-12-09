@@ -4,8 +4,6 @@ Tests for Pytre_Server/master_key.py
 
 from unittest.mock import Mock
 
-import keyring
-import keyring.errors
 import pytest
 
 from Pytre_Server.master_key import (

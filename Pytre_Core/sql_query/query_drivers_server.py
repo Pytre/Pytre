@@ -210,7 +210,7 @@ class _PymssqlResult:
         try:
             if not self._exhausted:
                 self._conn._conn.cancel()  # stops the query on SQL Server - pymssql only exposes it on _conn
-        except (pymssql.Error, pymssql._mssql.MSSQLException):  # _conn raises _mssql errors, not pymssql ones
+        except pymssql.Error, pymssql._mssql.MSSQLException:  # _conn raises _mssql errors, not pymssql ones
             pass  # closing anyway
         finally:
             self._conn.close()

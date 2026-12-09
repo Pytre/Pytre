@@ -432,6 +432,7 @@ def test_from_result_none(converter):
 @pytest.mark.unit
 def test_from_result_unknown_type(converter):
     """Unknown types should convert to string"""
+
     class CustomClass:
         def __str__(self):
             return "custom"

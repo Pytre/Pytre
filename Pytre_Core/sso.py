@@ -168,16 +168,16 @@ def login_via_browser(
     state = new_token()
     code_verifier = new_token()
     code_challenge = create_s256_code_challenge(code_verifier)
-    build_url = lambda route: server_url.rstrip("/") + route
+    base_url = server_url.rstrip("/")
 
-    _check_https_not_required(server_url, build_url("/auth-methods"))
+    _check_https_not_required(server_url, f"{base_url}/auth-methods")
 
     listener = LoopbackListener(timeout_secs=timeout_secs)
     if on_listener_ready is not None:
         on_listener_ready(listener)
 
     params = {"port": listener.port, "state": state, "code_challenge": code_challenge}
-    start_url = build_url(f"/login/sso/start?{urlencode(params)}")
+    start_url = f"{base_url}/login/sso/start?{urlencode(params)}"
     open_browser(start_url)
 
     result = listener.wait_for_result()
@@ -191,7 +191,7 @@ def login_via_browser(
 
     try:
         response = httpx2.post(
-            url=build_url(f"/login/sso/token"),
+            url=f"{base_url}/login/sso/token",
             json={"code": result.code, "code_verifier": code_verifier},
             timeout=10,
         )

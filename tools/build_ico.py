@@ -34,7 +34,7 @@ def _pixels(source: Path, size: int) -> bytes:
 def _bmp_image(rgba: bytes, size: int) -> bytes:
     """Image of an icon in BMP format: header of twice the height (the image then its mask), 32-bit BGRA pixels rows
     from the bottom, then the 1-bit mask of the transparent pixels, each row padded to 4 bytes"""
-    rows = [rgba[y * size * 4:(y + 1) * size * 4] for y in range(size)][::-1]  # from the bottom
+    rows = [rgba[y * size * 4 : (y + 1) * size * 4] for y in range(size)][::-1]  # from the bottom
     pixels = b"".join(bytes(row[i + c] for i in range(0, len(row), 4) for c in (2, 1, 0, 3)) for row in rows)
 
     mask_row_bytes = (size + 31) // 32 * 4

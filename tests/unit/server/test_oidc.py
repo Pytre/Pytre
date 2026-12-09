@@ -84,8 +84,8 @@ def _provider(**overrides) -> OidcProvider:
 def _oidc_providers(*providers: OidcProvider) -> OidcProviders:
     mock = Mock(spec=OidcProviders)
     mock.get_all_providers.return_value = {p.issuer: p for p in providers}
-    mock.get_usable_providers.side_effect = lambda public_base_url, reload=False: (
-        OidcProviders.get_usable_providers(mock, public_base_url, reload)
+    mock.get_usable_providers.side_effect = lambda public_base_url, reload=False: OidcProviders.get_usable_providers(
+        mock, public_base_url, reload
     )
     return mock
 
@@ -802,7 +802,7 @@ def test_link_user_with_a_pre_assigned_provider_rejects_another_provider(users, 
 
 
 def test_link_user_without_any_link_accepts_any_provider(users):
-    """"Any" provider in the admin form: the first login through whichever provider links the account"""
+    """ "Any" provider in the admin form: the first login through whichever provider links the account"""
     other_issuer = "https://other-idp.example.com"
     _oidc_user(users, "sso_user")
 
@@ -912,7 +912,9 @@ async def test_verify_still_active_is_a_noop_when_last_verified_is_recent(users,
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="rt",
             last_verified=datetime.now(timezone.utc) - timedelta(minutes=5),
         ),
     )
@@ -928,7 +930,9 @@ async def test_verify_still_active_calls_the_idp_when_overdue(users, oauth_clien
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="rt",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
         ),
     )
@@ -951,7 +955,9 @@ async def test_verify_still_active_calls_the_idp_when_never_verified(users, oaut
 
 
 @pytest.mark.anyio
-async def test_verify_still_active_rotates_refresh_token_and_bumps_last_verified_on_success(users, oauth_client_factory):
+async def test_verify_still_active_rotates_refresh_token_and_bumps_last_verified_on_success(
+    users, oauth_client_factory
+):
     original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
     user = _oidc_user(
         users,
@@ -974,7 +980,9 @@ async def test_verify_still_active_keeps_old_refresh_token_if_idp_omits_one(user
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="old-rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="old-rt",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
         ),
     )
@@ -1028,7 +1036,9 @@ async def test_verify_still_active_rejects_a_network_error_beyond_the_grace_wind
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="rt",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=25),
         ),
     )
@@ -1039,7 +1049,9 @@ async def test_verify_still_active_rejects_a_network_error_beyond_the_grace_wind
 
 
 @pytest.mark.anyio
-async def test_verify_still_active_rejects_without_contacting_the_idp_when_no_refresh_token(users, oauth_client_factory):
+async def test_verify_still_active_rejects_without_contacting_the_idp_when_no_refresh_token(
+    users, oauth_client_factory
+):
     user = _oidc_user(users, oidc_link=OidcLink(issuer=ISSUER, sub="sub-1", refresh_token=""))
 
     with pytest.raises(OidcReverifyError):
@@ -1049,7 +1061,9 @@ async def test_verify_still_active_rejects_without_contacting_the_idp_when_no_re
 
 
 @pytest.mark.anyio
-async def test_verify_still_active_rejects_without_contacting_the_idp_when_oidc_link_is_none(users, oauth_client_factory):
+async def test_verify_still_active_rejects_without_contacting_the_idp_when_oidc_link_is_none(
+    users, oauth_client_factory
+):
     user = _oidc_user(users)  # oidc_link stays None
 
     with pytest.raises(OidcReverifyError):
@@ -1063,7 +1077,9 @@ async def test_verify_still_active_rejects_when_provider_is_missing(users, oauth
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="rt",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
         ),
     )
@@ -1081,7 +1097,9 @@ async def test_verify_still_active_rejects_when_provider_is_disabled(users, oaut
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="rt",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
         ),
     )
@@ -1114,7 +1132,9 @@ async def test_verify_still_active_rejects_a_discovery_failure_beyond_the_grace_
     user = _oidc_user(
         users,
         oidc_link=OidcLink(
-            issuer=ISSUER, sub="sub-1", refresh_token="rt",
+            issuer=ISSUER,
+            sub="sub-1",
+            refresh_token="rt",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=25),
         ),
     )

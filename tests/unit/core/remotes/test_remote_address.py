@@ -125,12 +125,14 @@ def test_remote_address_from_dict_generates_uuid_when_missing():
 def test_remote_address_from_dict_preserves_given_uuid():
     """Regression: save()/load() rely on the uuid surviving a to_dict()/from_dict() round
     trip unchanged - a missing or regenerated uuid breaks identity across a reload."""
-    remote = RemoteAddress.from_dict({
-        "uuid": "550e8400-e29b-41d4-a716-446655440000",
-        "url": "http://a",
-        "port": 8000,
-        "username": "alice",
-    })
+    remote = RemoteAddress.from_dict(
+        {
+            "uuid": "550e8400-e29b-41d4-a716-446655440000",
+            "url": "http://a",
+            "port": 8000,
+            "username": "alice",
+        }
+    )
 
     assert remote.uuid == "550e8400-e29b-41d4-a716-446655440000"
 
@@ -161,12 +163,14 @@ def test_description_for_ui_returns_description_when_set():
 
 @pytest.mark.unit
 def test_remote_address_from_dict_keeps_provided_description():
-    remote = RemoteAddress.from_dict({
-        "url": "http://example.com",
-        "port": 8000,
-        "username": "alice",
-        "description": "Prod",
-    })
+    remote = RemoteAddress.from_dict(
+        {
+            "url": "http://example.com",
+            "port": 8000,
+            "username": "alice",
+            "description": "Prod",
+        }
+    )
 
     assert remote.description == "Prod"
 
@@ -190,12 +194,14 @@ def test_remote_address_from_dict_defaults_allow_unsecure_channel_to_false():
 def test_remote_address_from_dict_accepts_native_bool_allow_unsecure_channel(value):
     """The value read from Pytre_Remotes.json (via json.load()) is already a real bool -
     must be preserved as-is, not just treated as truthy/falsy."""
-    remote = RemoteAddress.from_dict({
-        "url": "http://a",
-        "port": 8000,
-        "username": "alice",
-        "allow_unsecure_channel": value,
-    })
+    remote = RemoteAddress.from_dict(
+        {
+            "url": "http://a",
+            "port": 8000,
+            "username": "alice",
+            "allow_unsecure_channel": value,
+        }
+    )
 
     assert remote.allow_unsecure_channel is value
 
@@ -209,12 +215,14 @@ def test_remote_address_from_dict_parses_string_allow_unsecure_channel_case_inse
     """Regression: a csv-imported value is always a string - a naive truthy check would treat
     the string "false" (or "0") as truthy, same class of bug already hit with
     ServerField.TRUST_CERTIFICATE - only the case-insensitive text "true" must parse as True."""
-    remote = RemoteAddress.from_dict({
-        "url": "http://a",
-        "port": 8000,
-        "username": "alice",
-        "allow_unsecure_channel": value,
-    })
+    remote = RemoteAddress.from_dict(
+        {
+            "url": "http://a",
+            "port": 8000,
+            "username": "alice",
+            "allow_unsecure_channel": value,
+        }
+    )
 
     assert remote.allow_unsecure_channel is expected
 

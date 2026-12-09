@@ -1058,7 +1058,7 @@ def verify_password(password: str, password_hash: str) -> bool:
     hash_to_use = password_hash or get_dummy_hash()
     try:
         return _HASHER.verify(hash_to_use, password)
-    except (VerifyMismatchError, InvalidHash):
+    except VerifyMismatchError, InvalidHash:
         return False
 
 
@@ -1078,7 +1078,7 @@ def load_oidc_link(json_dumps: str) -> OidcLink | None:
 
     try:
         oidc_link = OidcLink.from_dict(json_loads)
-    except (ValueError, AttributeError, TypeError):
+    except ValueError, AttributeError, TypeError:
         err_msg = f"OIDC link load error from '{json_loads}'"
         log(err_msg, logging.WARNING)
         return

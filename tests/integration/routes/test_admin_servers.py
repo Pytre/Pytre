@@ -103,7 +103,9 @@ def test_create_server_is_logged_with_the_admin_username(isolated_admin_client, 
 
     [record] = audit_records(caplog, "server.create")
     assert record.levelno == logging.INFO
-    assert record.message.startswith(f"Server 'logged_server' created by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}")
+    assert record.message.startswith(
+        f"Server 'logged_server' created by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}"
+    )
     assert audit_fields(record)["actor"] == TEST_USERNAME
     assert audit_fields(record)["target"] == "logged_server"
 
@@ -180,7 +182,15 @@ def test_create_server_blank_id_reports_error(isolated_admin_client):
     check - the form is re-rendered with that message."""
     response = isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "", "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "",
+            "description": "",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
     )
     assert response.status_code == 200
     match = re.search(r'<p class="error form-error">(.*?)</p>', response.text)
@@ -191,13 +201,29 @@ def test_create_server_blank_id_reports_error(isolated_admin_client):
 def test_create_server_duplicate_id_reports_error(isolated_admin_client):
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "dup_server", "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "dup_server",
+            "description": "",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
 
     response = isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "dup_server", "description": "Second", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "dup_server",
+            "description": "Second",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
     )
     assert response.status_code == 200
     assert "<form" in response.text  # re-rendered form, not a redirect
@@ -209,7 +235,15 @@ def test_create_server_duplicate_id_reports_error(isolated_admin_client):
 def test_edit_server_updates_fields(isolated_admin_client):
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "edit_me", "description": "Before", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "edit_me",
+            "description": "Before",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
     list_page = isolated_admin_client.get("/admin/servers")
@@ -305,7 +339,9 @@ def test_edit_server_preserves_password_when_field_left_blank(isolated_admin_cli
 
 
 def test_edit_unknown_uuid_redirects_to_list_with_error(isolated_admin_client):
-    response = isolated_admin_client.get("/admin/servers/00000000-0000-0000-0000-000000000000/edit", follow_redirects=False)
+    response = isolated_admin_client.get(
+        "/admin/servers/00000000-0000-0000-0000-000000000000/edit", follow_redirects=False
+    )
     assert response.status_code == 303
     assert response.headers["location"] == "/admin/servers?error=Server+not+found"
 
@@ -313,7 +349,15 @@ def test_edit_unknown_uuid_redirects_to_list_with_error(isolated_admin_client):
 def test_delete_single_server(isolated_admin_client):
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "delete_me", "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "delete_me",
+            "description": "",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
     list_page = isolated_admin_client.get("/admin/servers")
@@ -354,16 +398,22 @@ def test_delete_single_server_is_logged_with_the_admin_username(isolated_admin_c
     with caplog.at_level(logging.INFO):
         isolated_admin_client.post(f"/admin/servers/{uuid}/delete")
 
-    assert any(
-        f"Server 'delete_me_logged' deleted by admin '{TEST_USERNAME}'" in r.message for r in caplog.records
-    )
+    assert any(f"Server 'delete_me_logged' deleted by admin '{TEST_USERNAME}'" in r.message for r in caplog.records)
 
 
 def test_bulk_delete_removes_all_selected(isolated_admin_client):
     for server_id in ("bulk_a", "bulk_b"):
         isolated_admin_client.post(
             "/admin/servers/new",
-            data={"id": server_id, "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+            data={
+                "id": server_id,
+                "description": "",
+                "login": "",
+                "password": "",
+                "type": "SQL Server",
+                "login_timeout": "60",
+                "timeout": "300",
+            },
             follow_redirects=False,
         )
     list_page = isolated_admin_client.get("/admin/servers")
@@ -385,7 +435,15 @@ def test_bulk_delete_is_logged_per_server_with_the_admin_username(isolated_admin
     for server_id in ("bulk_log_a", "bulk_log_b"):
         isolated_admin_client.post(
             "/admin/servers/new",
-            data={"id": server_id, "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+            data={
+                "id": server_id,
+                "description": "",
+                "login": "",
+                "password": "",
+                "type": "SQL Server",
+                "login_timeout": "60",
+                "timeout": "300",
+            },
         )
     list_page = isolated_admin_client.get("/admin/servers")
     uuid_a = _find_uuid(list_page.text, "bulk_log_a")
@@ -405,7 +463,15 @@ def test_bulk_delete_is_logged_per_server_with_the_admin_username(isolated_admin
 def test_bulk_delete_reports_partial_failure(isolated_admin_client):
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "bulk_real", "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "bulk_real",
+            "description": "",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
     list_page = isolated_admin_client.get("/admin/servers")
@@ -461,7 +527,15 @@ def test_reload_servers_picks_up_a_change_made_outside_the_webui(isolated_admin_
     servers_list()'s default get_all_servers() call doesn't reload from disk on its own."""
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "outside_edit", "description": "Before", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "outside_edit",
+            "description": "Before",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
 
@@ -484,7 +558,15 @@ def test_reload_servers_picks_up_a_change_made_outside_the_webui(isolated_admin_
 def test_save_server_resets_the_cached_connection_for_that_server(isolated_admin_client):
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "edit_conn", "description": "Before", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "edit_conn",
+            "description": "Before",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
     list_page = isolated_admin_client.get("/admin/servers")
@@ -497,7 +579,15 @@ def test_save_server_resets_the_cached_connection_for_that_server(isolated_admin
 
     isolated_admin_client.post(
         f"/admin/servers/{uuid}/edit",
-        data={"id": "edit_conn", "description": "After", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "edit_conn",
+            "description": "After",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
 
@@ -556,7 +646,15 @@ def test_saved_max_concurrency_applies_to_the_next_executions_at_once(isolated_a
 def test_delete_server_resets_the_cached_connection_for_that_server(isolated_admin_client):
     isolated_admin_client.post(
         "/admin/servers/new",
-        data={"id": "delete_conn", "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": "delete_conn",
+            "description": "",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
     list_page = isolated_admin_client.get("/admin/servers")
@@ -576,7 +674,15 @@ def test_bulk_delete_resets_cached_connections_for_each_deleted_server(isolated_
     for server_id in ("bulk_conn_a", "bulk_conn_b"):
         isolated_admin_client.post(
             "/admin/servers/new",
-            data={"id": server_id, "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+            data={
+                "id": server_id,
+                "description": "",
+                "login": "",
+                "password": "",
+                "type": "SQL Server",
+                "login_timeout": "60",
+                "timeout": "300",
+            },
             follow_redirects=False,
         )
     list_page = isolated_admin_client.get("/admin/servers")

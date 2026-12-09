@@ -662,7 +662,7 @@ class Remote:
         Set `reload` to False to skips re-reading `remotes_dict` from disk - safe only when
         url/port/username aren't changing (e.g. to persist a new refresh token)."""
         if self.remotes is None:
-            err_msg = f"Can't save remote without a remotes collection set"
+            err_msg = "Can't save remote without a remotes collection set"
             log(err_msg, logging.ERROR)
             raise RuntimeError(err_msg)
 
@@ -688,7 +688,7 @@ class Remote:
     def delete(self) -> bool:
         """Delete remotes matching id (case insensitive) from preferences"""
         if self.remotes is None:
-            err_msg = f"Can't delete remote without a remotes collection set"
+            err_msg = "Can't delete remote without a remotes collection set"
             log(err_msg, logging.ERROR)
             raise RuntimeError(err_msg)
 

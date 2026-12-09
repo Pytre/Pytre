@@ -147,7 +147,9 @@ def test_import_is_audited_for_each_user_it_created_or_updated_then_summed_up(is
     assert audit_fields(update)["changes"] == {"display_name": ["Test User", "Renamed"]}
     assert "(CSV import)" in update.message
     [summary] = audit_records(caplog, "user.import")
-    assert summary.message == f"Users imported by admin '{TEST_USERNAME}' (1 created, 1 updated) from {TESTCLIENT_HOST}"
+    assert (
+        summary.message == f"Users imported by admin '{TEST_USERNAME}' (1 created, 1 updated) from {TESTCLIENT_HOST}"
+    )
 
 
 def test_import_making_a_user_admin_is_audited_as_a_warning(isolated_admin_client, caplog):

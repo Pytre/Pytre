@@ -3,5 +3,8 @@ line-length = 119
 
 [tool.ruff]
 line-length = 119
+target-version = "py314"
 extend-exclude = [".env"]
 
+[tool.ruff.format]
+preview = false

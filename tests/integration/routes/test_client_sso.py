@@ -61,9 +61,7 @@ def _run_full_login(isolated_client, fake_token_exchange: TokenExchangeState):
     code_verifier, code_challenge = _code_verifier_and_challenge()
     _start, state_token = _start_client_sso(isolated_client, fake_token_exchange, code_challenge)
 
-    callback = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    callback = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
     query = parse_qs(urlparse(callback.headers["location"]).query)
     return query["code"][0], query["state"][0], code_verifier
 
@@ -245,9 +243,7 @@ def test_sso_callback_rejects_a_non_oidc_user_with_a_loopback_error(
     _code_verifier, code_challenge = _code_verifier_and_challenge()
     _start, state_token = _start_client_sso(isolated_client, fake_token_exchange, code_challenge)
 
-    response = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    response = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
 
     assert response.status_code == 303
     location = response.headers["location"]

@@ -694,7 +694,7 @@ class RemoteDialog(tk.Toplevel):
             if sso_required:
                 prompt_sso_login(self, remote, on_done=lambda _: self._abandon_and_close())
             elif invalid_credentials:
-                prompt = f"Login ou mot de passe invalide.\nCorriger le pour pouvoir vous connecter :"
+                prompt = "Login ou mot de passe invalide.\nCorriger le pour pouvoir vous connecter :"
                 if prompt_remote_credentials(remote, parent=self, prompt=prompt, save=False):
                     self._save_and_test(remote, retry=True)  # retry with new credentials
                 else:

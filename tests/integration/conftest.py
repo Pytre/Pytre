@@ -157,7 +157,9 @@ def _ensure_container(
     if shutil.which("docker") is None:
         return False
 
-    container_exists = subprocess.run(["docker", "inspect", container], capture_output=True, check=False).returncode == 0
+    container_exists = (
+        subprocess.run(["docker", "inspect", container], capture_output=True, check=False).returncode == 0
+    )
 
     if container_exists:
         subprocess.run(["docker", "start", container], check=False)

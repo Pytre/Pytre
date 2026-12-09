@@ -10,13 +10,13 @@ import shutil
 
 import pytest
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 
 from pykeepass.group import Group
 
 import Pytre_Core.kee as kee_module
 from Pytre_Core.app_folders import get_resources_folder
-from Pytre_Core.kee import Kee, KEE_FILE, BLANK_FILE, BLANK_PWD
+from Pytre_Core.kee import Kee, BLANK_FILE, BLANK_PWD
 
 
 # ================================================================================
@@ -114,14 +114,12 @@ def test_open_db_opens_existing_database(mock_pykeepass, mock_credentials):
 @pytest.mark.skip(reason="Requires complex mocking of database creation flow")
 def test_open_db_creates_database_if_missing(mock_pykeepass, mock_credentials):
     """_open_db should create new database if file not found"""
-    from pykeepass.exceptions import CredentialsError
-
     with patch("Pytre_Core.kee.PyKeePass") as MockPyKeePass:
         # First call raises FileNotFoundError, second call succeeds
         MockPyKeePass.side_effect = [FileNotFoundError, mock_pykeepass]
 
         with patch.object(Kee, "create_db") as mock_create_db:
-            kee = Kee(password="test_password")
+            Kee(password="test_password")
 
             # Verify: create_db was called
             assert mock_create_db.called
@@ -536,12 +534,11 @@ def test_pwd_change_does_nothing_if_same_password(mock_pykeepass, mock_credentia
 
         assert kee.password == "test_password"
         assert not mock_pykeepass.save.called
+        mock_pwd_change.assert_not_called()
 
 
 @pytest.mark.unit
-def test_pwd_change_rekeys_and_saves_even_if_password_looks_unchanged_when_forced(
-    mock_pykeepass, mock_credentials
-):
+def test_pwd_change_rekeys_and_saves_even_if_password_looks_unchanged_when_forced(mock_pykeepass, mock_credentials):
     """Regression: create_db() opens the blank template (real password BLANK_PWD) then calls
     pwd_change(target_password, force_save=True) - self.password may already equal
     target_password at that point (e.g. an explicit master key passed to Kee()), even though

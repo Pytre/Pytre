@@ -224,7 +224,7 @@ def query_ignore_hash_set(
         now = datetime.now(timezone.utc)
         if new_datetime <= now:
             return _clear_hash_exemption(request, state, file_id, admin_username)
-    except (ValueError, OverflowError, OSError):
+    except ValueError, OverflowError, OSError:
         return RedirectResponse(url="/admin/queries?error=Invalid+date", status_code=status.HTTP_303_SEE_OTHER)
 
     # Check if new exemption is different from current to decide if it needs to be saved

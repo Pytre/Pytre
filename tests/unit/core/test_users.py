@@ -1974,12 +1974,14 @@ def test_csv_import_never_treats_the_oidc_link_column_as_a_password(tmp_path, mo
 def test_csv_import_does_not_rewrite_an_unchanged_oidc_link(tmp_path, mock_kee):
     """csv_import() only writes the oidc link back when something actually changed - submitting
     the same issuer+sub must not touch refresh_token/last_verified at all."""
-    existing = json.dumps({
-        "issuer": "https://idp.example.com",
-        "sub": "sub-abc",
-        "refresh_token": "rt-keep",
-        "last_verified": "2026-01-01T00:00:00+00:00",
-    })
+    existing = json.dumps(
+        {
+            "issuer": "https://idp.example.com",
+            "sub": "sub-abc",
+            "refresh_token": "rt-keep",
+            "last_verified": "2026-01-01T00:00:00+00:00",
+        }
+    )
     entry = Mock()
     entry.username = "existinguser"
     entry.password = ""
@@ -2005,12 +2007,14 @@ def test_csv_import_does_not_rewrite_an_unchanged_oidc_link(tmp_path, mock_kee):
 
 @pytest.mark.unit
 def test_csv_import_resets_refresh_token_when_the_sub_changes(tmp_path, mock_kee):
-    existing = json.dumps({
-        "issuer": "https://idp.example.com",
-        "sub": "sub-old",
-        "refresh_token": "rt-stale",
-        "last_verified": "2026-01-01T00:00:00+00:00",
-    })
+    existing = json.dumps(
+        {
+            "issuer": "https://idp.example.com",
+            "sub": "sub-old",
+            "refresh_token": "rt-stale",
+            "last_verified": "2026-01-01T00:00:00+00:00",
+        }
+    )
     entry = Mock()
     entry.username = "existinguser"
     entry.password = ""
@@ -2043,12 +2047,14 @@ def test_csv_import_resets_refresh_token_when_the_sub_changes(tmp_path, mock_kee
 def test_csv_import_resets_refresh_token_when_the_issuer_changes(tmp_path, mock_kee):
     """A different issuer with the same sub is still treated as a brand new link - a sub recycled
     by a different IdP must never inherit the old link's refresh_token."""
-    existing = json.dumps({
-        "issuer": "https://old-idp.example.com",
-        "sub": "sub-abc",
-        "refresh_token": "rt-stale",
-        "last_verified": "2026-01-01T00:00:00+00:00",
-    })
+    existing = json.dumps(
+        {
+            "issuer": "https://old-idp.example.com",
+            "sub": "sub-abc",
+            "refresh_token": "rt-stale",
+            "last_verified": "2026-01-01T00:00:00+00:00",
+        }
+    )
     entry = Mock()
     entry.username = "existinguser"
     entry.password = ""
@@ -2083,12 +2089,14 @@ def test_csv_import_resets_refresh_token_when_the_issuer_changes(tmp_path, mock_
 def test_csv_import_ignores_a_blank_sub_for_an_already_linked_issuer(tmp_path, mock_kee):
     """Regression guard: an explicit "" sub for the already-linked issuer must be a no-op - not an
     accidental unlink, and not a wipe of refresh_token/last_verified."""
-    existing = json.dumps({
-        "issuer": "https://idp.example.com",
-        "sub": "sub-real",
-        "refresh_token": "rt-real",
-        "last_verified": "2026-01-01T00:00:00+00:00",
-    })
+    existing = json.dumps(
+        {
+            "issuer": "https://idp.example.com",
+            "sub": "sub-real",
+            "refresh_token": "rt-real",
+            "last_verified": "2026-01-01T00:00:00+00:00",
+        }
+    )
     entry = Mock()
     entry.username = "existinguser"
     entry.password = ""
@@ -2113,12 +2121,14 @@ def test_csv_import_ignores_a_blank_sub_for_an_already_linked_issuer(tmp_path, m
 
 @pytest.mark.unit
 def test_csv_import_without_the_oidc_link_column_leaves_existing_link_untouched(tmp_path, mock_kee):
-    existing = json.dumps({
-        "issuer": "https://idp.example.com",
-        "sub": "sub-abc",
-        "refresh_token": "rt-keep",
-        "last_verified": "",
-    })
+    existing = json.dumps(
+        {
+            "issuer": "https://idp.example.com",
+            "sub": "sub-abc",
+            "refresh_token": "rt-keep",
+            "last_verified": "",
+        }
+    )
     entry = Mock()
     entry.username = "existinguser"
     entry.password = ""
@@ -2142,12 +2152,14 @@ def test_csv_import_without_the_oidc_link_column_leaves_existing_link_untouched(
 def test_csv_import_ignores_a_blank_oidc_link_cell(tmp_path, mock_kee):
     """A blank cell (as opposed to the column being entirely absent from the row) must also
     preserve any existing link, same as the password column's own blank-means-preserve rule."""
-    existing = json.dumps({
-        "issuer": "https://idp.example.com",
-        "sub": "sub-abc",
-        "refresh_token": "rt-keep",
-        "last_verified": "",
-    })
+    existing = json.dumps(
+        {
+            "issuer": "https://idp.example.com",
+            "sub": "sub-abc",
+            "refresh_token": "rt-keep",
+            "last_verified": "",
+        }
+    )
     entry = Mock()
     entry.username = "existinguser"
     entry.password = ""
@@ -2169,12 +2181,14 @@ def test_csv_import_ignores_a_blank_oidc_link_cell(tmp_path, mock_kee):
 
 @pytest.mark.unit
 def test_csv_export_never_includes_the_refresh_token(mock_kee, tmp_path):
-    stored = json.dumps({
-        "issuer": "https://idp.example.com",
-        "sub": "sub-abc",
-        "refresh_token": "super-secret-rt",
-        "last_verified": "2026-01-01T00:00:00+00:00",
-    })
+    stored = json.dumps(
+        {
+            "issuer": "https://idp.example.com",
+            "sub": "sub-abc",
+            "refresh_token": "super-secret-rt",
+            "last_verified": "2026-01-01T00:00:00+00:00",
+        }
+    )
     entry = Mock()
     entry.username = "jdoe"
     entry.title = "John Doe"
@@ -2953,7 +2967,9 @@ def test_csv_import_sets_the_declared_sso_login(real_users, tmp_path):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("header, row", [(";auth;sso login", ";oidc;"), (";auth", ";oidc")], ids=["empty", "no-column"])
+@pytest.mark.parametrize(
+    "header, row", [(";auth;sso login", ";oidc;"), (";auth", ";oidc")], ids=["empty", "no-column"]
+)
 def test_csv_import_gives_its_id_to_an_oidc_account_without_sso_login(real_users, tmp_path, header, row):
     _import(real_users, tmp_path, [CSV_HEADER + header, "jdupont;;0;" + row])
 

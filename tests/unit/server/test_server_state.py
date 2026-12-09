@@ -4,7 +4,6 @@ Tests for Pytre_Server/server_state.py
 
 import asyncio
 import gc
-import logging
 import threading
 import time
 from unittest.mock import AsyncMock, Mock

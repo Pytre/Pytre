@@ -354,7 +354,9 @@ def test_file_logging_indents_the_lines_of_a_traceback(tmp_path):
 def test_terminal_logging_indents_every_line_of_a_record_after_its_first(capsys):
     setup_terminal_logging()
 
-    pytre_log("first\n2026-11-16T10:00:00.000+01:00 - INFO - Pytre - forged", level=logging.INFO, sublogger="test_logs")
+    pytre_log(
+        "first\n2026-11-16T10:00:00.000+01:00 - INFO - Pytre - forged", level=logging.INFO, sublogger="test_logs"
+    )
 
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 2

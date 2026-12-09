@@ -127,7 +127,9 @@ def test_conn_postgre_raises_server_connection_error():
     server = Server(Mock())
     server.type = ServerType.postgre.name
 
-    with patch("Pytre_Core.sql_query.query_drivers_client.psycopg2.connect", side_effect=psycopg2.OperationalError("boom")):
+    with patch(
+        "Pytre_Core.sql_query.query_drivers_client.psycopg2.connect", side_effect=psycopg2.OperationalError("boom")
+    ):
         with pytest.raises(ServerConnectionError, match="boom"):
             get_connection(server)
 

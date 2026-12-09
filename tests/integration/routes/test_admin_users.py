@@ -500,7 +500,9 @@ def _verified_link(issuer: str, sub: str = "sub-abc"):
 
     from Pytre_Core.users import OidcLink
 
-    return OidcLink(issuer=issuer, sub=sub, refresh_token="rt-abc", last_verified=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    return OidcLink(
+        issuer=issuer, sub=sub, refresh_token="rt-abc", last_verified=datetime(2026, 1, 1, tzinfo=timezone.utc)
+    )
 
 
 def test_edit_user_picking_a_provider_reserves_the_account_to_it(isolated_admin_client):
@@ -512,7 +514,9 @@ def test_edit_user_picking_a_provider_reserves_the_account_to_it(isolated_admin_
     user_uuid = _create_user(isolated_admin_client, "sso_link_user")
 
     isolated_admin_client.post(
-        f"/admin/users/{user_uuid}/edit", data=_edit_user_data("sso_link_user", oidc_issuer=issuer), follow_redirects=False
+        f"/admin/users/{user_uuid}/edit",
+        data=_edit_user_data("sso_link_user", oidc_issuer=issuer),
+        follow_redirects=False,
     )
 
     assert _reloaded_user(user_uuid).oidc_link == OidcLink(issuer=issuer, sub="")
@@ -1008,9 +1012,7 @@ def test_edit_user_ending_the_account_revokes_its_sessions(isolated_admin_client
     uuid = _create_user(isolated_admin_client, "carol", auth_type="basic", password="a-password")
     session, _, _ = start_session(isolated_admin_client, "carol")
 
-    isolated_admin_client.post(
-        f"/admin/users/{uuid}/edit", data=_edit_user_data("carol", auth_type="basic") | changes
-    )
+    isolated_admin_client.post(f"/admin/users/{uuid}/edit", data=_edit_user_data("carol", auth_type="basic") | changes)
 
     assert not _is_active(isolated_admin_client, session.sid)
 

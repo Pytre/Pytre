@@ -96,7 +96,7 @@ def detail_from_response(response: JsonResponse | None, fallback: str) -> str:
             detail = response.json().get("detail")
             if isinstance(detail, str) and detail:
                 return detail
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             pass
     return fallback
 

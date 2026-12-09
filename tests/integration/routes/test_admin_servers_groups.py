@@ -27,7 +27,15 @@ def _find_uuid(html: str, server_id: str) -> str:
 def _create_server(client, server_id: str) -> str:
     client.post(
         "/admin/servers/new",
-        data={"id": server_id, "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"},
+        data={
+            "id": server_id,
+            "description": "",
+            "login": "",
+            "password": "",
+            "type": "SQL Server",
+            "login_timeout": "60",
+            "timeout": "300",
+        },
         follow_redirects=False,
     )
     list_page = client.get("/admin/servers")

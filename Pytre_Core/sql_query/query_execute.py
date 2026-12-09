@@ -287,7 +287,7 @@ class QueryExecute:
             ending_date = datetime.now()
             self._execute_log_results(start_date, ending_date, rows_count)
             return rows_count, execute_output
-        except (InterruptedError, RemoteStopped):
+        except InterruptedError, RemoteStopped:
             self._broadcast(self._time_log() + " - Extraction interrompue")
         except RemoteError as e:
             self._broadcast(self._time_log() + f" - Erreur de la remote : {e}")
@@ -394,7 +394,7 @@ class QueryExecute:
             if charset is not None and isinstance(val, str):
                 try:
                     return value_txt.encode(charset).decode("utf-8")
-                except (UnicodeDecodeError, UnicodeEncodeError, LookupError):
+                except UnicodeDecodeError, UnicodeEncodeError, LookupError:
                     return value_txt
 
             return value_txt

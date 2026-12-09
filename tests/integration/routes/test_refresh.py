@@ -256,15 +256,15 @@ def test_successful_reverification_rotates_refresh_token_and_bumps_last_verified
 # ================================================================================
 
 
-def test_successful_reverification_pushes_the_session_back(
-    isolated_client, install_idp_transport, fake_refresh_grant
-):
+def test_successful_reverification_pushes_the_session_back(isolated_client, install_idp_transport, fake_refresh_grant):
     app_ctx = isolated_client.app.state.server.app_ctx
     make_oidc_provider(app_ctx)
     make_oidc_user(
         app_ctx,
         oidc_link=OidcLink(
-            issuer=SSO_ISSUER, sub="sub-123", refresh_token="old-refresh-token",
+            issuer=SSO_ISSUER,
+            sub="sub-123",
+            refresh_token="old-refresh-token",
             last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
         ),
     )
@@ -385,9 +385,7 @@ def test_disabled_provider_rejects_refresh_immediately(isolated_client, fake_ref
 
 def test_refresh_rejects_immediately_when_refresh_token_is_missing(isolated_client, fake_refresh_grant):
     app_ctx = isolated_client.app.state.server.app_ctx
-    make_oidc_user(
-        app_ctx, oidc_link=OidcLink(issuer=SSO_ISSUER, sub="sub-123", refresh_token="", last_verified=None)
-    )
+    make_oidc_user(app_ctx, oidc_link=OidcLink(issuer=SSO_ISSUER, sub="sub-123", refresh_token="", last_verified=None))
 
     response = isolated_client.post("/refresh", json={"refresh_token": _oidc_refresh_token(isolated_client)})
 

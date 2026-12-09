@@ -629,7 +629,9 @@ def test_edit_provider_client_secret_is_audited_without_its_value(isolated_admin
     uuid = _create_provider(isolated_admin_client, AUDIT_ISSUER)
 
     with caplog.at_level(logging.INFO):
-        isolated_admin_client.post(f"/admin/sso/{uuid}/edit", data=_new_provider_data(AUDIT_ISSUER, client_secret="n3w"))
+        isolated_admin_client.post(
+            f"/admin/sso/{uuid}/edit", data=_new_provider_data(AUDIT_ISSUER, client_secret="n3w")
+        )
 
     [record] = audit_records(caplog, "sso_provider.update")
     assert audit_fields(record)["changes"] == {"client_secret": SECRET_CHANGED}

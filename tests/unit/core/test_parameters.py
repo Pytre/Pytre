@@ -168,7 +168,7 @@ def test_sql_param_handles_malformed_text(display_format, mock_user):
 
     # Should raise ValueError for invalid parameter
     with pytest.raises(ValueError):
-        param = SqlParam(display_format, mock_user, malformed)
+        SqlParam(display_format, mock_user, malformed)
 
 
 # ================================================================================
@@ -264,7 +264,7 @@ def test_sql_param_inlined_invalid_control(display_format, mock_user):
 
     # ENTRY is not allowed for inlined parameters
     with pytest.raises(ValueError, match="not parameterized"):
-        param = SqlParam(display_format, mock_user, param_text)
+        SqlParam(display_format, mock_user, param_text)
 
 
 @pytest.mark.unit

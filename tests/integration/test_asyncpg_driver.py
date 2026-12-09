@@ -27,6 +27,7 @@ from tests.resources.build_test_keepass import TEST_PG_SERVER
 
 pytestmark = pytest.mark.integration
 
+
 def _server(**overrides: Any) -> Server:
     """The postgre-test server, trusted (self-signed certificate), with `overrides` set on it."""
     server = Server(Mock())

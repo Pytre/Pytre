@@ -164,7 +164,9 @@ def test_groups_failure_redirects_to_the_section_and_discards_the_change(isolate
 
     assert response.status_code == 303
     assert response.headers["location"].startswith("/admin/users?error=")
-    assert "denied_group" not in User(isolated_admin_client.app.state.server.app_ctx.users, username=TEST_USERNAME).groups
+    assert (
+        "denied_group" not in User(isolated_admin_client.app.state.server.app_ctx.users, username=TEST_USERNAME).groups
+    )
 
 
 def test_get_failure_never_redirects_since_it_could_loop_on_itself(isolated_admin_client):

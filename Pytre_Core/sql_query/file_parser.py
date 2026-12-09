@@ -27,7 +27,7 @@ class FileParser:
                     file_content = f.read()
                 decoded = True
                 break
-            except (UnicodeDecodeError, LookupError):  # LookupError if format doesn't exist (eg : ansi on linux)
+            except UnicodeDecodeError, LookupError:  # LookupError if format doesn't exist (eg : ansi on linux)
                 pass
 
         # if all try failed raise an exception

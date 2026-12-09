@@ -65,7 +65,7 @@ def test_file_parser_reads_nonexistent_file():
 
     # Should raise FileNotFoundError
     with pytest.raises(FileNotFoundError):
-        parser = FileParser(nonexistent, encoding="utf-8")
+        FileParser(nonexistent, encoding="utf-8")
 
 
 @pytest.mark.unit

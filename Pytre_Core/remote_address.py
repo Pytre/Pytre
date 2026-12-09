@@ -67,7 +67,7 @@ class RemoteClock:
         time zone."""
         try:
             server_now = parsedate_to_datetime(response.headers.get("date", ""))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
         if server_now.tzinfo is None:
@@ -318,7 +318,7 @@ class RemoteAddress:
                     val = int(val)
                 else:
                     msg_not_an_int = f"port must be an integer to create a RemoteAddress, got {val}"
-                    msg_port_0 = f"port can't be 0 to create a RemoteAddress"
+                    msg_port_0 = "port can't be 0 to create a RemoteAddress"
                     msg = msg_port_0 if val == "0" else msg_not_an_int
                     log(msg, logging.ERROR)
                     raise ValueError(msg)

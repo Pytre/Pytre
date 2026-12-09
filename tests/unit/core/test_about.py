@@ -252,7 +252,9 @@ def test_current_constants_form_a_valid_version():
         ((2, 1, 0), AppStage.RELEASE, 0, "2.1.0", "v.2.1.0"),
     ],
 )
-def test_full_version_and_expected_git_tag(current_version, version, stage, stage_number, expected_version, expected_tag):
+def test_full_version_and_expected_git_tag(
+    current_version, version, stage, stage_number, expected_version, expected_tag
+):
     current_version(version, stage, stage_number)
 
     assert full_version() == expected_version

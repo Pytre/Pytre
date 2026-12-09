@@ -97,7 +97,9 @@ def test_groups_remove_removes_group_from_selected_users(isolated_admin_client):
     )
 
     response = isolated_admin_client.post(
-        "/admin/users/groups/remove", data={"uuids": [uuid_a, uuid_b], "groups": ["temp_group"]}, follow_redirects=False
+        "/admin/users/groups/remove",
+        data={"uuids": [uuid_a, uuid_b], "groups": ["temp_group"]},
+        follow_redirects=False,
     )
     assert response.status_code == 303
     assert response.headers["location"] == "/admin/users?msg=Groups+removed"

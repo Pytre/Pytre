@@ -41,8 +41,7 @@ def test_export_returns_attachment_with_expected_content(admin_client):
 
 def test_import_creates_a_new_server(isolated_admin_client):
     csv_content = (
-        f"{_CSV_HEADER}\n"
-        "imported_server;Imported Server;mssql;sa;pwd;UTF-8;master;127.0.0.1;1433;;60;300;false;\n"
+        f"{_CSV_HEADER}\nimported_server;Imported Server;mssql;sa;pwd;UTF-8;master;127.0.0.1;1433;;60;300;false;\n"
     )
 
     response = isolated_admin_client.post(
@@ -226,7 +225,9 @@ def test_import_is_audited_for_each_server_it_created_or_updated_then_summed_up(
     assert audit_fields(create)["changes"]["password"] == "changed"
     assert "pwd" not in create.message
     [summary] = audit_records(caplog, "server.import")
-    assert summary.message == f"Servers imported by admin '{TEST_USERNAME}' (1 created, 1 updated) from {TESTCLIENT_HOST}"
+    assert (
+        summary.message == f"Servers imported by admin '{TEST_USERNAME}' (1 created, 1 updated) from {TESTCLIENT_HOST}"
+    )
 
 
 def test_refused_import_is_not_audited(isolated_admin_client, caplog):

@@ -285,7 +285,9 @@ def test_setup_log_buffer_reads_the_given_number_of_rotated_files(tmp_path):
 def test_load_from_file_reads_a_rotated_file_written_with_the_former_date_format(tmp_path):
     """After an update, the rotated file still holds lines dated as before: "2026-10-31 10:13:20+0100"."""
     log_file = tmp_path / "server.log"
-    log_file.with_name("server.log.1").write_text("2026-10-31 10:13:20+0100 - INFO - Pytre.test - before\n", encoding="utf-8")
+    log_file.with_name("server.log.1").write_text(
+        "2026-10-31 10:13:20+0100 - INFO - Pytre.test - before\n", encoding="utf-8"
+    )
     log_file.write_text(_line("after"), encoding="utf-8")
     handler = LogBufferHandler(max_bytes=10_000)
 

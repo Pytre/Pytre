@@ -9,7 +9,7 @@ REGRESSION TESTS:
 import pytest
 import csv
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 
 from Pytre_Core.servers import DEFAULT_PORT, Server, Servers, ServerTarget, filter_servers
 from Pytre_Core.utils import secret_fingerprint
@@ -1645,7 +1645,9 @@ def _import_file(tmp_path: Path, *rows: dict[str, str], without: tuple[str, ...]
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("bad_line", ["OTHER;only two values", "OTHER" + ";x" * len(_IMPORT_HEADERS)], ids=["missing", "extra"])
+@pytest.mark.parametrize(
+    "bad_line", ["OTHER;only two values", "OTHER" + ";x" * len(_IMPORT_HEADERS)], ids=["missing", "extra"]
+)
 def test_csv_import_refuses_the_whole_file_with_a_row_not_matching_the_header(mock_kee, tmp_path, bad_line):
     """A missing or unquoted delimiter shifts the values (a host into the port...): nothing is imported"""
     entry = _stored_entry("SRV")

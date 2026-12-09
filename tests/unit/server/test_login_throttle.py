@@ -247,8 +247,6 @@ def test_remember_address_resets_no_count(throttle):
     assert len(throttle.ip.failed_login[HOST]) == USER_IP_MAX_ATTEMPTS
 
 
-
-
 # ================================================================================
 # Per client address
 # ================================================================================

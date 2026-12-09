@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import Event, ttk, font
+from tkinter import Event, ttk
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme

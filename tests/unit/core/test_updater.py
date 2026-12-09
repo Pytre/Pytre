@@ -4,7 +4,6 @@ httpx2.get / httpx2.stream are replaced by fakes returning real httpx2.Response 
 """
 
 import hashlib
-import json
 import re
 import shutil
 import sys
@@ -13,7 +12,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx2
 import pytest
@@ -271,8 +270,11 @@ def test_releases_are_fetched_from_the_configured_repository():
     ],
 )
 def test_unreachable_or_invalid_api_raises_update_error(updater_for, response_or_error):
-    kwargs = {"side_effect": response_or_error} if isinstance(response_or_error, Exception) else {}
-    with patch.object(updater_module.httpx2, "get", return_value=response_or_error, **kwargs):
+    if isinstance(response_or_error, Exception):
+        fake_get = Mock(side_effect=response_or_error)
+    else:
+        fake_get = Mock(return_value=response_or_error)
+    with patch.object(updater_module.httpx2, "get", fake_get):
         with pytest.raises(UpdateError):
             updater_for("2.0.0").find_update()
 

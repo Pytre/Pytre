@@ -2,7 +2,6 @@
 Tests for Pytre_Core/remote_http.py
 """
 
-
 import pytest
 
 from Pytre_Core.remote_http import (

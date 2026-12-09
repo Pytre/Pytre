@@ -95,10 +95,12 @@ def test_apply_parameters_leaves_non_hidden_param_untouched_for_non_admin():
 
 @pytest.mark.unit
 def test_apply_parameters_mix_of_hidden_and_visible_params_for_non_admin():
-    query = _make_query({
-        "@USER": _make_param(is_hidden=True, display_value="real_user"),
-        "@filter": _make_param(is_hidden=False),
-    })
+    query = _make_query(
+        {
+            "@USER": _make_param(is_hidden=True, display_value="real_user"),
+            "@filter": _make_param(is_hidden=False),
+        }
+    )
     request = _make_request({"@USER": "someone_else", "@filter": "2024-01-01"})
 
     _apply_parameters(query, request, is_admin=False)

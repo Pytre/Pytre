@@ -11,7 +11,7 @@ import json
 import logging
 import shutil
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 
 from pykeepass.entry import Entry
 
@@ -43,8 +43,8 @@ def _entries(mock_kee, username: str = "") -> dict[str, Mock]:
     """The entries of the settings by title, created on first look-up with `username`: what save() writes stays
     readable, and a new Settings(mock_kee) reads it back"""
     entries: dict[str, Mock] = {}
-    mock_kee.db.find_entries = lambda title, group, first: (
-        entries.setdefault(title, Mock(spec=Entry, username=username))
+    mock_kee.db.find_entries = lambda title, group, first: entries.setdefault(
+        title, Mock(spec=Entry, username=username)
     )
     return entries
 
@@ -300,7 +300,7 @@ def test_jwt_secret_generation_is_persisted(mock_kee):
     """A freshly generated jwt_secret must be saved immediately, not just kept in memory -
     otherwise a new one would be generated (and all existing tokens invalidated) on every
     server restart."""
-    settings = Settings(mock_kee)
+    Settings(mock_kee)
 
     assert mock_kee.save_db.called
 

@@ -105,7 +105,7 @@ def test_refresh_servers_keeps_previous_list_on_http_status_error(address, remot
     remote = Remote(remotes, address=address)
     remote.servers = [RemoteServer(id="old", description="Old", remote=remote)]
 
-    result = remote.refresh_servers()
+    remote.refresh_servers()
 
     assert [s.id_on_remote for s in remote.servers] == ["old"]
     assert isinstance(remote.last_error, RemoteHTTPStatusError)

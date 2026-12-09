@@ -270,18 +270,24 @@ def test_protected_route_reissues_cookie_with_fresh_last_activity_only(client):
     structural rather than something this middleware could break."""
     app_ctx = client.app.state.server.app_ctx
     client.post("/admin/login", data={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
-    payload_after_login = decode_token(client.cookies.get("admin_session"), app_ctx.settings.jwt_secret, TokenType.ADMIN)
+    payload_after_login = decode_token(
+        client.cookies.get("admin_session"), app_ctx.settings.jwt_secret, TokenType.ADMIN
+    )
 
     # last_activity has second precision - without this, login and the request below could land
     # in the same wall-clock second and look unchanged by pure timing luck.
     time.sleep(1)
     client.get("/admin/users")
-    payload_after_request = decode_token(client.cookies.get("admin_session"), app_ctx.settings.jwt_secret, TokenType.ADMIN)
+    payload_after_request = decode_token(
+        client.cookies.get("admin_session"), app_ctx.settings.jwt_secret, TokenType.ADMIN
+    )
 
     assert payload_after_request["iat"] == payload_after_login["iat"]
     assert payload_after_request["exp"] == payload_after_login["exp"]
     assert payload_after_request["sub"] == payload_after_login["sub"]
-    assert payload_after_request["last_activity"] > payload_after_login.get("last_activity", payload_after_login["iat"])
+    assert payload_after_request["last_activity"] > payload_after_login.get(
+        "last_activity", payload_after_login["iat"]
+    )
 
 
 def test_password_change_still_revokes_session_after_a_reissue(isolated_admin_client):
@@ -499,7 +505,9 @@ def test_already_logged_in_get_login_redirects_away(client):
 # ================================================================================
 
 
-def _start_sso(isolated_client, fake_token_exchange: TokenExchangeState, provider_uuid: str, next_path: str = "") -> str:
+def _start_sso(
+    isolated_client, fake_token_exchange: TokenExchangeState, provider_uuid: str, next_path: str = ""
+) -> str:
     """Starts an SSO login and copies the nonce start_login() generated into fake_token_exchange's
     claims - a real IdP echoes back whatever nonce it was sent, but our fake exchange has no way to
     know it on its own, since Authlib's fetch_token() is never given it."""
@@ -574,23 +582,25 @@ def test_sso_start_surfaces_a_discovery_failure(isolated_client, monkeypatch, ca
     assert any(r.levelno == logging.WARNING and "unreachable" in r.message for r in caplog.records)
 
 
-def test_sso_login_full_flow_sets_cookie_and_redirects_to_next(isolated_client, install_idp_transport, fake_token_exchange):
+def test_sso_login_full_flow_sets_cookie_and_redirects_to_next(
+    isolated_client, install_idp_transport, fake_token_exchange
+):
     app_ctx = isolated_client.app.state.server.app_ctx
     provider = make_oidc_provider(app_ctx)
     make_oidc_user(app_ctx)
 
     state_token = _start_sso(isolated_client, fake_token_exchange, provider.uuid, next_path="/admin/servers")
 
-    response = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    response = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
 
     assert response.status_code == 303
     assert response.headers["location"] == "/admin/servers"
     assert "admin_session=" in response.headers["set-cookie"]
 
 
-def test_sso_login_cookie_grants_access_to_protected_routes(isolated_client, install_idp_transport, fake_token_exchange):
+def test_sso_login_cookie_grants_access_to_protected_routes(
+    isolated_client, install_idp_transport, fake_token_exchange
+):
     app_ctx = isolated_client.app.state.server.app_ctx
     provider = make_oidc_provider(app_ctx)
     make_oidc_user(app_ctx)
@@ -607,13 +617,9 @@ def test_sso_login_rejects_open_redirect_via_next_param(isolated_client, install
     provider = make_oidc_provider(app_ctx)
     make_oidc_user(app_ctx)
 
-    state_token = _start_sso(
-        isolated_client, fake_token_exchange, provider.uuid, next_path="https://evil.example.com"
-    )
+    state_token = _start_sso(isolated_client, fake_token_exchange, provider.uuid, next_path="https://evil.example.com")
 
-    response = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    response = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
 
     assert response.headers["location"] == "/admin"
 
@@ -664,9 +670,7 @@ def test_sso_callback_state_is_single_use(isolated_client, install_idp_transport
     state_token = _start_sso(isolated_client, fake_token_exchange, provider.uuid)
     isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code")
 
-    replay = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    replay = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
 
     assert replay.status_code == 200  # consumed by the first callback: unknown from now on
     assert "Login failed or expired" in replay.text
@@ -761,9 +765,7 @@ def test_sso_callback_rejects_a_non_admin_user(isolated_client, install_idp_tran
     make_oidc_user(app_ctx, admin=False)
     state_token = _start_sso(isolated_client, fake_token_exchange, provider.uuid)
 
-    response = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    response = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
 
     assert response.status_code == 303
     assert response.headers["location"] == "/admin/login?error=not_admin"
@@ -776,9 +778,7 @@ def test_sso_callback_rejects_an_unknown_username_claim(isolated_client, install
     # no matching user created
     state_token = _start_sso(isolated_client, fake_token_exchange, provider.uuid)
 
-    response = isolated_client.get(
-        f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False
-    )
+    response = isolated_client.get(f"/login/sso/callback?state={state_token}&code=fake-code", follow_redirects=False)
 
     assert response.status_code == 303
     assert "admin_session" not in response.headers.get("set-cookie", "")

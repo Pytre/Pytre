@@ -683,12 +683,16 @@ class App(tk.Toplevel):
     ) -> None:
         """Ends a load with a dialog: the login a remote server asks for, its error, or the queries reloaded.
         Not for a load at startup or the first one of a remote server, that the user didn't ask for"""
+
         if remote_load and remote_load.remote_error:
             if at_startup and isinstance(remote_load.remote_error, RemoteAuthError):
                 pass  # offered with the other remotes asking for a login, see _ask_for_remote_logins()
             elif isinstance(remote_load.remote_error, RemoteSsoRequiredError):
-                on_done = lambda ok: self.refresh_queries(remote_server=remote_load.remote_server) if ok else None
-                prompt_sso_login(self, remote_load.remote_server.remote, on_done=on_done)
+
+                def reload_once_signed_in(ok: bool) -> None:
+                    return self.refresh_queries(remote_server=remote_load.remote_server) if ok else None
+
+                prompt_sso_login(self, remote_load.remote_server.remote, on_done=reload_once_signed_in)
             elif isinstance(remote_load.remote_error, RemoteAuthError):
                 self._ask_for_remote_credentials_and_reload(remote_load.remote_server)
             else:

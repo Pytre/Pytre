@@ -131,9 +131,7 @@ def test_settings_save_succeeds_and_persists(isolated_local_admin_client, tmp_pa
 
 def test_settings_save_is_logged_as_a_warning_with_the_admin_username(isolated_local_admin_client, tmp_path, caplog):
     with caplog.at_level(logging.INFO):
-        isolated_local_admin_client.post(
-            "/admin/settings", data={"queries_folder": str(tmp_path), "logs_folder": ""}
-        )
+        isolated_local_admin_client.post("/admin/settings", data={"queries_folder": str(tmp_path), "logs_folder": ""})
 
     [record] = audit_records(caplog, "settings.update")
     assert record.levelno == logging.WARNING

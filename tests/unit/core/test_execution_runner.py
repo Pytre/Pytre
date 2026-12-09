@@ -7,7 +7,7 @@ Full integration tests skipped due to multiprocessing complexity.
 
 import pytest
 from typing import cast
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 from multiprocessing import Queue, Event as proc_get_event
 from queue import Empty as QueueIsEmpty
 
@@ -487,12 +487,13 @@ def test_execution_process_init_in_client_mode_has_no_users_database():
 @pytest.mark.unit
 def test_execution_process_start_aborts_if_kee_is_ko():
     """start should signal not-ready and return immediately if kee failed to open"""
-    proc = _make_execution_process()
+    queue_result = Mock()
+    proc = _make_execution_process(queue_result=queue_result)
     proc.app_ctx.kee.is_ko = True
 
     proc.start()
 
-    proc.queue_result.put.assert_called_once_with(False)
+    queue_result.put.assert_called_once_with(False)
 
 
 @pytest.mark.unit
@@ -500,13 +501,14 @@ def test_execution_process_start_in_client_mode_skips_database_check():
     """Without a KeePass database there's nothing to check - the process must not touch app_ctx.kee"""
     from queue import Queue as ThreadQueue
 
-    proc = _make_execution_process(queue_task=ThreadQueue())
+    queue_result = Mock()
+    proc = _make_execution_process(queue_task=ThreadQueue(), queue_result=queue_result)
     proc.app_ctx = Mock(spec=["acts_as_server"], acts_as_server=False)
     proc.queue_task.put(("stop", "", ""))
 
     proc.start()
 
-    proc.queue_result.put.assert_any_call(True)
+    queue_result.put.assert_any_call(True)
 
 
 @pytest.mark.unit

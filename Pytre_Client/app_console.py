@@ -188,16 +188,16 @@ class ConsoleWindow(tk.Toplevel):
     # Test helpers
     # ------------------------------------------------------------------------------------------
     def test_output(self):
-        print(f"test stdout")
-        sys.stderr.write(f"et test stderr")
+        print("test stdout")
+        sys.stderr.write("et test stderr")
         print("final test\nwith multiple\nlines")
 
     def test_logger(self):
-        log(f"test debug", logging.DEBUG)
-        log(f"test info", logging.INFO)
-        log(f"test warning", logging.WARNING)
-        log(f"test error", logging.ERROR)
-        log(f"test critical", logging.CRITICAL)
+        log("test debug", logging.DEBUG)
+        log("test info", logging.INFO)
+        log("test warning", logging.WARNING)
+        log("test error", logging.ERROR)
+        log("test critical", logging.CRITICAL)
 
         log("final test\nwith multiple\nlines", logging.INFO)
 

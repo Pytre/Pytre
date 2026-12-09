@@ -26,22 +26,24 @@ def version_info(description: str, original_filename: str) -> VSVersionInfo:
             flags=VS_FF_PRERELEASE if version.is_prerelease else 0x0,
         ),
         kids=[
-            StringFileInfo([
-                StringTable(
-                    "040904B0",
-                    [
-                        StringStruct("CompanyName", AUTHOR),
-                        StringStruct("FileDescription", description),
-                        StringStruct("FileVersion", str(version)),
-                        StringStruct("InternalName", original_filename.removesuffix(".exe")),
-                        StringStruct("LegalCopyright", f"Copyright (C) {COPYRIGHT_YEAR} {AUTHOR}"),
-                        StringStruct("OriginalFilename", original_filename),
-                        StringStruct("ProductName", APP_NAME),
-                        StringStruct("ProductVersion", str(version)),
-                        StringStruct("Comments", LICENSE_NAME),
-                    ],
-                )
-            ]),
+            StringFileInfo(
+                [
+                    StringTable(
+                        "040904B0",
+                        [
+                            StringStruct("CompanyName", AUTHOR),
+                            StringStruct("FileDescription", description),
+                            StringStruct("FileVersion", str(version)),
+                            StringStruct("InternalName", original_filename.removesuffix(".exe")),
+                            StringStruct("LegalCopyright", f"Copyright (C) {COPYRIGHT_YEAR} {AUTHOR}"),
+                            StringStruct("OriginalFilename", original_filename),
+                            StringStruct("ProductName", APP_NAME),
+                            StringStruct("ProductVersion", str(version)),
+                            StringStruct("Comments", LICENSE_NAME),
+                        ],
+                    )
+                ]
+            ),
             VarFileInfo([VarStruct("Translation", [0x0409, 1200])]),
         ],
     )

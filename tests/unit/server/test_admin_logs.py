@@ -139,7 +139,9 @@ async def test_logs_stream_resumes_from_last_event_id_on_reconnect(monkeypatch):
     log_buffer.emit(_make_record("new"))
     request = cast(Request, _FakeDisconnectRequest(disconnect_after=1))
 
-    response = await admin_logs.logs_stream(request, after=0, last_event_id=last_event_id, state=_fake_state(log_buffer))
+    response = await admin_logs.logs_stream(
+        request, after=0, last_event_id=last_event_id, state=_fake_state(log_buffer)
+    )
     events = await _collect(response.body_iterator)
 
     assert [e["message"] for e in events] == ["new"]

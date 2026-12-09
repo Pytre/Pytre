@@ -8,7 +8,7 @@ Full integration tests skipped due to SQLite/threading complexity.
 import pytest
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 import sqlite3
@@ -1031,7 +1031,8 @@ def test_release_lock_returns_false_if_not_locked(client_driven):
 
 @pytest.mark.unit
 def test_break_stale_lock_breaks_expired_lock(client_driven):
-    """break_stale_lock should break a lock whose heartbeat is older than the timeout"""
+    """break_stale_lock should break a lock whose heartbeat is older than the timeout - a time without time zone,
+    written by an earlier version, read as a local time"""
     client_driven.logs_folder.mkdir(parents=True, exist_ok=True)
     stale_data = {
         "status": "locked",
@@ -1052,9 +1053,8 @@ def test_break_stale_lock_breaks_expired_lock(client_driven):
 
 @pytest.mark.unit
 def test_break_stale_lock_keeps_fresh_lock(client_driven):
-    """break_stale_lock should leave a recently-heartbeated lock untouched"""
-    from datetime import datetime
-
+    """break_stale_lock should leave a recently-heartbeated lock untouched - a time without time zone, written by
+    an earlier version, read as a local time"""
     client_driven.logs_folder.mkdir(parents=True, exist_ok=True)
     fresh_data = {
         "status": "locked",
@@ -1070,6 +1070,77 @@ def test_break_stale_lock_keeps_fresh_lock(client_driven):
 
     assert result is True
     assert client_driven.sync_locked_file.exists()
+
+
+def _write_lock(client_driven, **times: str) -> None:
+    """Writes a lock file held by another process, with the given times (last_heartbeat, acquired)"""
+    client_driven.logs_folder.mkdir(parents=True, exist_ok=True)
+    data = {"status": "locked", "user": "someone", "hostname": "host", "pid": 1, **times}
+    client_driven.sync_locked_file.write_text(json.dumps(data))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("age", "zone", "broken"),
+    [
+        (timedelta(seconds=10), timezone.utc, False),
+        (timedelta(hours=1), timezone.utc, True),
+        (timedelta(seconds=10), timezone(timedelta(hours=5)), False),
+        (timedelta(hours=1), timezone(timedelta(hours=-5)), True),
+    ],
+    ids=["fresh-utc", "stale-utc", "fresh-other-zone", "stale-other-zone"],
+)
+def test_break_stale_lock_compares_times_written_with_a_time_zone(client_driven, age, zone, broken):
+    """Moments are compared, whatever the time zone they were written in: a computer elsewhere shares the lock"""
+    heartbeat = (datetime.now(timezone.utc) - age).astimezone(zone).isoformat()
+    _write_lock(client_driven, acquired=heartbeat, last_heartbeat=heartbeat)
+
+    assert client_driven.break_stale_lock() is True
+
+    assert client_driven.sync_locked_file.exists() is not broken
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "times", [{}, {"last_heartbeat": ""}, {"last_heartbeat": "", "acquired": ""}], ids=["none", "empty", "both-empty"]
+)
+def test_break_stale_lock_breaks_a_lock_without_any_time(client_driven, times):
+    _write_lock(client_driven, **times)
+
+    assert client_driven.break_stale_lock() is True
+
+    assert not client_driven.sync_locked_file.exists()
+
+
+@pytest.mark.unit
+def test_break_stale_lock_falls_back_to_the_acquisition_time_without_heartbeat(client_driven):
+    _write_lock(client_driven, last_heartbeat="", acquired=datetime.now(timezone.utc).isoformat())
+
+    assert client_driven.break_stale_lock() is True
+
+    assert client_driven.sync_locked_file.exists()
+
+
+def _is_utc(time: str) -> bool:
+    return datetime.fromisoformat(time).utcoffset() == timedelta(0)
+
+
+@pytest.mark.unit
+def test_lock_times_are_written_in_utc(client_driven):
+    """Not in local time: a time without its zone can't be compared between computers, nor around a change of
+    daylight saving time"""
+    try:
+        assert client_driven.try_acquire_lock() is True
+        acquired = json.loads(client_driven.sync_locked_file.read_text())
+        client_driven.update_heartbeat()
+        heartbeat = json.loads(client_driven.sync_locked_file.read_text())["last_heartbeat"]
+    finally:
+        client_driven.release_lock()
+    released = json.loads(client_driven.sync_unlocked_file.read_text())
+
+    assert _is_utc(acquired["acquired"]) and _is_utc(acquired["last_heartbeat"])
+    assert _is_utc(heartbeat)
+    assert _is_utc(released["created"])
 
 
 @pytest.mark.unit

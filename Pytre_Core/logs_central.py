@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from datetime import datetime, timezone
 from os import getpid, fsync
 from pathlib import Path
 from queue import Queue, Empty
@@ -381,7 +381,7 @@ class ClientDriven(CentralLogs):
     # user_db : sql commands
     # ------------------------------------------------------------------------------------------
     def _get_unsynced_rows_sql(self) -> str:
-        return f"""
+        return """
             SELECT 
                 ROWID, SERVER_ID,
                 :user_id AS USER_ID, :user_display_name AS USER_NAME, 
@@ -596,8 +596,8 @@ class ClientDriven(CentralLogs):
                 self.sync_unlocked_file.rename(self.sync_locked_file)
                 lock_data: dict = {
                     "status": "locked",
-                    "acquired": datetime.now().isoformat(),
-                    "last_heartbeat": datetime.now().isoformat(),
+                    "acquired": datetime.now(timezone.utc).isoformat(),
+                    "last_heartbeat": datetime.now(timezone.utc).isoformat(),
                     "user": self.user_id,
                     "hostname": gethostname(),
                     "pid": getpid(),
@@ -636,9 +636,13 @@ class ClientDriven(CentralLogs):
         try:
             with open(self.sync_locked_file, "r") as f:
                 data: dict = json.load(f)
-            last_heartbeat = datetime.fromisoformat(data.get("last_heartbeat", data.get("acquired", "1901-01-01")))
-            time_since_heartbeat = (datetime.now() - last_heartbeat).total_seconds()
 
+            stamp = data.get("last_heartbeat") or data.get("acquired") or "1901-01-01T00:00:00+00:00"
+            last_heartbeat = datetime.fromisoformat(stamp)
+            if last_heartbeat.tzinfo is None:  # written by an earlier version, in local time
+                last_heartbeat = last_heartbeat.astimezone()
+
+            time_since_heartbeat = (datetime.now(timezone.utc) - last_heartbeat).total_seconds()
             if time_since_heartbeat > self.sync_lock_timeout:
                 log(f"Breaking stale lock (last heartbeat {time_since_heartbeat:.2f} secs ago)")
                 self.sync_locked_file.rename(self.sync_unlocked_file)
@@ -685,7 +689,7 @@ class ClientDriven(CentralLogs):
         if not not_exists_ok and not self.sync_unlocked_file.exists():
             return
 
-        timestamp = datetime.now().isoformat()
+        timestamp = datetime.now(timezone.utc).isoformat()
         unlocked_data = {"status": "unlocked", "created": timestamp, "user": self.user_id}
         if not self.write_atomic(self.sync_unlocked_file, unlocked_data):
             log("Failed to set unlocked data")
@@ -719,7 +723,7 @@ class ClientDriven(CentralLogs):
         try:
             with open(self.sync_locked_file, "r+") as f:
                 lock_data = json.load(f)
-                lock_data["last_heartbeat"] = datetime.now().isoformat()
+                lock_data["last_heartbeat"] = datetime.now(timezone.utc).isoformat()
 
                 # Reset file pointer to beginning before writing
                 f.seek(0)
@@ -816,7 +820,7 @@ class ClientDriven(CentralLogs):
         content = {
             "active_folder_index": folder_index,
             "active_folder_name": folder_name,
-            "updated": datetime.now().isoformat(),
+            "updated": datetime.now(timezone.utc).isoformat(),
         }
         if not self.write_atomic(self.queue_ctrl_file, content):
             log(f"Error updating active export folder to {folder_name}", logging.ERROR)

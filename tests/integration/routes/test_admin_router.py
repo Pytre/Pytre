@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from Pytre_Core.about import full_version
+from Pytre_Core.about import full_version, HOMEPAGE_LINK
 
 pytestmark = pytest.mark.integration
 
@@ -76,13 +76,14 @@ def test_admin_favicon_is_served(client):
         "/admin/logs",
     ],
 )
-def test_sidebar_shows_the_app_version_on_every_admin_page(admin_client, path):
+def test_sidebar_shows_the_app_version_linking_to_the_repository_on_every_admin_page(admin_client, path):
     response = admin_client.get(path)
 
     assert response.status_code == 200
-    version_block = re.search(r'<div class="sidebar-version">([^<]*)</div>', response.text)
-    assert version_block is not None
-    assert full_version() in version_block.group(1)
+    version_link = re.search(r'<a class="sidebar-version" href="([^"]*)"[^>]*>([^<]*)</a>', response.text)
+    assert version_link is not None
+    assert version_link.group(1) == HOMEPAGE_LINK
+    assert full_version() in version_link.group(2)
 
 
 def test_login_page_has_no_sidebar_version(client):

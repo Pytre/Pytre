@@ -1,0 +1,277 @@
+{% extends "admin/base.html" %}
+{% block title %}Client Sessions — Pytre Server{% endblock %}
+{% block main_class %}main-flush{% endblock %}
+{% block content %}
+<form method="post" id="bulk-form" class="users-page">
+    <div class="toolbar users-toolbar">
+        <input type="text" id="filter" placeholder="Filter...">
+        <button
+            type="submit"
+            formaction="/admin/sessions/revoke"
+            formmethod="post"
+            class="danger"
+            onclick="return confirmBulkRevoke(event)"
+        >Revoke selected</button>
+    </div>
+
+    <div class="users-banner" id="users-banner"{% if not (msg or error) %} hidden{% endif %}>
+        {% if msg %}<p class="result" style="margin-top: 0;">{{ msg }}</p>{% endif %}
+        {% if error %}<p class="error form-error" style="margin-top: 0;">{{ error }}</p>{% endif %}
+    </div>
+
+    <div class="users-table-wrap">
+        <table id="sessions-table">
+            <thead>
+                <tr>
+                    <th></th>
+                    <th class="sortable"><input type="checkbox" id="select-all" title="Select all" onclick="event.stopPropagation()"><span class="sort-indicator"></span></th>
+                    <th class="sortable">User Id<span class="sort-indicator"></span></th>
+                    <th class="sortable">Display name<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow">Session<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow">Signed in<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow">Last used<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow">Last address<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow">Ends<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow" title="Active sessions of the account">Active<span class="sort-indicator"></span></th>
+                    <th class="col-narrow">Revoke</th>
+                    <th class="sortable col-narrow">Revoked at<span class="sort-indicator"></span></th>
+                    <th class="sortable">Reason<span class="sort-indicator"></span></th>
+                    <th class="sortable col-narrow" title="Revoked sessions of the account, kept 7 days">Revoked<span class="sort-indicator"></span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                {% set session = row.session %}
+                <tr data-user-uuid="{{ row.user_uuid or '' }}" data-username="{{ session.username }}">
+                    <td><a href="#" class="edit-icon" title="Open the account" onclick="openAccount(this.closest('tr')); return false;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11.5 20A.5.5 0 1011.5 21 .5.5 0 1011.5 20zM14.5 20A.5.5 0 1014.5 21 .5.5 0 1014.5 20zM17.5 20A.5.5 0 1017.5 21 .5.5 0 1017.5 20zM12.586 4.838L4.256 16.998c-.052.075-.082.164-.087.256L4 20.474c-.009.176.075.343.22.441C4.305 20.972 4.402 21 4.5 21c.072 0 .145-.016.212-.047l2.92-1.366c.081-.038.15-.097.201-.171L16.168 7.25 12.586 4.838zM16.733 6.424l1.222-1.784c.086-.125.11-.283.065-.429-.013-.041-.32-1.017-1.266-1.654-.945-.636-1.963-.553-2.008-.551-.149.013-.284.092-.369.216l-1.227 1.79L16.733 6.424z"></path></svg></a></td>
+                    <td><input type="checkbox" name="sids" value="{{ session.sid }}"{% if row.revoked %} disabled{% endif %}><span class="sort-indicator"></span></td>
+                    <td>{{ session.username }}</td>
+                    <td>{{ row.user_display_name }}</td>
+                    <td><code>{{ session.short_id }}</code></td>
+                    <td data-ts="{{ session.created.timestamp() | int }}"></td>
+                    <td data-ts="{{ session.last_used.timestamp() | int }}"></td>
+                    <td>{{ session.last_address }}</td>
+                    <td data-ts="{{ '' if row.revoked else session.ends.timestamp() | int }}"></td>
+                    <td class="num" data-num="{{ row.active_count }}">{{ row.active_count }}</td>
+                    <td class="row-action-cell">
+                        <button
+                            type="button"
+                            class="row-action"
+                            title="Revoke"
+                            aria-label="Revoke session {{ session.short_id }}"
+                            {% if row.revoked %}disabled{% else %}onclick="revokeOne(event, '{{ session.sid }}', '{{ session.short_id }}')"{% endif %}
+                        >&times;</button>
+                    </td>
+                    <td data-ts="{{ session.revoked_at.timestamp() | int if row.revoked else '' }}"></td>
+                    <td>{{ row.reason }}</td>
+                    <td class="num" data-num="{{ row.revoked_count }}">{{ row.revoked_count }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="14">No active or revoked session</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</form>
+
+<form method="post" id="revoke-one-form" action="/admin/sessions/revoke" hidden>
+    <input type="hidden" name="sids" id="revoke-one-sid">
+</form>
+
+<script>
+(function () {
+    var filterInput = document.getElementById("filter");
+    var table = document.getElementById("sessions-table");
+    var tbody = table.tBodies[0];
+    var selectAll = document.getElementById("select-all");
+    var lastClickedIndex = null;
+    var FILTER_KEY = "pytre-sessions-filter";
+
+    Array.prototype.forEach.call(tbody.querySelectorAll("td[data-ts]"), function (td) {
+        if (td.dataset.ts) td.textContent = pytreFormatLocal(parseInt(td.dataset.ts, 10));
+    });
+
+    function applyFilter() {
+        var q = filterInput.value.toLowerCase();
+        Array.prototype.forEach.call(tbody.rows, function (row) {
+            var text = "";
+            Array.prototype.forEach.call(row.cells, function (cell) {
+                if (!cell.hasAttribute("data-ts")) text += cell.textContent + " ";
+            });
+            row.style.display = q === "" || text.toLowerCase().indexOf(q) !== -1 ? "" : "none";
+        });
+    }
+
+    // Filter survives a reload/refresh of the tab (sessionStorage), not closing it.
+    try {
+        var savedFilter = sessionStorage.getItem(FILTER_KEY);
+        if (savedFilter) {
+            filterInput.value = savedFilter;
+            applyFilter();
+        }
+    } catch (e) {}
+
+    filterInput.addEventListener("input", function () {
+        applyFilter();
+        try {
+            if (filterInput.value) {
+                sessionStorage.setItem(FILTER_KEY, filterInput.value);
+            } else {
+                sessionStorage.removeItem(FILTER_KEY);
+            }
+        } catch (e) {}
+    });
+
+    // Rows of revoked sessions have a disabled checkbox: they can't be selected
+    function rowCheckbox(row) {
+        return row.querySelector('input[name="sids"]');
+    }
+
+    function selectableRows() {
+        return Array.prototype.filter.call(tbody.rows, function (row) {
+            var checkbox = rowCheckbox(row);
+            return checkbox && !checkbox.disabled;
+        });
+    }
+
+    function setRowSelected(row, selected) {
+        var checkbox = rowCheckbox(row);
+        if (!checkbox || checkbox.disabled) return;
+        checkbox.checked = selected;
+        row.classList.toggle("row-selected", selected);
+    }
+
+    function updateSelectAllState() {
+        var rows = selectableRows();
+        var checked = rows.filter(function (row) { return rowCheckbox(row).checked; });
+        selectAll.checked = rows.length > 0 && checked.length === rows.length;
+        selectAll.indeterminate = checked.length > 0 && checked.length < rows.length;
+    }
+
+    selectAll.addEventListener("change", function () {
+        selectableRows().forEach(function (row) {
+            setRowSelected(row, selectAll.checked);
+        });
+        lastClickedIndex = null;
+        updateSelectAllState();
+    });
+
+    // A page reload can restore the checkboxes' state without any click event: sync the highlight
+    selectableRows().forEach(function (row) {
+        row.classList.toggle("row-selected", rowCheckbox(row).checked);
+    });
+    updateSelectAllState();
+
+    Array.prototype.forEach.call(tbody.rows, function (row, index) {
+        if (!rowCheckbox(row)) return; // the "no session" row
+
+        row.addEventListener("click", function (e) {
+            if (e.target.closest("a, button")) return; // the icon opening the account, the revoke button
+
+            if (e.target === rowCheckbox(row)) {
+                // native checkbox toggle already happened - just track it as the new anchor
+                lastClickedIndex = index;
+                row.classList.toggle("row-selected", rowCheckbox(row).checked);
+                updateSelectAllState();
+                return;
+            }
+
+            e.preventDefault();
+            var rows = Array.prototype.slice.call(tbody.rows);
+
+            if (e.shiftKey && lastClickedIndex !== null) {
+                var start = Math.min(lastClickedIndex, index);
+                var end = Math.max(lastClickedIndex, index);
+                for (var i = start; i <= end; i++) {
+                    setRowSelected(rows[i], true);
+                }
+            } else {
+                setRowSelected(row, !rowCheckbox(row).checked);
+                lastClickedIndex = index;
+            }
+
+            updateSelectAllState();
+        });
+
+        row.addEventListener("dblclick", function (e) {
+            if (e.target.closest("a, button")) return;
+            openAccount(row);
+        });
+    });
+
+    // Column 1 holds the select-all checkbox: sorted by the checked state of each row, not its text
+    var sortState = { col: null, asc: true };
+    Array.prototype.forEach.call(table.tHead.rows[0].cells, function (th, colIndex) {
+        if (!th.classList.contains("sortable")) return;
+
+        th.addEventListener("click", function () {
+            var asc = sortState.col === colIndex ? !sortState.asc : true;
+            sortState = { col: colIndex, asc: asc };
+
+            var rows = Array.prototype.filter.call(tbody.rows, function (row) { return rowCheckbox(row); });
+            rows.sort(function (a, b) {
+                var result;
+                if (colIndex === 1) {
+                    result = (rowCheckbox(a).checked ? 1 : 0) - (rowCheckbox(b).checked ? 1 : 0);
+                } else {
+                    result = pytreCompareCells(a.cells[colIndex], b.cells[colIndex]);
+                }
+                return asc ? result : -result;
+            });
+            rows.forEach(function (row) { tbody.appendChild(row); });
+
+            Array.prototype.forEach.call(table.tHead.querySelectorAll(".sort-indicator"), function (s) {
+                s.textContent = "";
+            });
+            var indicator = th.querySelector(".sort-indicator");
+            if (indicator) indicator.textContent = asc ? " ▲" : " ▼";
+        });
+    });
+})();
+
+function showClientError(message) {
+    var banner = document.getElementById("users-banner");
+    banner.innerHTML = '<p class="error form-error" style="margin-top: 0;">' + message + '</p>';
+    banner.hidden = false;
+}
+
+// The page of the account of a session, or a message once the account was deleted or renamed
+function openAccount(row) {
+    var uuid = row.dataset.userUuid;
+    if (uuid) {
+        openFormModal("/admin/users/" + uuid + "/edit");
+    } else {
+        pytreAlert("The account '" + row.dataset.username + "' doesn't exist anymore: it was deleted or renamed.");
+    }
+}
+
+function revokeOne(event, sid, shortId) {
+    event.preventDefault();
+    pytreConfirm("Revoke session " + shortId + "? Its client must sign in again.").then(function (ok) {
+        if (ok) {
+            document.getElementById("revoke-one-sid").value = sid;
+            document.getElementById("revoke-one-form").submit();
+        }
+    });
+}
+
+function confirmBulkRevoke(event) {
+    var n = document.querySelectorAll('input[name="sids"]:checked').length;
+    if (n === 0) {
+        showClientError("No session selected");
+        return false;
+    }
+
+    event.preventDefault();
+    var button = event.target;
+    pytreConfirm("Revoke " + n + " selected session(s)? Their clients must sign in again.").then(function (ok) {
+        if (ok) {
+            button.form.requestSubmit(button); // keeps this button's formaction/formmethod
+        }
+    });
+    return false;
+}
+</script>
+{% endblock %}

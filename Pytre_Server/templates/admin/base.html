@@ -164,7 +164,7 @@
         .sidebar-version {padding: 0px 20px 32px 12px; font-size: 12px; color: var(--sidebar-text-muted); text-align: center;}
         .nav-link {
             display: block;
-            padding: 10px 20px;
+            padding: 10px 30px;
             color: var(--sidebar-text);
             text-decoration: none;
             font-size: 14px;
@@ -173,6 +173,16 @@
         .nav-link.active { color: var(--sidebar-text); font-weight:700; background-color: var(--sidebar-btn-bg);}
         .nav-link-disabled { color: var(--sidebar-text-muted); cursor: default; }
         .nav-link-disabled:hover { background: none; color: var(--sidebar-text-muted); }
+        .nav-section {
+            padding: 20px 20px 4px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--sidebar-text);
+            cursor: default;
+        }
+        .sidebar-version + .nav-section { padding-top: 0; }
         .sidebar-logout { display: flex; align-items: center; justify-content: flex-end; padding: 10px 14px 0; margin: 0; margin-top: 24px;}
         .sidebar-logout-form { display: flex; align-items: center; margin: 0; margin-right: 4px; }
         .sidebar-logout .sidebar-logout-text {
@@ -401,6 +411,7 @@
             border-radius: 4px;
         }
         button.row-action:hover { opacity: 1; background: var(--btn-secondary-bg); }
+        button.row-action:disabled { opacity: 0.3; cursor: default; background: transparent; }
 
         /* Full-bleed list pages (main.main-flush) */
         .users-page { height: 100%; display: flex; flex-direction: column; background: var(--surface); }
@@ -687,12 +698,16 @@
                 </span>
             </a>
             <div class="sidebar-version">Version {{ app_version }}</div>
+            <div class="nav-section">Management</div>
             <a class="nav-link{% if request.url.path.startswith('/admin/queries') %} active{% endif %}" href="/admin/queries">Queries</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/users') %} active{% endif %}" href="/admin/users">Users</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/servers') %} active{% endif %}" href="/admin/servers">Servers</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/sso') %} active{% endif %}" href="/admin/sso">SSO providers</a>
+            <div class="nav-section">Settings</div>
             <a class="nav-link{% if request.url.path.startswith('/admin/settings') %} active{% endif %}" href="/admin/settings">General settings</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/master-key') %} active{% endif %}" href="/admin/master-key">Master key</a>
+            <div class="nav-section">Monitoring</div>
+            <a class="nav-link{% if request.url.path.startswith('/admin/sessions') %} active{% endif %}" href="/admin/sessions">Client Sessions</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/query-logs') %} active{% endif %}" href="/admin/query-logs">Query Logs</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/logs') %} active{% endif %}" href="/admin/logs">Server Logs</a>
             {% if request.state.admin_username is defined and request.state.admin_username != "local" %}

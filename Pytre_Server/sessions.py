@@ -347,6 +347,19 @@ class SessionRegistry(BaseLogs):
 
         return [Session.from_sql_row(row) for row in rows]
 
+    def _active_and_revoked_sessions(self) -> list[Session]:
+        now = self._utc_now()
+
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"SELECT {Session.COLUMNS} FROM SESSIONS "
+                f"WHERE ({self._active_sql_conditions}) OR REVOKED_AT IS NOT NULL "
+                "ORDER BY LAST_USED DESC;",
+                self._active_sql_params(now),
+            ).fetchall()
+
+        return [Session.from_sql_row(row) for row in rows]
+
     def _cleanup(self) -> list[str]:
         now = self._utc_now()
         limit = self._iso(self._utc_now() - RETENTION)
@@ -413,6 +426,11 @@ class SessionRegistry(BaseLogs):
     async def user_active_sessions(self, username: str) -> list[Session]:
         """Active sessions of `username`, the most recently used first"""
         return await self._run_in_executor(self._user_active_sessions, username)
+
+    async def active_and_revoked_sessions(self) -> list[Session]:
+        """Sessions of every account, active or revoked, the most recently used first: a revoked one is kept
+        RETENTION, one that came to its natural end isn't included (see Session.ends)"""
+        return await self._run_in_executor(self._active_and_revoked_sessions)
 
     async def cleanup(self) -> int:
         """Removes the sessions ended for more than RETENTION. Returns how many."""

@@ -267,6 +267,23 @@ async def test_a_revoked_session_is_no_longer_active(registry):
     assert await registry.user_active_sessions("alice") == []
 
 
+async def test_active_and_revoked_sessions_of_every_account_the_most_recently_used_first(registry, clock):
+    """What the web administration lists: a session that came to its natural end isn't, a revoked one is"""
+    idle, _ = await registry.register_session("carol", "10.0.0.3")
+    clock.advance(SESSION_MAX_IDLE + timedelta(hours=1))  # carol's session ended without being used
+    revoked, _ = await registry.register_session("bob", "10.0.0.2")
+    clock.advance(timedelta(minutes=1))
+    active, _ = await registry.register_session("alice", "10.0.0.1")
+    await registry.revoke_session(revoked.sid, RevokeReason.REUSED)
+
+    sessions = await registry.active_and_revoked_sessions()
+
+    assert [session.sid for session in sessions] == [active.sid, revoked.sid]
+    assert sessions[0].revoked_at is None
+    assert sessions[1].revoked_at == clock.now and sessions[1].revoked_reason is RevokeReason.REUSED
+    assert idle.sid not in {session.sid for session in sessions}
+
+
 async def test_the_sessions_of_a_user_are_revoked_but_the_one_kept(registry):
     kept, _ = await registry.register_session("alice", "10.0.0.1")
     other, _ = await registry.register_session("Alice", "10.0.0.2")

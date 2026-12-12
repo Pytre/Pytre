@@ -19,6 +19,7 @@ import logging
 
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from keyring.errors import KeyringError
 
 from Pytre_Server.audit import audit
 from Pytre_Server.master_key import delete_master_key, get_master_key, set_master_key
@@ -110,13 +111,28 @@ def master_key_change_db_password(
     if error:
         return templates.TemplateResponse(request, "admin/master_key_set_form.html", _context(error=error))
 
+    kee = state.app_ctx.kee
+    current_password = kee.password  # kept by pwd_change() if it fails
+
     try:
-        state.app_ctx.kee.pwd_change(password, force_save=True)
-    except Exception as e:
-        error = f"Database password change failed: {e}"
+        set_master_key(password)  # keyring first: if it can't be written, nothing has changed yet and return error
+    except KeyringError as e:
+        error = f"Storing the new password in the keyring failed, nothing was changed: {e}"
         return templates.TemplateResponse(request, "admin/master_key_set_form.html", _context(error=error))
 
-    set_master_key(password)  # keep the keyring in sync - only after re-encryption succeeded
+    try:
+        kee.pwd_change(password, force_save=True)
+    except Exception as e:
+        error = f"Database password change failed: {e}"
+        try:
+            set_master_key(current_password)  # restore keyring stored password to stay synced
+        except KeyringError as restore_err:
+            error += (
+                f". Putting the current password back in the keyring failed too ({restore_err}): the keyring holds"
+                " the new password while the database keeps the current one, change the password again once the"
+                " database can be saved, before the server restarts"
+            )
+        return templates.TemplateResponse(request, "admin/master_key_set_form.html", _context(error=error))
 
     msg = f"Database master password changed (Pytre.db re-encrypted) by admin {admin_username!r}"
     audit("master_key.db_password_change", client_host(request), msg, actor=admin_username, level=logging.WARNING)

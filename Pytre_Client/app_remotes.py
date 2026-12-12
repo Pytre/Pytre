@@ -9,10 +9,10 @@ from collections.abc import Iterator
 
 from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME
-from Pytre_Core.remote_address import MANAGED_FIELDS, RemoteAddress
-from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteSsoRequiredError
+from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, MANAGED_FIELDS, RemoteAddress
+from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteLocalSignInError, RemoteSsoRequiredError
 from Pytre_Core.remotes import Remotes, Remote, plain_http_allowed
-from Pytre_Core.users import AuthType
+from Pytre_Core.users import AuthType, Users
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
@@ -575,7 +575,7 @@ class RemoteDialog(tk.Toplevel):
                 my_tk_var = tk.StringVar(value=str(AuthType.BASIC))
                 my_tk_var.trace_add("write", self._update_auth_method_fields_state)
                 my_entry = ttk.Combobox(self.entries_frame, textvariable=my_tk_var, state="readonly")
-                my_entry.configure(values=(str(AuthType.BASIC), str(AuthType.OIDC)))
+                my_entry.configure(values=(str(AuthType.BASIC), str(AuthType.LOCAL), str(AuthType.OIDC)))
             else:
                 my_tk_var = tk.StringVar()
                 my_entry = ttk.Entry(self.entries_frame, textvariable=my_tk_var)
@@ -616,12 +616,31 @@ class RemoteDialog(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
 
     def _update_auth_method_fields_state(self, *_args) -> None:
-        """Disable username/password when auth_method isn't basic."""
-        state = "disabled" if self.entries["auth_method"].var.get() != str(AuthType.BASIC) else "normal"
+        """Disable username/password when auth_method isn't basic. A Local remote signs in to the server of this
+        machine as the account of this session: its URL and username are filled in, plain HTTP needs no permission,
+        only its port is left."""
+        auth_method = AuthType.from_value(self.entries["auth_method"].var.get())
+        is_local = auth_method is AuthType.LOCAL
+        is_deployed = self.remote is not None and self.remote.managed
 
+        # username and password are only enabled for a basic authentication
+        state = "normal" if auth_method is AuthType.BASIC else "disabled"
         for entry_name in ("username", "password"):
             entry = self.entries[entry_name].w_entry
             assert isinstance(entry, ttk.Entry)
+            entry.configure(state=state)
+
+        # a local remote signs in to this machine, as the account of this session, over plain HTTP to itself
+        if is_local:
+            self.entries["url"].var.set(LOCAL_SIGN_IN_URL)
+            self.entries["username"].var.set(Users.get_current_username())
+            self.entries["allow_unsecure_channel"].var.set(False)
+
+        # disable url and plain HTTP if local or deployed, otherwise enable them (they may have been disabled)
+        state = "disabled" if is_local or is_deployed else "normal"
+        for entry_name in ("url", "allow_unsecure_channel"):
+            entry = self.entries[entry_name].w_entry
+            assert isinstance(entry, (ttk.Entry, ttk.Checkbutton))
             entry.configure(state=state)
 
     # ------------------------------------------------------------------------------------------
@@ -681,6 +700,8 @@ class RemoteDialog(tk.Toplevel):
                 sso_required = True
             except RemoteAuthError:
                 invalid_credentials = True
+            except RemoteLocalSignInError as e:
+                msg = f"Remote enregistrée, mais refus de la connexion par le serveur :\n{e}"
             except RemoteError:
                 pass  # ignore other login error
             except Exception as e:

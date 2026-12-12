@@ -1,4 +1,5 @@
 import logging
+import random
 
 import keyring
 import keyring.errors
@@ -18,6 +19,13 @@ from Pytre_Core.utils import LOGGER_ROOT_NAME
 def temp_dir(tmp_path):
     """Temporary directory for test files"""
     return tmp_path
+
+
+@pytest.fixture
+def channel_port() -> int:
+    """A port whose local sign-in channel is free: the channels are named after the port, see channel_name(), and
+    the tests of the parallel workers share the machine"""
+    return random.randint(20000, 60000)
 
 
 # ================================================================================

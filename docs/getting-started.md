@@ -13,8 +13,9 @@ The steps to set up Pytre, in order, each one linking to its details. Pick the m
 7. **Add the queries** to the queries folder, then reload them from the web administration. See [Queries](queries.md).
 8. **Put a reverse proxy in front of the server**, terminating HTTPS, and start the server with the options of your deployment: `--forwarded-allow-ips`, `--log-file`, `--audit-file`... See [Network and reverse proxy](server.md#network-and-reverse-proxy) and [Server options](server.md#server-options).
 9. **Set up SSO**, optionally: register Pytre with the identity provider, add it as a provider, set the accounts to `OIDC`. See [SSO](sso.md).
-10. **Deploy the client** to the workstations: the MSI, or the zip with a policy file, and a `Pytre.remotes.json` file giving them the server. See [Enterprise deployment](deployment.md).
-11. **Check from a workstation**: sign in, run a query, then find the session in *Client Sessions* and the sign-in in the audit log. See [Client sessions](security.md#client-sessions) and [Audit log](security.md#audit-log).
+10. **Allow the local sign-in**, optionally, for the users running the client on the server's machine: start the server with `--local-sign-in` and set their accounts to `Local`. Their remote, `"auth_method": "local"` in `Pytre.remotes.json`, signs them in without any password. See [Local sign-in](security.md#local-sign-in).
+11. **Deploy the client** to the workstations: the MSI, or the zip with a policy file, and a `Pytre.remotes.json` file giving them the server. See [Enterprise deployment](deployment.md).
+12. **Check from a workstation**: sign in, run a query, then find the session in *Client Sessions* and the sign-in in the audit log. See [Client sessions](security.md#client-sessions) and [Audit log](security.md#audit-log).
 
 ## In hybrid mode
 

@@ -10,6 +10,7 @@ import httpx2
 import pytest
 
 from Pytre_Core import remotes as remotes_module
+from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, SessionTokens, LocalSignInRefusedError
 from Pytre_Core.policy import PlainHttpRemotesPolicy
 from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
 from Pytre_Core.remote_http import (
@@ -17,6 +18,7 @@ from Pytre_Core.remote_http import (
     RemoteError,
     RemoteHTTPStatusError,
     RemoteInsecureChannelError,
+    RemoteLocalSignInError,
     RemoteRequestError,
     RemoteSsoRequiredError,
 )
@@ -986,3 +988,123 @@ def test_check_health_tells_a_proxy_redirecting_to_https(address, remotes, monke
         remote.check_health()
 
     assert isinstance(remote.last_error, RemoteInsecureChannelError)
+
+
+# ================================================================================
+# Remote.login: local sign-in
+# ================================================================================
+
+
+@pytest.fixture
+def local_address() -> RemoteAddress:
+    return RemoteAddress(url="http://127.0.0.1", port=8000, username="alice", auth_method=AuthType.LOCAL)
+
+
+@pytest.fixture
+def channel(monkeypatch) -> list[int]:
+    """The local sign-in channel faked: a new session at each call. Returns the ports asked for."""
+    ports: list[int] = []
+
+    def fake_request_local_session(port: int) -> SessionTokens:
+        ports.append(port)
+        return SessionTokens(make_token(), make_token())
+
+    monkeypatch.setattr(remotes_module, "request_local_session", fake_request_local_session)
+    return ports
+
+
+@pytest.fixture
+def no_login_route(monkeypatch) -> None:
+    """A Local remote never sends anything to /login: no password"""
+
+    def fake_post(url, json, timeout):
+        assert not url.endswith("/login"), "a Local remote called /login"
+        return FakeResponse(status_code=401, status_error=status_error(401))
+
+    monkeypatch.setattr(httpx2, "post", fake_post)
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("no_login_route")
+def test_local_remote_without_session_signs_in_through_the_channel(local_address, remotes, channel):
+    remote = Remote(remotes, local_address)
+
+    assert remote.login() is True
+
+    assert channel == [8000]  # the channel of the remote's port
+    assert local_address.refresh_token_is_valid() and local_address.access_token_is_valid()
+    assert remote.last_error is None
+    saved = read_remotes_file(remotes.remotes_file)[remote.uuid]
+    assert REMOTES_CIPHER.decrypt(saved["token"]) == local_address.refresh_token
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("no_login_route")
+def test_local_remote_signs_in_again_through_the_channel_once_its_refresh_is_refused(local_address, remotes, channel):
+    """A session ended or revoked: the channel opens a new one, never a password prompt"""
+    local_address.refresh_token = make_token()
+
+    assert Remote(remotes, local_address).login() is True
+
+    assert channel == [8000]
+
+
+@pytest.mark.unit
+def test_local_remote_with_a_session_only_refreshes(local_address, remotes, channel, monkeypatch):
+    local_address.refresh_token = make_token()
+    monkeypatch.setattr(httpx2, "post", lambda **kwargs: FakeResponse({"access_token": make_token()}))
+
+    assert Remote(remotes, local_address).login() is True
+
+    assert channel == []
+
+
+@pytest.mark.unit
+def test_local_remote_takes_the_name_the_server_gives(local_address, remotes, monkeypatch):
+    """As for SSO: the account as the server names it, e.g. if the case of its name differs"""
+    local_address.username = "ALICE"
+    monkeypatch.setattr(
+        remotes_module, "request_local_session", lambda port: SessionTokens(make_token(), make_token())
+    )  # tokens of "alice"
+
+    Remote(remotes, local_address).login(new_session=True)
+
+    assert local_address.username == "alice"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "channel_error, expected",
+    [
+        pytest.param(LocalSignInRefusedError("No account 'alice'"), RemoteLocalSignInError, id="refused"),
+        pytest.param(LocalChannelUnavailableError("No server"), RemoteRequestError, id="no_server"),
+    ],
+)
+def test_local_sign_in_failure(local_address, remotes, monkeypatch, channel_error, expected):
+    """Never a RemoteAuthError: the client would ask for a password, of no use to a Local remote"""
+    local_address.refresh_token, local_address.access_token = make_expired_token(), make_expired_token()
+
+    def failing_channel(port: int) -> SessionTokens:
+        raise channel_error
+
+    monkeypatch.setattr(remotes_module, "request_local_session", failing_channel)
+    remote = Remote(remotes, local_address)
+
+    with pytest.raises(expected) as raised:
+        remote.login(new_session=True)
+
+    assert not isinstance(raised.value, RemoteAuthError)
+    assert remote.last_error is raised.value
+    assert (local_address.refresh_token, local_address.access_token) == ("", "")
+
+
+@pytest.mark.unit
+def test_local_remote_of_another_machine_never_uses_the_channel(local_address, remotes, channel):
+    """The tokens of the channel would be sent to that machine: e.g. an address changed in memory"""
+    local_address.url = "https://pytre.example.com"
+    remote = Remote(remotes, local_address)
+
+    with pytest.raises(RemoteLocalSignInError, match="isn't this machine's"):
+        remote.login(new_session=True)
+
+    assert channel == []

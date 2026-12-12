@@ -16,6 +16,7 @@ from Pytre_Core.utils import log as _log
 from Pytre_Server.audit import audit, shorten, sign_in_failure
 from Pytre_Server.auth_token import create_token, TokenType, decode_token
 from Pytre_Server.oidc import OidcReverifyError, verify_still_active
+from Pytre_Server.routes.admin_auth import is_loopback
 from Pytre_Server.server_state import (
     PasswordChecksSaturated,
     ServerResources,
@@ -79,10 +80,11 @@ def session_tokens(state: ServerState, session: Session, jti: str) -> tuple[str,
     return refresh_token, access_token
 
 
-def payload_from_token(token: str, token_type: TokenType, state: ServerState) -> dict:
+def payload_from_token(token: str, token_type: TokenType, state: ServerState, request: Request) -> dict:
     """Verifies the token and returns its claims. 401 on any failure: invalid/expired token, a session no longer
-    active (revoked, ended), or a token issued before the user's password was last changed (see User.password_hash
-    setter)."""
+    active (revoked, ended), a token issued before the user's password was last changed (see User.password_hash
+    setter), or the token of a Local account sent from another machine than the server (`request`, see
+    is_loopback())."""
     http_error = status.HTTP_401_UNAUTHORIZED
     unauthorized = HTTPException(status_code=http_error, detail=f"Invalid or expired {token_type.claim.lower()} token")
 
@@ -103,15 +105,19 @@ def payload_from_token(token: str, token_type: TokenType, state: ServerState) ->
         reason = "unknown user" if not user.exists else "disabled user"
         log(f"Rejected {token_type.claim.lower()} token for '{username}': {reason}", logging.INFO)
         raise unauthorized
+    if user.auth_type is AuthType.LOCAL and not is_loopback(request):
+        msg = f"Rejected {token_type.claim.lower()} token for '{username}': Local account, sent from another machine"
+        log(msg, logging.WARNING)
+        raise unauthorized
     if user.password_changed_at is not None and issued_at < user.password_changed_at:
         raise unauthorized
 
     return payload
 
 
-def username_from_token(token: str, token_type: TokenType, state: ServerState) -> str:
+def username_from_token(token: str, token_type: TokenType, state: ServerState, request: Request) -> str:
     """Verifies the token, see payload_from_token(), and returns its username"""
-    return payload_from_token(token, token_type, state)["sub"]
+    return payload_from_token(token, token_type, state, request)["sub"]
 
 
 # ------------------------------------------------------------------------------------------
@@ -127,28 +133,31 @@ def bearer_token(authorization: str | None) -> str:
 
 
 def require_access_token(
-    state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
+    request: Request, state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
 ) -> str:
     """FastAPI dependency: verifies the access token of the Authorization header, see payload_from_token(), and
     returns its username"""
-    return username_from_token(bearer_token(authorization), TokenType.ACCESS, state)
+    return username_from_token(bearer_token(authorization), TokenType.ACCESS, state, request)
 
 
 def require_access_claims(
-    state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
+    request: Request, state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
 ) -> dict:
     """FastAPI dependency: as require_access_token(), but returns every claim of the token, e.g. its session to tie a
     job token to, see client_jobs.create_job()"""
-    return payload_from_token(bearer_token(authorization), TokenType.ACCESS, state)
+    return payload_from_token(bearer_token(authorization), TokenType.ACCESS, state, request)
 
 
 def require_job_token(
-    job_id: str, state: ServerState = Depends(get_server_state), authorization: str | None = Header(None)
+    job_id: str,
+    request: Request,
+    state: ServerState = Depends(get_server_state),
+    authorization: str | None = Header(None),
 ) -> str:
     """FastAPI dependency of the routes of one job, see client_jobs.py: verifies the job token of the Authorization
     header, given by POST /jobs, and returns its username. 401 if it isn't the token of the job `job_id`, taken from
     the URL of the route."""
-    payload = payload_from_token(bearer_token(authorization), TokenType.JOB, state)
+    payload = payload_from_token(bearer_token(authorization), TokenType.JOB, state, request)
     if payload["job"] != job_id:
         http_error = status.HTTP_401_UNAUTHORIZED
         raise HTTPException(status_code=http_error, detail="Invalid or expired job token")
@@ -230,7 +239,7 @@ async def refresh(
     A valid refresh token keeps the client address known to the account, see LoginThrottle.remember_address()."""
 
     host = client_host(http_request)
-    payload = payload_from_token(request.refresh_token, TokenType.REFRESH, state)
+    payload = payload_from_token(request.refresh_token, TokenType.REFRESH, state, http_request)
     username = payload["sub"]
 
     user = UserContext(state.app_ctx.users, username=username).user
@@ -270,6 +279,10 @@ async def change_password(
     to authenticate this call becomes invalid after new password_hash is set."""
 
     user = UserContext(state.app_ctx.users, username=username).user
+    if user.auth_type is not AuthType.BASIC:
+        http_error = status.HTTP_403_FORBIDDEN
+        raise HTTPException(status_code=http_error, detail=f"A {user.auth_type} account has no password to change")
+
     user.password_hash = await asyncio.to_thread(hash_password, request.new_password)
     await asyncio.to_thread(user.save)
 

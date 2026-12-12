@@ -73,6 +73,12 @@ class RemoteSsoRequiredError(RemoteAuthError):
     isinstance(last_error, RemoteAuthError) checks in Pytre_Client keep treating it as an auth problem."""
 
 
+class RemoteLocalSignInError(RemoteError):
+    """Raised when a remote whose auth_method is AuthType.LOCAL can't get a session through the local sign-in channel:
+    the server refused the account of this session, or the remote's address isn't this machine. Not a
+    RemoteAuthError: no password can help, the client only shows it."""
+
+
 # ------------------------------------------------------------------------------------------
 # HTTP responses
 # ------------------------------------------------------------------------------------------

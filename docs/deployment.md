@@ -75,8 +75,8 @@ Put a `Pytre.remotes.json` file next to the client executable, encoded in UTF-8,
 }
 ```
 
-- Each key is a name of your choice, unique in the file. `url` and `port` are required. `auth_method` is `basic` (default) or `oidc` for an SSO sign-in. `allow_unsecure_channel` is optional, see below.
-- `username` is optional: without it, the user's Windows session name is used (`DOMAIN\name`). Users can change it.
+- Each key is a name of your choice, unique in the file. `url` and `port` are required. `auth_method` is `basic` (default), `oidc` for an SSO sign-in, or `local` for a server on the user's own machine, see [Local sign-in](security.md#local-sign-in): its `url` and `allow_unsecure_channel` are then ignored, `http://127.0.0.1` is used. `allow_unsecure_channel` is optional, see below.
+- `username` is optional: without it, the account of the user's Windows session is used (`corp.example.com\alice`, or `alice` for an account of the machine). Users can change it for a `basic` remote only: with `oidc` or `local`, the server tells who the user is.
 - Never put a password or a token in the file: `password`, `encrypted_pwd` and `token` are ignored.
 - A remote is identified by its URL and port. A remote the user already has on the same URL and port becomes a deployed one and keeps the user's username, password and session.
 - The file is applied each time the remotes are loaded: at startup and when they are reloaded. The description, authentication method and `allow_unsecure_channel` follow the file; a change of authentication method signs the user out of that remote. A change of URL or port gives a new remote: users log in again.

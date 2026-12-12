@@ -20,6 +20,8 @@ import httpx2
 from filelock import FileLock
 
 from Pytre_Core.app_folders import get_config_folder, get_install_folder, REMOTES_FILENAME
+from Pytre_Core.local_channel import request_local_session
+from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, LocalSignInError
 from Pytre_Core.policy import PlainHttpRemotesPolicy
 from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
 from Pytre_Core.remote_http import (
@@ -30,6 +32,7 @@ from Pytre_Core.remote_http import (
     RemoteError,
     RemoteHTTPStatusError,
     RemoteInsecureChannelError,
+    RemoteLocalSignInError,
     RemoteRequestError,
     RemoteSsoRequiredError,
     REQUEST_TIMEOUT,
@@ -563,6 +566,10 @@ class Remote:
                 log(f"Failed to retrieve an acces token for {self.id} : {e}", logging.DEBUG)
                 self.address.access_token = ""
 
+        # a local remote signs in again through the channel of the server, for the account of this session
+        if self.address.auth_method is AuthType.LOCAL:
+            return self._local_login()
+
         # control: with an SSO remote an expired session requires an interactive browser to login
         if self.address.auth_method is AuthType.OIDC:
             msg = f"SSO session expired for {self.id}, interactive login required"
@@ -601,6 +608,41 @@ class Remote:
             log(err_msg, logging.WARNING)
             self.last_error = RemoteRequestError(err_msg, cause=e)
             raise self.last_error
+
+        self.last_error = None
+        return True
+
+    def _local_login(self) -> bool:
+        """Gets a new session through the local sign-in channel of the server, for the account running the client:
+        never any password. Returns True, raises RemoteLocalSignInError if the server refuses it or the address isn't
+        this machine (the tokens would be sent elsewhere), RemoteRequestError if no server answers on the channel."""
+
+        if not self.address.is_this_machine:
+            msg = f"Local sign-in to {self.id} refused: its address isn't this machine's"
+            log(msg, logging.ERROR)
+            self.last_error = RemoteLocalSignInError(msg)
+            raise self.last_error
+
+        try:
+            session_tokens = request_local_session(self.address.port)
+        except LocalChannelUnavailableError as e:
+            self.address.refresh_token, self.address.access_token = "", ""
+            msg = f"Local sign-in to {self.id} failed: {e}"
+            log(msg, logging.WARNING)
+            self.last_error = RemoteRequestError(msg, cause=e)
+            raise self.last_error
+        except LocalSignInError as e:
+            self.address.refresh_token, self.address.access_token = "", ""
+            msg = f"Local sign-in to {self.id} refused: {e}"
+            log(msg, logging.WARNING)
+            self.last_error = RemoteLocalSignInError(msg, cause=e)
+            raise self.last_error
+
+        self.address.refresh_token = session_tokens.refresh_token
+        self.address.access_token = session_tokens.access_token
+        self.address.align_username()  # the account as the server names it
+        if self.remotes is not None:
+            self.save(reload=False)
 
         self.last_error = None
         return True

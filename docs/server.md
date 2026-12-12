@@ -64,6 +64,7 @@ The same options apply to `Pytre_Server.exe` and `python -m Pytre_Server`, `--he
 | `--host` | `127.0.0.1` | Address to listen on, `0.0.0.0` for every interface. Keep the default when the reverse proxy runs on the server itself |
 | `--port` | `8000` | Port to listen on |
 | `--forwarded-allow-ips` | `127.0.0.1`, or `$FORWARDED_ALLOW_IPS` | Comma-separated addresses of the reverse proxies whose `X-Forwarded-*` headers are trusted. Never `*` unless the server can only be reached through the proxy |
+| `--local-sign-in` | off | Lets the clients running on the server's machine sign in to the accounts of type `Local`, without any password, see [Local sign-in](security.md#local-sign-in) |
 | `--batch-size` | `5000` | Rows sent per batch of a query result |
 | `--max-concurrency-per-user` | `4` | Maximum number of requests running at once for each user |
 | `--log-file` | none | File the logs are written to, also used to refill the web administration logs at startup |

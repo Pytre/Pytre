@@ -10,7 +10,7 @@ import httpx2
 import jwt
 import pytest
 
-from Pytre_Core.remote_address import RemoteAddress, RemoteClock
+from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, RemoteAddress, RemoteClock
 from Pytre_Core.users import AuthType
 from tests.unit.core.remotes.fakes import (
     date_header,
@@ -282,6 +282,65 @@ def test_remote_address_from_dict_auth_method_round_trips():
     rebuilt = RemoteAddress.from_dict(original.to_dict())
 
     assert rebuilt.auth_method is AuthType.OIDC
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("http://localhost", True),
+        ("http://127.0.0.1", True),
+        ("http://127.0.1.5", True),
+        ("http://[::1]", True),
+        ("https://localhost", True),
+        ("http://192.168.1.20", False),
+        ("https://pytre.example.com", False),
+        ("http://localhost.example.com", False),
+    ],
+)
+def test_is_this_machine(url, expected):
+    assert RemoteAddress(url=url, port=8000, username="alice").is_this_machine is expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("url", ["http://127.0.0.1", "HTTP://127.0.0.1/"])
+def test_remote_address_from_dict_keeps_the_address_of_a_local_remote_quietly(url, caplog):
+    with caplog.at_level(logging.WARNING):
+        remote = RemoteAddress.from_dict({"url": url, "port": 8000, "username": "alice", "auth_method": "local"})
+
+    assert remote.auth_method is AuthType.LOCAL
+    assert remote.url == LOCAL_SIGN_IN_URL
+    assert caplog.records == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("url", ["http://localhost", "https://pytre.example.com", "http://192.168.1.20"])
+def test_remote_address_from_dict_signs_a_local_remote_in_to_this_machine(url, caplog):
+    """The local sign-in channel only reaches the server of this machine: any other address given, e.g. the server's
+    one written in a deployed file out of habit, is ignored and logged, its tokens are never sent elsewhere"""
+    remote_dict = {"url": url, "port": 8000, "username": "alice", "auth_method": "local"}
+    remote_dict["allow_unsecure_channel"] = "true"
+
+    with caplog.at_level(logging.WARNING):
+        remote = RemoteAddress.from_dict(remote_dict)
+
+    assert remote.auth_method is AuthType.LOCAL
+    assert remote.url == LOCAL_SIGN_IN_URL
+    assert remote.allow_unsecure_channel is False
+    assert [record.getMessage() for record in caplog.records] == [
+        f"Local remote on port 8000: URL {url!r} ignored, {LOCAL_SIGN_IN_URL} used"
+    ]
+
+
+@pytest.mark.unit
+def test_remote_address_from_dict_keeps_the_address_of_a_remote_that_isnt_local():
+    remote_dict = {"url": "https://pytre.example.com", "port": 8000, "username": "alice", "auth_method": "basic"}
+    remote_dict["allow_unsecure_channel"] = "true"
+
+    remote = RemoteAddress.from_dict(remote_dict)
+
+    assert remote.url == "https://pytre.example.com"
+    assert remote.allow_unsecure_channel is True
 
 
 @pytest.mark.unit

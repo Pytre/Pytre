@@ -258,11 +258,28 @@ def test_start_server_runs_uvicorn_with_resolved_master_key(monkeypatch):
         master_key="s3cret",
         batch_size=5000,
         max_concurrency_per_user=4,
+        local_sign_in_port=None,
         log_buffer_mb=5,
         log_backups=1,
         log_file=None,
     )
     run.assert_called_once_with("app", host="0.0.0.0", port=9000, forwarded_allow_ips=None)
+
+
+@pytest.mark.unit
+def test_start_server_opens_the_local_sign_in_channel_of_its_port(monkeypatch):
+    """The name of the channel comes from the port: the one uvicorn listens on, the clients reach the server on"""
+    monkeypatch.setattr("Pytre_Server.__main__.get_master_key_interactive", Mock(return_value="s3cret"))
+    create_app_mock = Mock(return_value="app")
+    monkeypatch.setattr("Pytre_Server.__main__.create_app", create_app_mock)
+    run = Mock()
+    monkeypatch.setattr("Pytre_Server.__main__.uvicorn.run", run)
+    args = create_parser().parse_args(["--port", "9000", "--local-sign-in"])
+
+    start_server(args)
+
+    assert create_app_mock.call_args.kwargs["local_sign_in_port"] == 9000
+    assert run.call_args.kwargs["port"] == 9000
 
 
 @pytest.mark.unit

@@ -22,6 +22,8 @@ from Pytre_Core.utils import log as _log
 
 MANAGED_FIELDS = ("url", "port", "description", "auth_method", "allow_unsecure_channel")  # the file's, kept in sync
 
+LOCAL_SIGN_IN_URL = "http://127.0.0.1"  # not localhost, possibly ::1 while the server listens on 127.0.0.1
+
 REMOTES_CIPHER: KeyringCatalog = KeyringCatalog.REMOTES_ENCRYPTION_KEY
 
 _TOKEN_MIN_REMAINING = timedelta(seconds=5)  # a token about to expire is renewed before it's sent
@@ -131,25 +133,33 @@ class RemoteAddress:
         """Return `description` if not empty else fallback to `id`"""
         return self.description or self.id
 
+    @property
+    def is_this_machine(self) -> bool:
+        """Whether the address is this machine's: localhost, 127.0.0.0/8 or ::1"""
+        host = urlparse(self.url).hostname or ""
+        if host == "localhost":
+            return True
+
+        try:
+            return ipaddress.ip_address(host).is_loopback
+        except ValueError:  # a host name
+            return False
+
     def channel_is_allowed(self, allow_plain_http: bool) -> bool:
         """True if credentials and tokens may be sent to this remote: always over HTTPS, and over plain HTTP to the
         machine itself (localhost, 127.0.0.0/8, ::1). Over plain HTTP elsewhere only if `allow_plain_http`, and then
         to a private network address (RFC 1918...) or when `allow_unsecure_channel` is set."""
         parsed_url = urlparse(self.url)
 
-        if parsed_url.scheme == "https":
-            return True
-
-        host = parsed_url.hostname or ""
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            address = None  # a host name
-
-        if host == "localhost" or (address is not None and address.is_loopback):
+        if parsed_url.scheme == "https" or self.is_this_machine:
             return True
         if not allow_plain_http:
             return False
+
+        try:
+            address = ipaddress.ip_address(parsed_url.hostname or "")
+        except ValueError:
+            address = None  # a host name
 
         return (address is not None and address.is_private) or self.allow_unsecure_channel
 
@@ -330,5 +340,15 @@ class RemoteAddress:
 
             kwargs[key] = val
 
-        # create and return a class instance
-        return cls(**kwargs)
+        # create the instance
+        address = cls(**kwargs)
+
+        # a local remote signs in locally, whatever address the file gives, and needs no permission for plain HTTP
+        if address.auth_method is AuthType.LOCAL:
+            if address.url.strip().rstrip("/").lower() != LOCAL_SIGN_IN_URL:
+                msg = f"Local remote on port {address.port}: URL {address.url!r} ignored, {LOCAL_SIGN_IN_URL} used"
+                log(msg, logging.WARNING)
+            address.url = LOCAL_SIGN_IN_URL
+            address.allow_unsecure_channel = False
+
+        return address

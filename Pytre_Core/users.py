@@ -738,6 +738,7 @@ class AuthType(Enum):
     """Authentication types to identify how to interpret User.password_hash."""
 
     NONE = "none"
+    LOCAL = "local"
     BASIC = "basic"
     OIDC = "oidc"
 

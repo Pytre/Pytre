@@ -20,7 +20,7 @@ Failed sign-ins, to the client API and to the web administration alike, are coun
 
 ## Client sessions
 
-Each sign-in of a client, with a password or through SSO, starts a session: one for each computer a user signs in from. The client gets an access token for its requests, valid 30 minutes, and a refresh token to renew it.
+Each sign-in of a client, with a password, through SSO or locally (see [Local sign-in](#local-sign-in)), starts a session: one for each computer a user signs in from. The client gets an access token for its requests, valid 30 minutes, and a refresh token to renew it.
 
 - A refresh token is used once only: each renewal gives a new one. A refresh token presented again revokes its whole session: the client signs in again. The same token presented again within 30 seconds is accepted, for an answer lost on the network.
 - Several instances of the client on one computer share the session of each remote: they use its refresh token one at a time, and each one saves the new token for the others. Running the client twice doesn't revoke the session.
@@ -30,6 +30,18 @@ Each sign-in of a client, with a password or through SSO, starts a session: one 
 - An execution gets a token of its own, valid for that execution only. Before starting one, the client makes sure its session lasts at least 4 more hours, and signs in again otherwise.
 - Sessions are kept in `Pytre_Sessions.db`, next to the settings database, which the server's account must be able to write: fingerprints of the refresh tokens only, never a token. Ended sessions are removed after 7 days. Losing the file signs every client out, it doesn't let anyone in.
 - The tokens only cross the network in clear if plain HTTP is allowed in the general settings, see [Network and reverse proxy](server.md#network-and-reverse-proxy).
+
+## Local sign-in
+
+Users running the client on the server's machine can sign in without any password, as the account of their Windows session, as in hybrid mode. The server has to be started with `--local-sign-in` and their accounts need to be set to `Local`, see [Users](administration.md#users). In the client, their remote uses the *Local* sign-in: its address is the machine itself (`http://127.0.0.1`), only its port is set.
+
+- The client asks for a session through a local channel named after the server's port: a named pipe on Windows (`\\.\pipe\Pytre_Server_8000`), a Unix socket of the abstract namespace on Linux. The server learns the account at the other end from the system, never from the client: on Windows from the security token of the client, which only lets the server identify the account, not act on its behalf; on Linux from the user of the process connected.
+- The account is named as in hybrid mode: `corp.example.com\alice` for a domain account, `alice` for an account of the machine. A domain account whose name can't be read from the domain is refused, as are groups and system accounts.
+- Only a `Local` account gets a session, any other is refused with its reason in the audit log. Each user of the machine can only get a session for their own account. Local sign-ins aren't throttled: there's no password to guess.
+- The session is then like the others, see [Client sessions](#client-sessions), its address being `127.0.0.1`. When it can't be renewed, the client signs in again through the channel, without asking anything.
+- The tokens of a `Local` account are only accepted from the server's machine itself, connecting directly rather than through the reverse proxy: from anywhere else they are refused, and logged as a warning. A `Local` account can't sign in with a password, nor set one.
+- Other machines can't reach the channel. The server takes its name at startup and keeps it while it runs: if another process already holds it, the server doesn't start. Run the server as a service started with the machine, see [Running as a service](server.md#running-as-a-service), so that no other user of the machine can take the name while it's stopped. A fake channel would get neither a password nor a token from the clients, only the names of their accounts.
+- On Linux, the channel is only reachable within the network namespace of the server: don't start it with `PrivateNetwork=` in a systemd unit.
 
 ## Running queries
 
@@ -73,8 +85,8 @@ Security events are logged with who, from which address, on what, and what chang
 
 | Events | Level |
 |---|---|
-| `client.login`, `admin.login`, `client.sso_login`, `admin.sso_login`: sign-ins to the client API and to the web administration | `INFO` |
-| The same with `.failed`, with the reason in the message (unknown account, wrong password, not an administrator, refused by the identity provider...) | `INFO`, `WARNING` for a password sign-in to the web administration, an account that isn't an administrator and the unexpected SSO errors |
+| `client.login`, `admin.login`, `client.sso_login`, `admin.sso_login`, `client.local_login`: sign-ins to the client API and to the web administration | `INFO` |
+| The same with `.failed`, with the reason in the message (unknown account, wrong password, not an administrator, not a `Local` account, refused by the identity provider...) | `INFO`, `WARNING` for a password sign-in to the web administration, an account that isn't an administrator and the unexpected SSO errors |
 | `login.throttled`: an account or an address reaching a threshold, see [Sign-in throttling](#sign-in-throttling) | `INFO` for an account from one address, otherwise `WARNING` |
 | `admin.logout`, `client.password_change` | `INFO` |
 | `client.session.reused`: a refresh token used again, its session revoked, see [Client sessions](#client-sessions) | `WARNING` |

@@ -49,11 +49,14 @@ def create_parser() -> argparse.ArgumentParser:
     # fmt:off
     parser.add_argument("--host", default="127.0.0.1", help="Address to bind the server to (0.0.0.0 for any)")
     parser.add_argument("--port", type=pos_int, default=8000, help="Port to run the server on (default %(default)s)")
-    parser.add_argument("--batch-size", type=pos_int, default=5000, help="Rows sent per batch of a query result (default %(default)s)")
-    parser.add_argument("--max-concurrency-per-user", type=pos_int, default=4, help="Max concurrent requests per user (default %(default)s)")
     parser.add_argument("--forwarded-allow-ips", default=None, help="Comma-separated IPs of reverse proxies whose X-Forwarded-* headers are trusted "
                                                                     "(default: uvicorn's, i.e. $FORWARDED_ALLOW_IPS or 127.0.0.1). Never use '*' "
                                                                     "unless the server is reachable only through the proxy.")
+    parser.add_argument("--local-sign-in", action="store_true", help="Let the clients running on this machine sign in to the accounts of type Local, "
+                                                                     "without any password (disabled by default)")
+
+    parser.add_argument("--batch-size", type=pos_int, default=5000, help="Rows sent per batch of a query result (default %(default)s)")
+    parser.add_argument("--max-concurrency-per-user", type=pos_int, default=4, help="Max concurrent requests per user (default %(default)s)")
 
     parser.add_argument("--log-file", type=Path, default=None, help="File to log messages to (disabled by default)")
     parser.add_argument("--log-max-mb", type=pos_int, default=LOG_MAX_SIZE_MB, help="Size in MB of the log file before it rotates (default %(default)s)")
@@ -124,6 +127,7 @@ def start_server(args: argparse.Namespace):
             master_key=master_key,
             batch_size=args.batch_size,
             max_concurrency_per_user=args.max_concurrency_per_user,
+            local_sign_in_port=args.port if args.local_sign_in else None,
             log_buffer_mb=args.log_buffer_mb,
             log_backups=args.log_backups,
             log_file=args.log_file,

@@ -7,9 +7,10 @@ import logging
 
 import pytest
 
-from Pytre_Core.remote_address import RemoteAddress
+from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, RemoteAddress
 from Pytre_Core.remote_http import (
     RemoteAuthError,
+    RemoteLocalSignInError,
     RemoteRequestError,
     RemoteSsoRequiredError,
 )
@@ -49,6 +50,7 @@ _DEPLOYED_A = {"url": "https://a.example.com", "port": 443, "description": "Remo
         (RemoteSsoRequiredError("expired"), True, True),
         (RemoteAuthError("refused"), False, False),
         (RemoteRequestError("unreachable"), True, False),
+        (RemoteLocalSignInError("refused"), True, False),  # no password or IdP can help a Local remote
         (None, True, False),
     ],
 )
@@ -72,6 +74,21 @@ def test_sync_managed_adds_a_deployed_remote_with_the_session_username(remotes_f
     assert remote.address.description == "Remote A"
     assert remote.address.ask_for_login is True
     assert [v["managed"] for v in read_remotes_file(remotes_file).values()] == [True]  # saved at once
+
+
+@pytest.mark.unit
+def test_sync_managed_signs_a_deployed_local_remote_in_to_this_machine(remotes_file, managed_file):
+    """The administrator may write the server's address for a Local remote: it's still deployed, to this machine"""
+    deployed = {"url": "https://pytre.example.com", "port": 8000, "auth_method": "local"}
+    deployed["allow_unsecure_channel"] = True
+    _write_managed_file(managed_file, {"rds": deployed})
+
+    remotes = Remotes(remotes_file)
+
+    [remote] = remotes.remotes_dict.values()
+    assert remote.managed is True
+    assert remote.address.auth_method is AuthType.LOCAL
+    assert (remote.address.url, remote.address.allow_unsecure_channel) == (LOCAL_SIGN_IN_URL, False)
 
 
 @pytest.mark.unit

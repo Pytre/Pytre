@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from Pytre_Core.users import User, hash_password
+from Pytre_Core.users import AuthType, User, hash_password
 from tests.conftest import audit_fields, audit_records
 from tests.integration.conftest import TEST_USER_PASSWORD, TEST_USERNAME
 from tests.integration.routes.conftest import client_from, event_loop_is_running, start_session
@@ -173,3 +173,28 @@ def test_change_password_ends_the_other_sessions_and_keeps_the_client_signed_in(
     assert isolated_client.post("/refresh", json={"refresh_token": new_refresh_token}).status_code == 200
     sessions = isolated_client.app.state.server.resources.sessions
     assert len(asyncio.run(sessions.user_active_sessions(TEST_USERNAME))) == 1
+
+
+@pytest.mark.parametrize("auth_type", [AuthType.LOCAL, AuthType.OIDC])
+def test_change_password_is_refused_to_an_account_without_password(isolated_client, auth_type):
+    """A Local or OIDC account never signs in with a password: setting one would be useless, and would end its
+    other sessions"""
+    users = isolated_client.app.state.server.app_ctx.users
+    user = User(users, username="carol", detect_user=False)
+    user.auth_type = auth_type
+    user.save()
+    client = client_from(isolated_client, "127.0.0.1")  # a Local account's tokens only work from the server itself
+    _session, _refresh_token, access_token = start_session(client, "carol")
+    start_session(client, "carol")  # another computer, or another instance of the client
+
+    response = client.post(
+        "/change-password",
+        json={"new_password": "a-new-password"},
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == f"A {auth_type} account has no password to change"
+    assert User(users, username="carol").password_hash == ""
+    sessions = isolated_client.app.state.server.resources.sessions
+    assert len(asyncio.run(sessions.user_active_sessions("carol"))) == 2  # none ended

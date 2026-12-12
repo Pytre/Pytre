@@ -40,7 +40,7 @@ The client runs in one of two modes, detected at startup:
 | Network access     | Workstations: HTTPS to the Pytre server only          | Workstations, or the RDS servers: the shared folder and every SQL server |
 | SQL credentials    | Stay on the server                                    | In the shared database, opened by every client (shown to admins only) |
 | Hidden parameters  | Computed and enforced by the server                   | Computed by the client                                          |
-| Sign-in            | Password or SSO, throttled, audited                   | The Windows session account                                     |
+| Sign-in            | Password, SSO, or the Windows session account on the server's machine | The Windows session account                     |
 | Administration     | Web administration                                    | Windows of the client                                           |
 | Client builds      | Official releases, updating themselves unless a policy turns it off | Built from source with your own key, see [Setup from source](#setup-from-source) |
 

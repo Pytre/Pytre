@@ -138,7 +138,7 @@ def create_app(
     if _app_ctx.settings.plain_http_allowed:
         log("Plain HTTP is allowed, see the settings", logging.INFO)
 
-    log("Server started", logging.INFO)
+    log(f"Server started, settings database used: {_app_ctx.kee.file}", logging.INFO)
 
     return app
 

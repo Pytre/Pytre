@@ -4,9 +4,18 @@ Pytre_Server runs the queries on behalf of the clients and serves the web admini
 
 ## First start
 
-On first start the master password of the settings database is asked in the terminal and stored in the system keyring (see [Server options](#server-options) to manage it afterwards). The web administration is available at `/admin`; the first admin account can only be created from the server itself (localhost). Behind a reverse proxy, see [Network and reverse proxy](#network-and-reverse-proxy).
+On first start the master password of the settings database is asked in the terminal and stored in the system keyring (see [Server options](#server-options) to manage it afterwards, and [Running as a service](#running-as-a-service) when there's no terminal). The web administration is available at `/admin`; the first admin account can only be created from the server itself (localhost). Behind a reverse proxy, see [Network and reverse proxy](#network-and-reverse-proxy).
 
 The result batches are compressed in zstd for the clients that support it, with the `compression.zstd` module. The builds from python.org and uv and the usual Linux distributions include it, a Python compiled without libzstd (e.g. with pyenv) doesn't: the server then warns at startup and sends the batches uncompressed.
+
+## Running as a service
+
+`Pytre_Server.exe` is a console application. To start it with the machine, on Windows run it through a service wrapper (e.g. NSSM or WinSW) or a task of the Task Scheduler started at system startup, with its password stored and no time limit. On Linux, use a systemd unit.
+
+- Run it under a dedicated account rather than SYSTEM. This account needs write access to the folder of the executable, which holds the settings database (`Pytre.db`) and the client sessions (`Pytre_Sessions.db`). It also needs read access to the queries folder, and write access to the folder of the query execution logs.
+- The master password is read from the system keyring of the account running the server. Store it as this account once, before the first start, e.g. on Windows: `runas /user:DOMAIN\Pytre "C:\Pytre\Pytre_Server.exe --set-master-key"`. A server started without a stored master password, and with no terminal to ask for it in, stops and writes the reason in its logs.
+- Give `--log-file` and `--audit-file` absolute paths: a relative path is relative to the working directory, which the service wrapper or the task chooses.
+- Run from the sources (`python -m Pytre_Server`), the server looks for its settings database in the working directory rather than next to an executable: set it in the service (`AppDirectory` with NSSM, *Start in* for a task, `WorkingDirectory=` with systemd), otherwise the server creates a new, empty settings database there. The settings database used is written in the logs at startup.
 
 ## Network and reverse proxy
 

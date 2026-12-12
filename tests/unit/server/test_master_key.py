@@ -2,10 +2,13 @@
 Tests for Pytre_Server/master_key.py
 """
 
+import logging
 from unittest.mock import Mock
 
 import pytest
 
+from Pytre_Core.users import Users
+from Pytre_Server import master_key as master_key_module
 from Pytre_Server.master_key import (
     clear_terminal,
     delete_master_key,
@@ -27,6 +30,14 @@ def mock_subprocess_run(monkeypatch):
     run = Mock()
     monkeypatch.setattr("Pytre_Server.master_key.subprocess.run", run)
     return run
+
+
+@pytest.fixture(autouse=True)
+def terminal_available(monkeypatch):
+    """The input of pytest is no terminal: the prompts are answered in one unless a test says otherwise"""
+    available = Mock(return_value=True)
+    monkeypatch.setattr(master_key_module, "_terminal_available", available)
+    return available
 
 
 # ================================================================================
@@ -191,6 +202,77 @@ def test_resolve_interactive_cancel_does_not_clear_the_terminal(fake_keyring, mo
     get_master_key_interactive()
 
     assert not mock_subprocess_run.called
+
+
+@pytest.mark.unit
+def test_resolve_interactive_returns_the_stored_value_without_a_terminal(
+    fake_keyring, monkeypatch, terminal_available
+):
+    fake_keyring[(SERVICE, USERNAME)] = "s3cret"
+    terminal_available.return_value = False
+    prompt = Mock()
+    monkeypatch.setattr("builtins.input", prompt)
+
+    assert get_master_key_interactive() == "s3cret"
+    assert not prompt.called
+
+
+@pytest.mark.unit
+def test_resolve_interactive_without_a_terminal_stops_and_tells_how_to_store_it(
+    fake_keyring, monkeypatch, caplog, terminal_available
+):
+    """A service has no terminal to ask in: nothing is asked or stored, the log names the account to store it for"""
+    terminal_available.return_value = False
+    prompt = Mock()
+    monkeypatch.setattr("builtins.input", prompt)
+    monkeypatch.setattr(Users, "get_current_username", staticmethod(lambda: "corp.example.com\\pytre"))
+
+    with caplog.at_level(logging.ERROR):
+        result = get_master_key_interactive()
+
+    assert result is None
+    assert not prompt.called
+    assert (SERVICE, USERNAME) not in fake_keyring
+    [record] = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert "corp.example.com\\pytre" in record.getMessage()
+    assert "--set-master-key" in record.getMessage()
+
+
+@pytest.mark.unit
+def test_resolve_interactive_closed_input_stops_and_tells_how_to_store_it(
+    fake_keyring, monkeypatch, caplog, mock_subprocess_run
+):
+    """An input seen as a terminal but closed, e.g. NUL on Windows: same as no terminal, no traceback"""
+    monkeypatch.setattr("builtins.input", Mock(side_effect=EOFError))
+
+    with caplog.at_level(logging.ERROR):
+        result = get_master_key_interactive()
+
+    assert result is None
+    assert (SERVICE, USERNAME) not in fake_keyring
+    assert not mock_subprocess_run.called
+    assert any("--set-master-key" in r.getMessage() for r in caplog.records if r.levelno == logging.ERROR)
+
+
+# ================================================================================
+# _terminal_available
+# ================================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "stdin, expected",
+    [
+        pytest.param(None, False, id="no_input"),  # e.g. pythonw
+        pytest.param(Mock(isatty=Mock(return_value=False)), False, id="redirected_input"),
+        pytest.param(Mock(isatty=Mock(return_value=True)), True, id="terminal"),
+    ],
+)
+def test_terminal_available(monkeypatch, stdin, expected):
+    monkeypatch.undo()  # the real function, not the autouse fixture's one
+    monkeypatch.setattr("sys.stdin", stdin)
+
+    assert master_key_module._terminal_available() is expected
 
 
 # ================================================================================

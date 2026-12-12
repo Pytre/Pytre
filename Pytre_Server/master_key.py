@@ -1,9 +1,11 @@
 import logging
 import os
 import subprocess
+import sys
 from cryptography.fernet import Fernet
 
 from Pytre_Core.keyring import KeyringCatalog
+from Pytre_Core.users import Users
 from Pytre_Core.utils import log as _log
 
 ENCODING = "utf-8"
@@ -12,6 +14,11 @@ MASTER_KEY: KeyringCatalog = KeyringCatalog.SERVER_MASTER_KEY
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     _log(msg, level=level, sublogger=sublogger)
+
+
+def _terminal_available() -> bool:
+    """Whether someone can answer in the terminal: not the case for a service, or with the input redirected"""
+    return sys.stdin is not None and sys.stdin.isatty()
 
 
 def get_master_key() -> str | None:
@@ -45,16 +52,25 @@ def clear_terminal(confirm: bool = True):
 
 def get_master_key_interactive() -> str | None:
     """Return the master password if already stored. If not then prompts, using the terminal,
-    for a master password. Stores it and returns the chosen value or None if the admin cancelled."""
+    for a master password. Stores it and returns the chosen value or None if the admin cancelled, or if there's no
+    terminal to ask in (e.g. running as a service)."""
     value: str | None = get_master_key()
     if value:
         return value
+
+    if not _terminal_available():
+        _log_no_master_key_to_ask()
+        return None
 
     print("No master password saved on the system keyring. Choose what to do:")
     print("1) Use a random password (will be printed) - Only use if no previous base exists")
     print("2) Enter password to be used")
     print("3) Quit")
-    choice = input("Choice: ").strip()
+    try:
+        choice = input("Choice: ").strip()
+    except EOFError:
+        _log_no_master_key_to_ask()
+        return None
 
     if choice == "1":
         value = Fernet.generate_key().decode(ENCODING)
@@ -70,6 +86,14 @@ def get_master_key_interactive() -> str | None:
     clear_terminal()
 
     return value
+
+
+def _log_no_master_key_to_ask() -> None:
+    log(
+        f"No master password stored in the system keyring of the account {Users.get_current_username()}, and no "
+        "terminal to ask for it: run Pytre_Server with --set-master-key as this account",
+        logging.ERROR,
+    )
 
 
 def show_master_key_interactive() -> None:

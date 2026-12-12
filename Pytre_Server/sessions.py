@@ -48,10 +48,25 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 class RevokeReason(StrEnum):
     REUSED = "reused"  # a refresh token used again: copied
     PASSWORD_CHANGED = "password_changed"
+    AUTH_CHANGED = "auth_changed"  # signed in a way the account no longer uses
     USER_DISABLED = "user_disabled"
     USER_DELETED = "user_deleted"
     USER_RENAMED = "user_renamed"  # its sessions would otherwise be a new account's of the same name
     ADMIN = "admin"
+
+    @property
+    def label(self) -> str:
+        """The reason in words, as shown in the web administration"""
+        labels: dict[RevokeReason, str] = {
+            RevokeReason.REUSED: "Refresh token reused",
+            RevokeReason.PASSWORD_CHANGED: "Password changed",
+            RevokeReason.AUTH_CHANGED: "Authentication changed",
+            RevokeReason.USER_DISABLED: "Account disabled",
+            RevokeReason.USER_DELETED: "Account deleted",
+            RevokeReason.USER_RENAMED: "Account renamed",
+            RevokeReason.ADMIN: "Revoked by an admin",
+        }
+        return labels[self]
 
 
 class Rotation(Enum):

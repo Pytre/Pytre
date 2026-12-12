@@ -16,7 +16,7 @@ Users and SQL servers are managed from the web administration of the server (`/a
 | Custom attributes | Values of the attributes defined for every user, see below |
 
 - A new account through a CSV import, without an `auth` column, can't sign in to a server until its authentication type is set.
-- Deleting, disabling (`None`) or renaming an account, or changing its password, ends its client sessions, see [Client sessions](security.md#client-sessions).
+- Deleting, disabling (`None`) or renaming an account, or changing its authentication type or password, ends its client sessions, see [Client sessions](security.md#client-sessions).
 - From the list, several users can be given or removed groups at once, or deleted.
 
 ### Custom attributes

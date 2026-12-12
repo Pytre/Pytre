@@ -10,9 +10,10 @@ import pytest
 
 from Pytre_Core.context import AppContext
 from Pytre_Core.users import User, verify_password
+from Pytre_Server.sessions import RevokeReason
 from tests.conftest import audit_fields, audit_records
 from tests.integration.conftest import TEST_DB_PASSWORD, TEST_USER_PASSWORD, TEST_USERNAME
-from tests.integration.routes.conftest import TESTCLIENT_HOST
+from tests.integration.routes.conftest import TESTCLIENT_HOST, revoked_reason, start_session
 
 pytestmark = pytest.mark.integration
 
@@ -174,3 +175,58 @@ def test_failed_import_is_not_audited(isolated_admin_client, caplog):
         )
 
     assert audit_records(caplog) == []
+
+
+# ================================================================================
+# Client sessions ended by an import
+# ================================================================================
+
+
+def _import(client, csv_content: str):
+    return client.post(
+        "/admin/users/import", files={"file": ("users.csv", csv_content.encode("utf-8-sig"), "text/csv")}
+    )
+
+
+_HEADER = "id;display name;admin;groups;auth;password\n"
+
+
+@pytest.mark.parametrize(
+    ("row", "reason"),
+    [
+        ("carol;;0;;none;", RevokeReason.USER_DISABLED),
+        ("carol;;0;;oidc;", RevokeReason.AUTH_CHANGED),
+        ("carol;;0;;basic;a-new-password", RevokeReason.PASSWORD_CHANGED),
+    ],
+    ids=["disabled", "auth type changed", "new password"],
+)
+def test_import_ending_an_account_revokes_its_sessions(isolated_admin_client, row, reason):
+    """As its form would: an import changing many accounts at once ends the sessions of each one concerned"""
+    _import(isolated_admin_client, _HEADER + "carol;;0;;basic;a-password\n")
+    session, _, _ = start_session(isolated_admin_client, "carol")
+    other, _, _ = start_session(isolated_admin_client, TEST_USERNAME)
+
+    _import(isolated_admin_client, _HEADER + row + "\n")
+
+    assert revoked_reason(isolated_admin_client, session.sid) is reason
+    assert revoked_reason(isolated_admin_client, other.sid) is None  # an account the import didn't touch
+
+
+def test_import_other_changes_keep_the_sessions(isolated_admin_client):
+    """A new display name, an empty password cell: neither ends a session"""
+    _import(isolated_admin_client, _HEADER + "carol;;0;;basic;a-password\n")
+    session, _, _ = start_session(isolated_admin_client, "carol")
+
+    _import(isolated_admin_client, _HEADER + "carol;Carol;0;sales;basic;\n")
+
+    assert revoked_reason(isolated_admin_client, session.sid) is None
+
+
+def test_import_creating_an_account_ends_no_session(isolated_admin_client):
+    """A new account has no session of its own; the others keep theirs"""
+    other, _, _ = start_session(isolated_admin_client, TEST_USERNAME)
+
+    response = _import(isolated_admin_client, _HEADER + "newcomer;;0;;basic;a-password\n")
+
+    assert "Users imported" in response.text
+    assert revoked_reason(isolated_admin_client, other.sid) is None

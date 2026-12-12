@@ -284,6 +284,12 @@ async def test_active_and_revoked_sessions_of_every_account_the_most_recently_us
     assert idle.sid not in {session.sid for session in sessions}
 
 
+@pytest.mark.parametrize("reason", list(RevokeReason))
+def test_each_revoke_reason_has_a_label(reason):
+    """Shown in the list of the client sessions of the web administration"""
+    assert reason.label
+
+
 async def test_the_sessions_of_a_user_are_revoked_but_the_one_kept(registry):
     kept, _ = await registry.register_session("alice", "10.0.0.1")
     other, _ = await registry.register_session("Alice", "10.0.0.2")

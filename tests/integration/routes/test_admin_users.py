@@ -9,9 +9,10 @@ import re
 import pytest
 
 from Pytre_Core.users import verify_password
+from Pytre_Server.sessions import RevokeReason
 from tests.conftest import audit_fields, audit_records
 from tests.integration.conftest import TEST_USERNAME
-from tests.integration.routes.conftest import TESTCLIENT_HOST, start_session
+from tests.integration.routes.conftest import TESTCLIENT_HOST, revoked_reason, start_session
 
 pytestmark = pytest.mark.integration
 
@@ -1004,17 +1005,35 @@ def test_bulk_delete_revokes_the_sessions_of_each_user(isolated_admin_client):
 
 
 @pytest.mark.parametrize(
-    "changes",
-    [{"username": "caroline"}, {"auth_type": "none"}, {"password": "a-new-password"}],
-    ids=["renamed", "disabled", "new password"],
+    ("changes", "reason"),
+    [
+        ({"username": "caroline"}, RevokeReason.USER_RENAMED),
+        ({"auth_type": "none"}, RevokeReason.USER_DISABLED),
+        ({"auth_type": "oidc"}, RevokeReason.AUTH_CHANGED),
+        ({"password": "a-new-password"}, RevokeReason.PASSWORD_CHANGED),
+    ],
+    ids=["renamed", "disabled", "auth type changed", "new password"],
 )
-def test_edit_user_ending_the_account_revokes_its_sessions(isolated_admin_client, changes):
+def test_edit_user_ending_the_account_revokes_its_sessions(isolated_admin_client, changes, reason):
     uuid = _create_user(isolated_admin_client, "carol", auth_type="basic", password="a-password")
     session, _, _ = start_session(isolated_admin_client, "carol")
 
     isolated_admin_client.post(f"/admin/users/{uuid}/edit", data=_edit_user_data("carol", auth_type="basic") | changes)
 
     assert not _is_active(isolated_admin_client, session.sid)
+    assert revoked_reason(isolated_admin_client, session.sid) is reason
+
+
+def test_edit_user_renamed_and_disabled_revokes_the_sessions_of_both_names(isolated_admin_client):
+    """The sessions of the former name are the renamed account's, those of the new name a former account's"""
+    uuid = _create_user(isolated_admin_client, "carol", auth_type="basic", password="a-password")
+    former, _, _ = start_session(isolated_admin_client, "carol")
+    leftover, _, _ = start_session(isolated_admin_client, "caroline")
+
+    isolated_admin_client.post(f"/admin/users/{uuid}/edit", data=_edit_user_data("caroline", auth_type="none"))
+
+    assert revoked_reason(isolated_admin_client, former.sid) is RevokeReason.USER_RENAMED
+    assert revoked_reason(isolated_admin_client, leftover.sid) is RevokeReason.USER_DISABLED
 
 
 def test_edit_user_other_changes_keep_its_sessions(isolated_admin_client):

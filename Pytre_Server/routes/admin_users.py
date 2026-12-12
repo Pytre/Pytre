@@ -133,24 +133,33 @@ async def _save_user(
         context["error"] = str(e)
         return templates.TemplateResponse(request, "admin/user_form.html", context)
 
-    USERS_AUDIT.log_change(client_host(request), admin_username, before, user.audit_fields())
-    await _revoke_changed_account(state, before, user, bool(user_form.password))
+    after = user.audit_fields()
+    USERS_AUDIT.log_change(client_host(request), admin_username, before, after)
+    await _revoke_changed_account(state, before, after)
 
     return RedirectResponse(url="/admin/users?msg=User+saved", status_code=status.HTTP_303_SEE_OTHER)
 
 
-async def _revoke_changed_account(state: ServerState, before: dict | None, user: User, new_password: bool) -> None:
-    """Revokes the sessions of the client API an account change ends: renamed (under its former name), disabled, or
-    given another password"""
-    sessions = state.resources.sessions
-    former_username = before["username"] if before else ""
+async def _revoke_changed_account(state: ServerState, before: dict | None, after: dict) -> None:
+    """Revokes the sessions of the client API an account change ends, from its audit fields before and after
+    (User.audit_fields()): renamed (under its former name), disabled, signing in another way, or given another
+    password. A new account has no session to end."""
+    if before is None:
+        return
 
-    if former_username and str(former_username).casefold() != user.username.casefold():
+    sessions = state.resources.sessions
+    username = str(after["username"])
+    former_username = str(before["username"])
+
+    if former_username.casefold() != username.casefold():
         await sessions.revoke_user_sessions(former_username, RevokeReason.USER_RENAMED)
-    if user.auth_type is AuthType.NONE:
-        await sessions.revoke_user_sessions(user.username, RevokeReason.USER_DISABLED)
-    elif new_password:
-        await sessions.revoke_user_sessions(user.username, RevokeReason.PASSWORD_CHANGED)
+
+    if after["auth_type"] == str(AuthType.NONE):
+        await sessions.revoke_user_sessions(username, RevokeReason.USER_DISABLED)
+    elif after["auth_type"] != before["auth_type"]:
+        await sessions.revoke_user_sessions(username, RevokeReason.AUTH_CHANGED)
+    elif after["password"] != before["password"]:
+        await sessions.revoke_user_sessions(username, RevokeReason.PASSWORD_CHANGED)
 
 
 # ------------------------------------------------------------------------------------------
@@ -536,6 +545,10 @@ async def users_import_submit(
 
     after_all = await asyncio.to_thread(state.app_ctx.users.audit_snapshot)
     counts = USERS_AUDIT.log_changes(client_host(request), admin_username, before_all, after_all, "CSV import")
+
+    for uuid, after in after_all.items():
+        await _revoke_changed_account(state, before_all.get(uuid), after)
+
     msg = f"Users imported by admin {admin_username!r} ({counts['user.create']} created, "
     msg += f"{counts['user.update']} updated)"
     audit("user.import", client_host(request), msg, actor=admin_username)

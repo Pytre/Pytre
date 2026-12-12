@@ -29,7 +29,7 @@ from Pytre_Core.oidc_providers import OidcProvider
 from Pytre_Core.users import AuthType, User
 from Pytre_Server.server_state import PASSWORD_MAX_CONCURRENT_CHECKS, ServerResources
 from Pytre_Server.routes.client_auth import session_tokens
-from Pytre_Server.sessions import Session
+from Pytre_Server.sessions import RevokeReason, Session
 from tests.integration.conftest import TEST_BASE_URL
 
 
@@ -73,6 +73,13 @@ def start_session(client: TestClient, username: str) -> tuple[Session, str, str]
     session, jti = asyncio.run(state.resources.sessions.register_session(username, "testclient"))
     refresh_token, access_token = session_tokens(state, session, jti)
     return session, refresh_token, access_token
+
+
+def revoked_reason(client: TestClient, sid: str) -> RevokeReason | None:
+    """Why the session `sid` was revoked, None while it's active (or unknown)"""
+    sessions = client.app.state.server.resources.sessions  # type: ignore  # create_app()'s
+    listed = asyncio.run(sessions.active_and_revoked_sessions())
+    return next((session.revoked_reason for session in listed if session.sid == sid), None)
 
 
 def active_session(client: TestClient, username: str) -> Session | None:

@@ -18,16 +18,6 @@ from Pytre_Server.sessions import RevokeReason, Session
 from Pytre_Server.templating import templates
 
 
-REVOKE_REASON_LABELS: dict[RevokeReason, str] = {
-    RevokeReason.REUSED: "Refresh token reused",
-    RevokeReason.PASSWORD_CHANGED: "Password changed",
-    RevokeReason.USER_DISABLED: "Account disabled",
-    RevokeReason.USER_DELETED: "Account deleted",
-    RevokeReason.USER_RENAMED: "Account renamed",
-    RevokeReason.ADMIN: "Revoked by an admin",
-}
-
-
 router = APIRouter(prefix="/sessions")
 
 
@@ -48,7 +38,7 @@ class _SessionRow:
     @property
     def reason(self) -> str:
         reason = self.session.revoked_reason
-        return REVOKE_REASON_LABELS.get(reason, str(reason)) if reason else ""
+        return reason.label if reason else ""
 
 
 def _session_rows(state: ServerState, sessions: list[Session]) -> list[_SessionRow]:

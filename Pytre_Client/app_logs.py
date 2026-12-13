@@ -73,9 +73,9 @@ class LogsWindow(tk.Toplevel):
         self.config(menu=self.menubar)
 
         self.menu_extract = tk.Menu(self.menubar, tearoff=False)
-        self.menu_extract.add_command(label="Ouvrir...", command=self.show_file)
+        self.menu_extract.add_command(label="Ouvrir...", command=self.open_file)
         self.menu_extract.add_command(label="Enregistrer...", command=self.save_as)
-        self.menu_extract.add_command(label="Dossier...", command=lambda: self.show_file(True))
+        self.menu_extract.add_command(label="Dossier...", command=self.open_folder)
         self.menu_extract.add_command(label="Recharger", command=self.tree_refresh)
         self.menu_extract.add_separator()
         self.menu_extract.add_command(label="Afficher tout", command=self.show_all_queries)
@@ -90,9 +90,9 @@ class LogsWindow(tk.Toplevel):
 
     def _setup_ui_ctrl(self):
         self.btn_stats = ttk.Button(self.ctrl_frame, text="Stats", command=self.show_query_stats)
-        self.btn_open = ttk.Button(self.ctrl_frame, text="Ouvrir", command=self.show_file)
+        self.btn_open = ttk.Button(self.ctrl_frame, text="Ouvrir", command=self.open_file)
         self.btn_save_as = ttk.Button(self.ctrl_frame, text="Enregistrer", command=self.save_as)
-        self.btn_folder = ttk.Button(self.ctrl_frame, text="Dossier", command=lambda: self.show_file(True))
+        self.btn_folder = ttk.Button(self.ctrl_frame, text="Dossier", command=self.open_folder)
 
         self.btn_stats.grid(row=0, column=0, padx=2, pady=2, sticky="nswe")
         self.btn_open.grid(row=0, column=2, padx=2, pady=2, sticky="nswe")
@@ -201,8 +201,8 @@ class LogsWindow(tk.Toplevel):
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
         self.tree.bind("<<TreeviewSelect>>", lambda _: self.show_query_params())
-        self.tree.bind("<Double-Button-1>", lambda _: self.show_file(True))
-        self.tree.bind("<Return>", lambda _: self.show_file(True))
+        self.tree.bind("<Double-Button-1>", lambda _: self.open_file())
+        self.tree.bind("<Return>", lambda _: self.open_file())
         self.tree.bind("<Home>", lambda _: self.tree_select_pos(0))
         self.tree.bind("<End>", lambda _: self.tree_select_pos(-1))
         self.tree.bind("<Next>", lambda _: self.tree_select_move(10))
@@ -398,27 +398,32 @@ class LogsWindow(tk.Toplevel):
         text = f"{min} min {str(sec).rjust(2, '0')}"
         return text
 
-    def show_file(self, only_reveal: bool = False):
-        file: Path | None = self.get_extract_path()
-        if not file:
-            return
-        elif not file.exists():
-            messagebox.showerror("Erreur", "Le fichier n'existe pas", parent=self)
-        elif only_reveal:
-            utils.showfile(file)
-        else:
+    def open_file(self) -> None:
+        """Opens the selected extraction with its application"""
+        if file := self._selected_file():
             utils.startfile(file)
 
+    def open_folder(self) -> None:
+        """Shows the selected extraction in its folder, in the file manager"""
+        if file := self._selected_file():
+            utils.showfile(file)
+
     def save_as(self):
-        src: Path | None = self.get_extract_path()
+        src: Path | None = self._selected_file(ignore_missing=True)
         if src:
             save_as(self.user_prefs, self, src)
 
-    def get_extract_path(self) -> Path | None:
+    def _selected_file(self, ignore_missing: bool = False) -> Path | None:
+        """The selected extraction, None if nothing is selected. None too if it no longer exists, the user being told,
+        unless `ignore_missing` is True."""
         item = self.tree.selection()
         file: Path | None = None
         if item:
             file = Path(self.tree.item(item[0])["values"][self.col_idx("fullpath")])
+
+        if file and not file.exists() and not ignore_missing:
+            messagebox.showerror("Erreur", "Le fichier n'existe pas", parent=self)
+            file = None
 
         return file
 

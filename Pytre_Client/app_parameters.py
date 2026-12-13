@@ -181,7 +181,7 @@ class ParamsFrame(ttk.LabelFrame):
                 entry["state"] = "readonly"
                 entry["values"] = tuple(params[key].authorized_values.values())
                 entry_var.trace_add("write", self._on_var_write)
-                entry.bind("<FocusOut>", lambda _: widget_entry.selection_clear())
+                entry.bind("<FocusOut>", lambda event: event.widget.selection_clear())
 
             else:
                 entry = ttk.Entry(self._inner, textvariable=entry_var)

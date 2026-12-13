@@ -184,8 +184,8 @@ class RemotesWindow(tk.Toplevel):
             if col in ["managed"]:
                 self.tree.column(col, anchor=tk.CENTER)
 
-    def tree_filter(self, cols: list[str] = []):
-        cols = cols if cols else list(self._tree_cols().keys())
+    def tree_filter(self, cols: list[str] | None = None):
+        cols = list(cols) if cols else list(self._tree_cols().keys())
         i = 0
         while i < len(cols):
             if cols[i] not in self.tree["columns"]:

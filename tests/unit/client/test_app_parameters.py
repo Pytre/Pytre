@@ -357,3 +357,24 @@ def test_leaving_an_entry_clears_its_selection(shown):
     shown._on_input(event(entry))
 
     assert not entry.selection_present()
+
+
+TWO_LISTS = """DECLARE
+@kind as int = 1,  -- Type|LIST(1: Social, 2: Fiscal)
+@site as int = 1  -- Site|LIST(1: Paris, 2: Lyon)
+;"""
+
+
+@pytest.mark.unit
+def test_leaving_a_list_clears_its_own_selection_not_the_last_list_s(frame):
+    """Each list clears the selection of its own text when left, whatever the number of lists shown"""
+    frame.show(make_query(TWO_LISTS), "MY_QUERY")
+    first, last = frame._param_rows["@kind"].entry, frame._param_rows["@site"].entry
+    assert isinstance(first, ttk.Combobox) and isinstance(last, ttk.Combobox)
+    first.select_range(0, "end")
+    last.select_range(0, "end")
+
+    first.event_generate("<FocusOut>")
+
+    assert not first.selection_present()
+    assert last.selection_present()

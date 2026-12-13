@@ -187,8 +187,8 @@ class UsersWindow(tk.Toplevel):
             if col in ["admin"]:
                 self.tree.column(col, anchor=tk.CENTER)
 
-    def tree_filter(self, cols: list[str] = []):
-        cols = cols if cols else list(self.tree["columns"])
+    def tree_filter(self, cols: list[str] | None = None):
+        cols = list(cols) if cols else list(self.tree["columns"])
 
         text_filter = self.filter_var.get()
         if text_filter == "" and self.detached_items == {}:

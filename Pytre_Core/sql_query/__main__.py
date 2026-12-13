@@ -19,7 +19,7 @@ if __name__ == "__main__":
     app_ctx = AppContext()
     user_ctx = UserContext(app_ctx.users)
 
-    sql_script = list(Path(app_ctx.settings.queries_folder).glob("*.sql"))[0]
+    sql_script = next(iter(Path(app_ctx.settings.queries_folder).glob("*.sql")))
     sql_script = Path(app_ctx.settings.queries_folder) / "ZCOMP.sql"
 
     my_query = Query(app_ctx, user_ctx, sql_script)

@@ -308,7 +308,7 @@ def test_migration_puts_moved_files_back_when_one_is_locked(isolated_user_folder
     make_legacy_folder(folders)
     refuse_renames(monkeypatch, lambda path: path == folders.legacy or path.name == "Pytre_Logs.db")
 
-    with pytest.raises(UserFolderError, match="Pytre_Logs.db"):
+    with pytest.raises(UserFolderError, match=r"Pytre_Logs\.db"):
         migrate_legacy_folders()
 
     for name in ("Pytre_Settings.json", "Pytre_Remotes.json", "Pytre_Logs.db"):

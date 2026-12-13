@@ -56,9 +56,11 @@ def test_server_started_is_logged_once_the_startup_is_done(caplog):
 def test_local_sign_in_channel_is_open_while_the_server_runs(channel_port):
     app = create_app(master_key=TEST_DB_PASSWORD, local_sign_in_port=channel_port)
 
-    with TestClient(app):
-        with pytest.raises(LocalSignInRefusedError):  # the server answers: no Local account in the test database
-            request_local_session(channel_port)
+    with (
+        TestClient(app),
+        pytest.raises(LocalSignInRefusedError),  # the server answers: no Local account in the test database
+    ):
+        request_local_session(channel_port)
 
     with pytest.raises(LocalChannelUnavailableError):  # closed with the server
         request_local_session(channel_port)
@@ -66,9 +68,8 @@ def test_local_sign_in_channel_is_open_while_the_server_runs(channel_port):
 
 @channel_supported
 def test_server_without_the_option_opens_no_channel(channel_port):
-    with TestClient(create_app(master_key=TEST_DB_PASSWORD)):
-        with pytest.raises(LocalChannelUnavailableError):
-            request_local_session(channel_port)
+    with TestClient(create_app(master_key=TEST_DB_PASSWORD)), pytest.raises(LocalChannelUnavailableError):
+        request_local_session(channel_port)
 
 
 @channel_supported
@@ -79,9 +80,8 @@ def test_server_doesnt_start_when_its_local_sign_in_channel_is_taken(channel_por
     app = create_app(master_key=TEST_DB_PASSWORD, local_sign_in_port=channel_port)
 
     try:
-        with caplog.at_level(logging.INFO), pytest.raises(LocalChannelError):
-            with TestClient(app):
-                pass
+        with caplog.at_level(logging.INFO), pytest.raises(LocalChannelError), TestClient(app):
+            pass
     finally:
         squatter.close()
 

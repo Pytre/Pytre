@@ -66,7 +66,7 @@ class MainSettingsWindow(tk.Toplevel):
         """Override dans les classes enfants pour info à utiliser par setup_ui"""
         return SetupInfos(
             title=f"{APP_NAME} - Paramètres",
-            callbacks=tuple(),
+            callbacks=(),
         )
 
     def _setup_ui(self):
@@ -108,8 +108,7 @@ class MainSettingsWindow(tk.Toplevel):
 
         specs = self._get_entries_spec()
 
-        num_row = 0
-        for key, spec in specs.items():
+        for num_row, (key, spec) in enumerate(specs.items()):
             w_label = ttk.Label(self.entries_frame, text=spec.text + " : ")
 
             w_entry: ttk.Widget
@@ -126,7 +125,6 @@ class MainSettingsWindow(tk.Toplevel):
 
             w_label.grid(row=num_row, column=0, padx=2, pady=2, sticky="nswe")
             w_entry.grid(row=num_row, column=1, columnspan=2, padx=2, pady=2, sticky="nswe")
-            num_row += 1
 
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
@@ -237,7 +235,7 @@ class UserPrefsWindow(MainSettingsWindow):
     def _setup_ui_infos(self) -> SetupInfos:
         return SetupInfos(
             title=f"{APP_NAME} - Paramètres utilisateur",
-            callbacks=tuple(),
+            callbacks=(),
         )
 
     def _get_entries_spec(self) -> dict[str, EntrySpec]:

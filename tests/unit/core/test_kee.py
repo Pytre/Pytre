@@ -144,10 +144,12 @@ def test_open_db_creates_database_with_password_from_init(mock_credentials):
     """_open_db() must create a new database using the password Kee() was constructed with, not
     always BLANK_PWD - otherwise a server-provided master password would never match what
     actually protects a freshly created database."""
-    with patch("Pytre_Core.kee.PyKeePass", side_effect=FileNotFoundError):
-        with patch.object(Kee, "create_db") as mock_create_db:
-            with pytest.raises(ValueError):  # create_db is mocked out, self.db stays None
-                Kee(password="custom-master-key")
+    with (
+        patch("Pytre_Core.kee.PyKeePass", side_effect=FileNotFoundError),
+        patch.object(Kee, "create_db") as mock_create_db,
+        pytest.raises(ValueError),  # create_db is mocked out, self.db stays None
+    ):
+        Kee(password="custom-master-key")
 
     mock_create_db.assert_called_once_with(password="custom-master-key")
 
@@ -201,16 +203,15 @@ def test_open_db_finds_groups(mock_pykeepass, mock_credentials):
     mock_users_grp = Mock()
     mock_oidc_grp = Mock()
 
+    groups_by_name = {
+        "Paramètres": mock_settings_grp,
+        "Serveurs": mock_servers_grp,
+        "Utilisateurs": mock_users_grp,
+        "OidcProviders": mock_oidc_grp,
+    }
+
     def mock_find_groups(name, first):
-        if name == "Paramètres":
-            return mock_settings_grp
-        elif name == "Serveurs":
-            return mock_servers_grp
-        elif name == "Utilisateurs":
-            return mock_users_grp
-        elif name == "OidcProviders":
-            return mock_oidc_grp
-        return None
+        return groups_by_name.get(name)
 
     mock_pykeepass.find_groups = mock_find_groups
 
@@ -615,7 +616,7 @@ def test_open_db_finds_the_groups_only_once_per_tree(monkeypatch, real_kee):
     real_kee.open_db()
 
     assert asked == []
-    assert all(after is before for after, before in zip(_groups(real_kee), groups))
+    assert all(after is before for after, before in zip(_groups(real_kee), groups, strict=True))
 
 
 @pytest.mark.unit
@@ -626,7 +627,7 @@ def test_open_db_finds_the_groups_again_after_a_reload(monkeypatch, real_kee):
     real_kee.open_db(reload=True)
 
     assert sorted(asked) == sorted(group.value for group in kee_module.KeeGroup)
-    assert all(after is not before for after, before in zip(_groups(real_kee), groups))
+    assert all(after is not before for after, before in zip(_groups(real_kee), groups, strict=True))
     assert _is_in_db(real_kee, real_kee.grp_users)
 
 

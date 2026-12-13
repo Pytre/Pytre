@@ -827,9 +827,8 @@ def test_link_user_after_a_provider_issuer_change_finds_the_user_by_its_sub(user
 
 
 def test_link_user_logs_and_rejects_on_an_unknown_user(users, caplog):
-    with caplog.at_level(logging.INFO):
-        with pytest.raises(OidcLoginError):
-            link_user(users, _provider(), {"sub": "sub-123", "preferred_username": "ghost"})
+    with caplog.at_level(logging.INFO), pytest.raises(OidcLoginError):
+        link_user(users, _provider(), {"sub": "sub-123", "preferred_username": "ghost"})
 
     assert "no OIDC-enabled account has 'ghost' as SSO login" in caplog.text
 
@@ -895,9 +894,8 @@ def test_link_user_logs_a_mismatched_subject_rejection(users, caplog):
     _oidc_user(users, "sso_user")
     link_user(users, _provider(), {"sub": "original-sub", "preferred_username": "sso_user"})
 
-    with caplog.at_level(logging.INFO):
-        with pytest.raises(OidcLoginError):
-            link_user(users, _provider(), {"sub": "someone-elses-sub", "preferred_username": "sso_user"})
+    with caplog.at_level(logging.INFO), pytest.raises(OidcLoginError):
+        link_user(users, _provider(), {"sub": "someone-elses-sub", "preferred_username": "sso_user"})
 
     assert "linked to a different identity provider account" in caplog.text
 

@@ -484,6 +484,32 @@ def test_extract_to_list_stops_if_requested(exec_app_ctx, exec_user_ctx, mock_cu
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "records, description, expected_rows",
+    [
+        pytest.param([], [("col1",), ("col2",)], 0, id="empty_with_header"),
+        pytest.param([], None, 0, id="empty_without_header"),
+        pytest.param([("a", 1), ("b", 2), ("c", 3)], [("col1",), ("col2",)], 3, id="rows_with_header"),
+        pytest.param([("a", 1), ("b", 2), ("c", 3)], None, 3, id="rows_without_header"),
+    ],
+)
+def test_extract_to_list_counts_the_rows_but_not_the_header(
+    exec_app_ctx, exec_user_ctx, mock_cursor, records, description, expected_rows
+):
+    qe = QueryExecute(exec_app_ctx, exec_user_ctx)
+    mock_cursor.__iter__ = Mock(return_value=iter(records))
+    mock_cursor.description = description
+    qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
+
+    rows_count, buffer = qe._extract_to_list(mock_cursor)
+
+    assert rows_count == expected_rows
+    assert len(buffer) == expected_rows + (1 if description else 0)
+    if description:
+        assert buffer[0] == ["col1", "col2"]
+
+
+@pytest.mark.unit
 def test_extract_to_file_raises_without_extract_file(exec_app_ctx, exec_user_ctx, mock_cursor):
     qe = QueryExecute(exec_app_ctx, exec_user_ctx)
     qe.config = LocalExecuteCfg()  # extract_file defaults to Path()
@@ -529,7 +555,7 @@ def test_extract_to_file_removes_empty_file(exec_app_ctx, exec_user_ctx, base_co
     qe.config = replace(base_config, extract_file=extract_file)
     mock_cursor.__iter__ = Mock(return_value=iter([]))
 
-    rows_count, path = qe._extract_to_file(mock_cursor)
+    rows_count, _path = qe._extract_to_file(mock_cursor)
 
     assert rows_count == 0
     assert not extract_file.exists()

@@ -37,14 +37,14 @@ def _user_uuid(client, username: str) -> str:
 
 def _row(page: str, session: Session) -> str:
     """The <tr> of `session` in the rendered list"""
-    match = re.search(r"<tr [^>]*>(?:(?!</tr>).)*" + re.escape(session.sid) + r".*?</tr>", page, re.S)
+    match = re.search(r"<tr [^>]*>(?:(?!</tr>).)*" + re.escape(session.sid) + r".*?</tr>", page, re.DOTALL)
     assert match is not None, f"no row for session {session.short_id}"
     return match.group(0)
 
 
 def _cells(row: str) -> list[str]:
     """Text of the cells of `row`, tags removed"""
-    return [re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+    return [re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)]
 
 
 # ================================================================================

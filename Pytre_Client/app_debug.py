@@ -1,3 +1,4 @@
+import contextlib
 import time
 import tkinter as tk
 from pathlib import Path
@@ -82,10 +83,8 @@ class DebugWindow(tk.Toplevel):
             self.quit()
 
     def update_from_query(self):
-        try:
+        with contextlib.suppress(ValueError):
             self.query.update_values()
-        except ValueError:
-            pass
 
         params_lst = []
         for key, param in self.query.parameters.params.items():
@@ -111,13 +110,13 @@ class DebugWindow(tk.Toplevel):
         tbox.tag_configure(TokenType.TEXT.value, foreground="maroon")
 
         lexer = SqlLexer(tbox.get("1.0", "end"))
-        for _, token in lexer.tokens.items():
+        for token in lexer.tokens.values():
             for tag in tbox.tag_names():
                 if token.type.value == tag:
                     start_pos = f"1.0 + {token.pos} chars"
                     end_pos = f"1.0 + {token.pos + token.length} chars"
                     tbox.tag_add(tag, start_pos, end_pos)
-                if token.pos in forced and not token.type == TokenType.COMMENT:
+                if token.pos in forced and token.type != TokenType.COMMENT:
                     start_pos = f"1.0 + {token.pos} chars"
                     end_pos = f"1.0 + {token.pos + forced[token.pos]} chars"
                     tbox.tag_remove(tag, start_pos, end_pos)

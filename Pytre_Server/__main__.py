@@ -45,7 +45,8 @@ def create_parser() -> argparse.ArgumentParser:
     """Create and return an argument parser"""
     parser = argparse.ArgumentParser(description="Pytre Server")
 
-    # fmt:off
+    # fmt: off
+    # ruff: disable[E501] - one line per option, its help included
     parser.add_argument("--host", default="127.0.0.1", help="Address to bind the server to (0.0.0.0 for any)")
     parser.add_argument("--port", type=pos_int, default=8000, help="Port to run the server on (default %(default)s)")
     parser.add_argument("--forwarded-allow-ips", default=None, help="Comma-separated IPs of reverse proxies whose X-Forwarded-* headers are trusted "
@@ -72,7 +73,8 @@ def create_parser() -> argparse.ArgumentParser:
     action_group.add_argument("--show-master-key", action="store_true", help="Print stored master password")
     action_group.add_argument("--set-master-key", action="store_true", help="Prompt for a new master password")
     action_group.add_argument("--delete-master-key", action="store_true", help="Delete stored master password")
-    # fmt:on
+    # ruff: enable[E501]
+    # fmt: on
 
     return parser
 
@@ -141,9 +143,12 @@ def main() -> None:
     parser = create_parser()
     args = parser.parse_args()
 
-    if args.audit_file is not None and args.log_file is not None:
-        if Path(args.audit_file).resolve() == Path(args.log_file).resolve():
-            parser.error("--audit-file must be another file than --log-file")
+    if (
+        args.audit_file is not None
+        and args.log_file is not None
+        and Path(args.audit_file).resolve() == Path(args.log_file).resolve()
+    ):
+        parser.error("--audit-file must be another file than --log-file")
 
     if args.hash_password:
         hash_password_interactive()

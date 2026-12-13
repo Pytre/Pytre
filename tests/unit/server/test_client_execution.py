@@ -54,7 +54,7 @@ def test_apply_parameters_rejects_missing_param():
     query = _make_query({"@a": _make_param(is_hidden=False), "@b": _make_param(is_hidden=False)})
     request = _make_request({"@a": "1"})
 
-    with pytest.raises(HTTPException, match="missing.*@b"):
+    with pytest.raises(HTTPException, match=r"missing.*@b"):
         _apply_parameters(query, request, is_admin=False)
 
 

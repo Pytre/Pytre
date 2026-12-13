@@ -216,7 +216,7 @@ class App(tk.Toplevel):
             messagebox.showerror("Erreur", f"Erreur récupération versions mini : {e}", parent=self)
             if not self.user_ctx.user.admin:
                 self.app_exit()
-                raise SystemExit
+                raise SystemExit from None
             return
 
         # vérification version settings

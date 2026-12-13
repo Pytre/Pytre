@@ -357,7 +357,7 @@ def test_remote_address_id_is_built_from_username_url_and_port():
 )
 def test_remote_address_id_raises_if_any_value_blank(url, port, username):
     with pytest.raises(ValueError):
-        RemoteAddress(url=url, port=port, username=username).id
+        _ = RemoteAddress(url=url, port=port, username=username).id
 
 
 @pytest.mark.unit

@@ -97,9 +97,11 @@ def test_session_for_the_account_running_the_client(channel_port):
 
 @channel_supported
 def test_refusal_of_the_server_reaches_the_client(channel_port):
-    with serving(channel_port, lambda account: SignInErrorCode.REFUSED.to_answer(f"No account '{account}'")):
-        with pytest.raises(LocalSignInRefusedError, match="No account"):
-            request_local_session(channel_port)
+    with (
+        serving(channel_port, lambda account: SignInErrorCode.REFUSED.to_answer(f"No account '{account}'")),
+        pytest.raises(LocalSignInRefusedError, match="No account"),
+    ):
+        request_local_session(channel_port)
 
 
 @channel_supported
@@ -134,9 +136,8 @@ def test_no_server_on_the_port(channel_port):
 @channel_supported
 def test_a_channel_already_taken_cant_be_opened(channel_port):
     """Another process, e.g. a fake server of another user, holding the name: the server must not start"""
-    with serving(channel_port):
-        with pytest.raises(LocalChannelError):
-            LocalChannelServer(channel_port, tokens_of).open()
+    with serving(channel_port), pytest.raises(LocalChannelError):
+        LocalChannelServer(channel_port, tokens_of).open()
 
 
 @channel_supported
@@ -155,9 +156,8 @@ def test_unsupported_version_answer(channel_port, monkeypatch):
     """A client of another version gets an explicit refusal, not a timeout"""
     monkeypatch.setattr(local_channel_module, "sign_in_request", lambda: b'{"version": 999}')
 
-    with serving(channel_port):
-        with pytest.raises(LocalSignInRefusedError, match="versions differ"):
-            request_local_session(channel_port)
+    with serving(channel_port), pytest.raises(LocalSignInRefusedError, match="versions differ"):
+        request_local_session(channel_port)
 
 
 @channel_supported

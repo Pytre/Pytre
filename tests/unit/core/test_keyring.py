@@ -5,7 +5,7 @@ Tests for Pytre_Core/keyring.py
 import keyring
 import keyring.errors
 import pytest
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 from Pytre_Core.keyring import KeyringCatalog, _decrypt, _delete_key, _encrypt, _get_cipher, _get_key, _set_key
 
@@ -222,7 +222,7 @@ def test_encrypt_accepts_bytes():
 def test_decrypt_rejects_a_non_empty_invalid_token():
     cipher = Fernet(Fernet.generate_key())
 
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidToken):
         _decrypt(cipher, "not-a-valid-token")
 
 

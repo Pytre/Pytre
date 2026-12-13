@@ -74,7 +74,7 @@ def test_kee_is_built_lazily_and_cached(mock_app_dependencies):
 def test_kee_receives_master_key(mock_app_dependencies):
     ctx = AppContext(master_key="custom-master-key")
 
-    ctx.kee
+    _ = ctx.kee
 
     mock_app_dependencies["Kee"].assert_called_once_with(password="custom-master-key")
 
@@ -83,7 +83,7 @@ def test_kee_receives_master_key(mock_app_dependencies):
 def test_kee_defaults_to_empty_master_key(mock_app_dependencies):
     ctx = AppContext()
 
-    ctx.kee
+    _ = ctx.kee
 
     mock_app_dependencies["Kee"].assert_called_once_with(password="")
 
@@ -148,8 +148,8 @@ def test_independent_instances_do_not_share_dependencies(mock_app_dependencies):
     ctx1 = AppContext()
     ctx2 = AppContext()
 
-    ctx1.kee
-    ctx2.kee
+    _ = ctx1.kee
+    _ = ctx2.kee
 
     assert mock_app_dependencies["Kee"].call_count == 2
 
@@ -305,7 +305,7 @@ def test_user_receives_users(mock_user_dependencies, mock_users):
 def test_user_forwards_explicit_username(mock_user_dependencies, mock_users):
     ctx = UserContext(mock_users, username="jdoe")
 
-    ctx.user
+    _ = ctx.user
 
     mock_user_dependencies["User"].assert_called_once_with(mock_users, username="jdoe")
 
@@ -371,8 +371,8 @@ def test_user_context_independent_instances_do_not_share_dependencies(mock_user_
     ctx1 = UserContext(mock_users)
     ctx2 = UserContext(mock_users)
 
-    ctx1.user
-    ctx2.user
+    _ = ctx1.user
+    _ = ctx2.user
 
     assert mock_user_dependencies["User"].call_count == 2
 
@@ -476,7 +476,7 @@ def test_user_without_users_database_is_built_with_none(mock_user_dependencies):
     """CLIENT mode: no users database, User gets None and resolves a local user on its own"""
     ctx = UserContext(None)
 
-    ctx.user
+    _ = ctx.user
 
     mock_user_dependencies["User"].assert_called_once_with(None, username="")
 

@@ -83,7 +83,7 @@ class Settings:
             value = info.username if info.username is not None else ""
 
             if setting_item in (_KeepassEnum.LOGS_ARE_ON, _KeepassEnum.PLAIN_HTTP_ALLOWED):
-                value = True if value.lower() == "true" else False
+                value = value.lower() == "true"
             elif setting_item is _KeepassEnum.LOGS_FOLDER:
                 value = Path(value) if value and Path(value).is_dir() else DEFAULT_LOGS_FOLDER
             elif setting_item is _KeepassEnum.QUERIES_FOLDER:

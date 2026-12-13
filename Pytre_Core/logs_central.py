@@ -379,12 +379,12 @@ class ClientDriven(CentralLogs):
     # ------------------------------------------------------------------------------------------
     def _get_unsynced_rows_sql(self) -> str:
         return """
-            SELECT 
+            SELECT
                 ROWID, SERVER_ID,
-                :user_id AS USER_ID, :user_display_name AS USER_NAME, 
-                QUERY, START, DURATION_SECS, NB_ROWS, PARAMETERS 
+                :user_id AS USER_ID, :user_display_name AS USER_NAME,
+                QUERY, START, DURATION_SECS, NB_ROWS, PARAMETERS
             FROM
-                QUERIES_EXEC 
+                QUERIES_EXEC
             WHERE
                 EXPORTED = 0
         """
@@ -498,7 +498,7 @@ class ClientDriven(CentralLogs):
             time.sleep(check_interval)
 
         log(f"Max wait time reached, {len(stable_files)} files from {len(files)} will be processed")
-        return stable_files if stable_files else None
+        return stable_files or None
 
     def process_files(self, files_to_process: set[str] | None) -> bool:
         if self.stop_event.is_set():
@@ -606,7 +606,7 @@ class ClientDriven(CentralLogs):
                 # Check if lock file contains expected content
                 with open(self.sync_locked_file) as f:
                     content: dict = json.load(f)
-                    if not content == lock_data:
+                    if content != lock_data:
                         log("Lock verification failed! Another process may have taken it")
                         return False
 
@@ -792,10 +792,7 @@ class ClientDriven(CentralLogs):
 
     def create_dirs(self, dirs: list[Path] | Path) -> bool:
         dirs_list: list[Path]
-        if isinstance(dirs, list):
-            dirs_list = dirs
-        else:
-            dirs_list = [dirs]
+        dirs_list = dirs if isinstance(dirs, list) else [dirs]
 
         success: bool = True
         for dir in dirs_list:
@@ -987,8 +984,7 @@ class ServerDriven(CentralLogs):
 
         try:
             with open(self.pending_file, "a", encoding=ENCODING) as f:
-                for entry in entries:
-                    f.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
+                f.writelines(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n" for entry in entries)
                 f.flush()
                 fsync(f.fileno())
         except OSError as e:
@@ -1050,7 +1046,7 @@ if __name__ == "__main__":
     Path_Home: Path = get_config_folder()
     central_log = ClientDriven(Path_Home)
     central_log.trigger_sync(Path_Home / "Pytre_Logs.db", "id_test", "name_test")
-    for i in range(10):
+    for _ in range(10):
         time.sleep(30)
         if central_log.sync_thread is None or not central_log.sync_thread.is_alive():
             break

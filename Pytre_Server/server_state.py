@@ -46,10 +46,16 @@ class _DriverEntry:
     """A driver bundled with its own in-flight call counter.
     Tracking inflight per driver instance (not per server_id) matters once a server is reset.
     The old driver and its eventual replacement are two different instances sharing the same
-    server_id, and each must only ever count its own in-flight calls, never the other's."""
+    server_id, and each must only ever count its own in-flight calls, never the other's.
+    `idle` is set while no call is in flight, for _disconnect_when_idle()."""
 
     driver: AsyncSqlDriver
     inflight: int = 0  # nb of current execute() calls
+    idle: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def __post_init__(self) -> None:
+        if self.inflight == 0:
+            self.idle.set()
 
 
 class SsoFlow(StrEnum):
@@ -121,10 +127,13 @@ class ServerResources:
         hasn't exited yet."""
         entry = await self._get_driver_entry(server)
         entry.inflight += 1
+        entry.idle.clear()
         try:
             yield entry.driver
         finally:
             entry.inflight -= 1
+            if entry.inflight == 0:
+                entry.idle.set()
 
     async def _get_driver_entry(self, server: Server) -> _DriverEntry:
         """Return the cached driver for `server`, or connect and cache a new one.
@@ -165,8 +174,7 @@ class ServerResources:
         return len(stale)
 
     async def _disconnect_when_idle(self, driver_entry: _DriverEntry) -> None:
-        while driver_entry.inflight > 0:
-            await asyncio.sleep(0.5)
+        await driver_entry.idle.wait()  # the driver is detached: once idle, no call can take it again
         await driver_entry.driver.disconnect()
 
     async def shutdown_drivers(self) -> None:
@@ -293,10 +301,7 @@ class _PendingHelper:
         """Returns the entry for `key` and remove it from `pending` unless `peek_only`. If it doesn't
         exist or has expired (already consumed, forged, or the caller took too long) returns None."""
 
-        if peek_only:
-            entry = pending.get(key)
-        else:
-            entry = pending.pop(key, None)
+        entry = pending.get(key) if peek_only else pending.pop(key, None)
 
         if entry is None or entry.expires_at <= time.monotonic():
             return None

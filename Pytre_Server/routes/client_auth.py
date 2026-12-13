@@ -208,7 +208,7 @@ async def login(
         password_ok = await resources.verify_password_capped(request.password, password_hash)
     except PasswordChecksSaturated:
         http_error = status.HTTP_429_TOO_MANY_REQUESTS
-        raise HTTPException(status_code=http_error, detail="Too many attempts, try again later")
+        raise HTTPException(status_code=http_error, detail="Too many attempts, try again later") from None
 
     if not is_basic_existing_user or not password_ok:
         resources.login_throttle.record_failure(request.username, host)

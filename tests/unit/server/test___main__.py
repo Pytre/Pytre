@@ -119,8 +119,13 @@ def test_pos_int_accepts_a_whole_number_of_at_least_1(value, number):
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("value", "error"),
-    [("0", "must be at least 1: 0"), ("-3", "must be at least 1: -3"), ("abc", "not a whole number"), ("1.5", "not a whole number")],
-)  # fmt: skip
+    [
+        ("0", "must be at least 1: 0"),
+        ("-3", "must be at least 1: -3"),
+        ("abc", "not a whole number"),
+        ("1.5", "not a whole number"),
+    ],
+)
 def test_pos_int_refuses_anything_else(value, error):
     with pytest.raises(argparse.ArgumentTypeError, match=error):
         pos_int(value)

@@ -268,7 +268,7 @@ def test_crypted_file_pwd_change_without_credentials_secrets_raises_explicit_err
 
     monkeypatch.setattr(cred_module, "KEY_FILE", tmp_path / "Pytre.key")
 
-    with pytest.raises(RuntimeError, match="credentials_secrets.py is missing"):
+    with pytest.raises(RuntimeError, match=r"credentials_secrets\.py is missing"):
         crypted_file_pwd_change("password123")
 
 

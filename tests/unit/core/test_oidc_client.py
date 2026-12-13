@@ -112,7 +112,7 @@ async def test_discover_returns_the_announced_issuer_not_the_queried_one(install
 async def test_discover_raises_on_missing_required_fields(install_transport):
     install_transport(_responder(200, json_body={"issuer": ISSUER, "authorization_endpoint": "x"}))
 
-    with pytest.raises(OidcDiscoveryError, match="token_endpoint.*jwks_uri"):
+    with pytest.raises(OidcDiscoveryError, match=r"token_endpoint.*jwks_uri"):
         await OidcClient().discover(ISSUER)
 
 

@@ -442,7 +442,8 @@ def _user_info_mock(ctx: UserContext) -> Mock:
 
 
 def _serialize_user_info_query_into(remote_server, mock_app_ctx, builder_ctx, tmp_path):
-    """Builds the query with `builder_ctx` (the "server", whose user knows dept) and serializes it into remote_server"""
+    """Builds the query with `builder_ctx` (the "server", whose user knows dept) and serializes it into
+    remote_server"""
     (tmp_path / "user_info_query.sql").write_text(_USER_INFO_QUERY, encoding="utf-8")
     server_load = load_local_queries(mock_app_ctx, builder_ctx, tmp_path)
     assert server_load.errors == []
@@ -563,7 +564,7 @@ def test_load_remote_queries_collects_the_queries_not_built(
     mock_app_ctx, mock_user_ctx, remote_server, tmp_path, monkeypatch
 ):
     serialized = _serialized_queries(mock_app_ctx, mock_user_ctx, tmp_path, "GOOD")
-    _remote_answering(monkeypatch, remote_server, serialized + [{"name": "BAD"}])
+    _remote_answering(monkeypatch, remote_server, [*serialized, {"name": "BAD"}])
 
     load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
 

@@ -109,7 +109,7 @@ def test_remotes_init_does_not_fetch_servers(monkeypatch, remotes_file):
     remotes = Remotes(remotes_file)
 
     assert remotes.servers_dict == {}
-    assert list(remotes.remotes_dict.values())[0].servers == []
+    assert next(iter(remotes.remotes_dict.values())).servers == []
 
 
 @pytest.mark.unit

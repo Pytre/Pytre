@@ -244,7 +244,7 @@ class ServersWindow(tk.Toplevel):
             self.tree.delete(item)
 
         item_to_select = None
-        for _, server in self.servers.servers_dict.items():
+        for server in self.servers.servers_dict.values():
             self.tree.insert("", tk.END, values=(server.id, server.description), iid=id(server))
             if selected_item_uuid and server.uuid == selected_item_uuid:
                 item_to_select = str(id(server))
@@ -272,7 +272,7 @@ class ServersWindow(tk.Toplevel):
         ui_utils.tree_autosize(self.tree, columns=cols_to_autosize, min_size=100)
 
     def tree_selection_change(self, _: Event):
-        if self.new_server and not self.tree.focus() == str(id(self.server)):
+        if self.new_server and self.tree.focus() != str(id(self.server)):
             self.tree.delete(id(self.server))
             self.new_server = False
 
@@ -366,11 +366,9 @@ class ServersWindow(tk.Toplevel):
         frames_lst = (self.tree_frame, self.buttons_frame, self.entries_frame, self.groups_frame)
         for frame in frames_lst:
             for widget in frame.winfo_children():
-                if type(widget) in [ttk.Button, ttk.Entry]:
+                if type(widget) in [ttk.Button, ttk.Entry] or widget in [self.type_box, self.listbox]:
                     widget["state"] = "disable"
-                elif widget in [self.type_box, self.listbox]:
-                    widget["state"] = "disable"
-                elif widget in [self.tree]:
+                elif widget == self.tree:
                     self.tree["selectmode"] = "none"
 
     def unlock_ui(self):
@@ -385,11 +383,11 @@ class ServersWindow(tk.Toplevel):
             for widget in frame.winfo_children():
                 if type(widget) in [ttk.Button, ttk.Entry]:
                     widget["state"] = "enable"
-                elif widget in [self.type_box]:
+                elif widget == self.type_box:
                     widget["state"] = "readonly"
-                elif widget in [self.tree]:
+                elif widget == self.tree:
                     widget["selectmode"] = "extended"
-                elif widget in [self.listbox]:
+                elif widget == self.listbox:
                     widget["state"] = "normal"
 
     # ------------------------------------------------------------------------------------------
@@ -424,7 +422,7 @@ class ServersWindow(tk.Toplevel):
         # mise à jour des infos du serveur
         self.server.type = ServerType(self.type_box.get()).name
 
-        for key in self.entries.keys():
+        for key in self.entries:
             val = self.entries[key].var.get()
             setattr(self.server, key, val)
 

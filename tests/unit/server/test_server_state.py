@@ -91,9 +91,9 @@ async def _free_password_slots(resources: ServerResources) -> int:
     return taken
 
 
-async def _wait_for_free_password_slots(resources: ServerResources, expected: int, timeout: float = 5) -> None:
-    async with asyncio.timeout(timeout):
-        while await _free_password_slots(resources) != expected:
+async def _wait_for_free_password_slots(resources: ServerResources, expected: int, within_secs: float = 5) -> None:
+    async with asyncio.timeout(within_secs):
+        while await _free_password_slots(resources) != expected:  # noqa: ASYNC110 - nothing tells when a slot is freed
             await asyncio.sleep(0.01)
 
 
@@ -453,34 +453,50 @@ async def test_reset_connections_schedules_a_disconnect_task_that_completes_once
     created[0].disconnect.assert_awaited_once()
 
 
+@pytest.mark.unit
+def test_driver_entry_is_idle_only_without_call_in_flight():
+    assert _DriverEntry(driver=Mock()).idle.is_set()
+    assert not _DriverEntry(driver=Mock(), inflight=1).idle.is_set()
+
+
 @pytest.mark.anyio
-async def test_disconnect_when_idle_disconnects_immediately_if_already_idle(server_state, monkeypatch):
+async def test_use_driver_marks_the_entry_busy_then_idle_again(server_state, monkeypatch):
+    _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+
+    async with resources.use_driver(_make_server("srv1")):
+        entry = resources.driver_entries["srv1"]
+        assert not entry.idle.is_set()
+        async with resources.use_driver(_make_server("srv1")):
+            assert not entry.idle.is_set()
+        assert not entry.idle.is_set()  # still one call in flight
+
+    assert entry.idle.is_set()
+
+
+@pytest.mark.anyio
+async def test_disconnect_when_idle_disconnects_at_once_if_already_idle(server_state):
     driver = Mock()
     driver.disconnect = AsyncMock()
-    entry = _DriverEntry(driver=driver, inflight=0)
-    sleep_mock = AsyncMock()
-    monkeypatch.setattr("Pytre_Server.server_state.asyncio.sleep", sleep_mock)
 
-    await server_state.resources._disconnect_when_idle(entry)
+    await asyncio.wait_for(server_state.resources._disconnect_when_idle(_DriverEntry(driver=driver)), timeout=1)
 
-    sleep_mock.assert_not_awaited()
     driver.disconnect.assert_awaited_once()
 
 
 @pytest.mark.anyio
-async def test_disconnect_when_idle_waits_until_inflight_reaches_zero(server_state, monkeypatch):
-    driver = Mock()
-    driver.disconnect = AsyncMock()
-    entry = _DriverEntry(driver=driver, inflight=1)
+async def test_a_reset_driver_is_disconnected_once_its_last_call_is_over(server_state, monkeypatch):
+    """No polling: the call leaving the driver wakes the wait at once"""
+    created = _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
 
-    async def fake_sleep(seconds):
-        entry.inflight = 0  # simulate the in-flight call finishing while the loop waits
+    async with resources.use_driver(_make_server("srv1")):
+        await resources.reset_connections("srv1")
+        await asyncio.sleep(0.05)  # the disconnect task waits for the call
+        created[0].disconnect.assert_not_awaited()
 
-    monkeypatch.setattr("Pytre_Server.server_state.asyncio.sleep", fake_sleep)
-
-    await server_state.resources._disconnect_when_idle(entry)
-
-    driver.disconnect.assert_awaited_once()
+    await asyncio.wait_for(asyncio.gather(*resources._disconnect_tasks), timeout=0.2)  # well under a polling period
+    created[0].disconnect.assert_awaited_once()
 
 
 @pytest.mark.anyio

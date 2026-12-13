@@ -217,7 +217,7 @@ def test_csv_import_uses_generator_for_search(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     # Import should update existing entry (not create new one)
     users.csv_import(csv_file)
@@ -258,7 +258,7 @@ def test_csv_import_creates_new_entries(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     # Import
     users.csv_import(csv_file)
@@ -324,7 +324,7 @@ def test_csv_import_replaces_invalid_chars_in_tags(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     users.csv_import(csv_file)
 
@@ -524,7 +524,7 @@ def test_csv_import_handles_empty_file(tmp_path, mock_kee):
     csv_file.write_text("", encoding="latin-1")
 
     # Should raise error (no headers)
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError, match="Missing columns"):
         users.csv_import(csv_file)
 
 
@@ -1626,9 +1626,11 @@ def test_csv_import_raises_if_encoding_not_detected(tmp_path, mock_kee):
     csv_file = tmp_path / "users.csv"
     csv_file.write_text("id;display name;admin;groups\n", encoding="utf-8")
 
-    with patch("Pytre_Core.users.detect_encoding", return_value=None):
-        with pytest.raises(ValueError, match="Unable to detect encoding"):
-            users.csv_import(csv_file)
+    with (
+        patch("Pytre_Core.users.detect_encoding", return_value=None),
+        pytest.raises(ValueError, match="Unable to detect encoding"),
+    ):
+        users.csv_import(csv_file)
 
 
 @pytest.mark.unit
@@ -1886,8 +1888,8 @@ def test_csv_export_includes_password_hash_when_requested(mock_kee, tmp_path):
         "Password Hash",
     ]
     assert len(row) == len(header)  # regression: header/data column count used to drift apart
-    assert dict(zip(header, row))["Password Hash"] == "the-hash"
-    assert dict(zip(header, row))["Auth"] == "basic"
+    assert dict(zip(header, row, strict=True))["Password Hash"] == "the-hash"
+    assert dict(zip(header, row, strict=True))["Auth"] == "basic"
 
 
 @pytest.mark.unit
@@ -2211,7 +2213,7 @@ def test_csv_export_never_includes_the_refresh_token(mock_kee, tmp_path):
 
     rows = list(csv.reader(content.splitlines(), delimiter=";", quotechar='"'))
     header, row = rows[0], rows[1]
-    exported_link = dict(zip(header, row))["Oidc Link"]
+    exported_link = dict(zip(header, row, strict=True))["Oidc Link"]
     assert json.loads(exported_link) == {"issuer": "https://idp.example.com", "sub": "sub-abc"}
 
 
@@ -2232,7 +2234,7 @@ def test_csv_export_oidc_link_is_blank_when_there_is_none(mock_kee, tmp_path):
 
     rows = list(csv.reader(output_file.read_text(encoding="utf-8-sig").splitlines(), delimiter=";", quotechar='"'))
     header, row = rows[0], rows[1]
-    assert dict(zip(header, row))["Oidc Link"] == ""
+    assert dict(zip(header, row, strict=True))["Oidc Link"] == ""
 
 
 @pytest.mark.unit
@@ -2632,7 +2634,7 @@ def test_csv_export_writes_no_all_group(mock_kee, tmp_path, stored, expected):
     Users(mock_kee).csv_export(output_file)
 
     header, row = (line.split(";") for line in output_file.read_text(encoding="utf-8-sig").splitlines()[:2])
-    assert dict(zip(header, row))["No All Group"] == expected
+    assert dict(zip(header, row, strict=True))["No All Group"] == expected
 
 
 @pytest.mark.unit
@@ -2643,7 +2645,7 @@ def test_csv_export_never_writes_the_all_group(mock_kee, tmp_path):
     Users(mock_kee).csv_export(output_file)
 
     header, row = (line.split(";") for line in output_file.read_text(encoding="utf-8-sig").splitlines()[:2])
-    assert dict(zip(header, row))["Groups"] == "finance"
+    assert dict(zip(header, row, strict=True))["Groups"] == "finance"
 
 
 @pytest.mark.unit
@@ -2853,7 +2855,7 @@ def test_an_sso_login_used_by_an_overlapping_provider_is_refused(real_users, fir
     """Case ignored; any provider overlaps every provider: one login could otherwise match two accounts"""
     _save_oidc_user(real_users, "jdupont", sso_login="Jean.Dupont@example.com", issuer=first_issuer)
 
-    with pytest.raises(ValueError, match="SSO login 'jean.dupont@example.com' is already used by 'jdupont'"):
+    with pytest.raises(ValueError, match=r"SSO login 'jean\.dupont@example\.com' is already used by 'jdupont'"):
         _save_oidc_user(real_users, "jdupont2", sso_login="jean.dupont@example.com", issuer=second_issuer)
 
 

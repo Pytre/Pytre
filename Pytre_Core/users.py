@@ -123,7 +123,7 @@ class Users:
         self.kee_servers_grp: Group | None = None
 
         self.groups: set[str] = set()
-        self.attribs_cust: list[str] = list()  # attributes not predefined
+        self.attribs_cust: list[str] = []  # attributes not predefined
         self._by_username: tuple[Group, dict[str, list[Entry]]] | None = None  # see _entries_by_username()
 
         self.get_all_groups()
@@ -179,7 +179,7 @@ class Users:
 
         self.groups = set()
         for entry in self.kee_grp.entries + self.kee_servers_grp.entries:
-            tags = set(map(lambda val: val.lower().strip(), entry.tags)) if entry.tags else []
+            tags = {val.lower().strip() for val in entry.tags} if entry.tags else []
             self.groups.update(tags) if tags else None
 
         return self.groups
@@ -226,14 +226,14 @@ class Users:
 
         save: bool = False
 
-        groups_to_add = [group for group in groups if not group == "all"]
+        groups_to_add = [group for group in groups if group != "all"]
         for uuid in user_uuids:
             user = self.find_user_by_uuid(uuid)
             if user is None:
                 continue
 
             new_groups = list(set(user.groups + groups_to_add))
-            if not set(new_groups) == set(user.groups):
+            if set(new_groups) != set(user.groups):
                 user.groups = new_groups
                 user.save(save_db=False)  # update db without committing changes
                 save = True
@@ -255,7 +255,7 @@ class Users:
                 continue
 
             new_groups: list[str] = [g for g in user.groups if g not in groups]
-            if not set(new_groups) == set(user.groups):
+            if set(new_groups) != set(user.groups):
                 user.groups = new_groups
                 user.save(save_db=False)  # update db without committing changes
                 save = True
@@ -420,9 +420,11 @@ class Users:
                     new_link: dict | str = ""
                     if not loaded_link:
                         new_link = ""
-                    elif not saved_link or loaded_link.issuer != saved_link.issuer:
-                        new_link = OidcLink(loaded_link.issuer, loaded_link.sub).to_dict()
-                    elif loaded_link.sub != "" and loaded_link.sub != saved_link.sub:
+                    elif (
+                        not saved_link
+                        or loaded_link.issuer != saved_link.issuer
+                        or (loaded_link.sub != "" and loaded_link.sub != saved_link.sub)
+                    ):
                         new_link = OidcLink(loaded_link.issuer, loaded_link.sub).to_dict()
 
                     if new_link:
@@ -453,7 +455,7 @@ class Users:
                 # update password related infos
                 for col in cols_pwd_in_csv:
                     value = row[col.csv_header].strip()
-                    if not value == "":  # avoid overwriting password for an existing user when no value
+                    if value != "":  # avoid overwriting password for an existing user when no value
                         u_entry.password = value if col is UserField.PWD_HASH else hash_password(value)
 
                 # update groups using csv.reader to parse imported string
@@ -779,7 +781,7 @@ class User:
         if entry:
             self._load_from_entry(entry)
         elif username or detect_user:
-            self.username = username if username else Users.get_current_username()
+            self.username = username or Users.get_current_username()
             if self.users is None:
                 self.is_authorized = True
             else:
@@ -862,9 +864,7 @@ class User:
             "no_all_group": self.no_all_group,
             "grp_authorized": self.groups,
         }
-
-        for key, val in self.attribs_cust.items():
-            attribs[key] = val
+        attribs |= self.attribs_cust
 
         return attribs
 
@@ -896,12 +896,12 @@ class User:
         self.display_name = str(u_entry.title or "")
         for property in u_entry.custom_properties:
             value = u_entry.get_custom_property(property)
-            value = value if value else ""
+            value = value or ""
 
             if property == UserField.ADMIN.db_key:
-                self.admin = True if value and value.lower() == "true" else False
+                self.admin = bool(value and value.lower() == "true")
             elif property == UserField.NO_ALL_GROUP.db_key:
-                self.no_all_group = True if value and value.lower() == "true" else False
+                self.no_all_group = bool(value and value.lower() == "true")
             elif property == UserField.AUTH_TYPE.db_key:
                 auth_type = AuthType.from_value(value)
                 if auth_type is None:
@@ -994,7 +994,7 @@ class User:
             u_entry.set_custom_property(attr, val)
 
         # Sanitize grp, keepass tags forbid colon and semi colon
-        u_entry.tags = [grp.replace(",", "_").replace(";", "_") for grp in self.groups if not grp == "all"]
+        u_entry.tags = [grp.replace(",", "_").replace(";", "_") for grp in self.groups if grp != "all"]
 
         if save_db:
             self.users.kee.save_db()

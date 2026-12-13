@@ -152,7 +152,7 @@ class LogsWindow(tk.Toplevel):
     def _tree_cols_all(self) -> dict:
         cols_grp: dict[str, dict] = self._tree_cols_grp()
         cols: dict = {}
-        for _, c in cols_grp.items():
+        for c in cols_grp.values():
             cols.update(c)
 
         return cols
@@ -219,10 +219,7 @@ class LogsWindow(tk.Toplevel):
         cols_grp: dict[str, dict] = self._tree_cols_grp()
 
         display_cols: list[str] = list(cols_grp["common"].keys())
-        if self.stats_mode:
-            cols_to_add = list(cols_grp["stats"].keys())
-        else:
-            cols_to_add = list(cols_grp["queries"].keys())
+        cols_to_add = list(cols_grp["stats"].keys()) if self.stats_mode else list(cols_grp["queries"].keys())
 
         display_cols.extend(cols_to_add)
         self.tree["displaycolumns"] = display_cols
@@ -243,13 +240,11 @@ class LogsWindow(tk.Toplevel):
         self.set_cols_to_display()
 
         cols_to_update: dict = self.get_cols_to_update()
-        rows_to_insert = []
         rows_to_insert = (
             self.user_logs.get_stats() if self.stats_mode else self.user_logs.get_last_records(self.query_name)
         )
 
-        count: int = 0
-        for rows in rows_to_insert:
+        for count, rows in enumerate(rows_to_insert, start=1):
             count += 1
 
             if self.stats_mode:
@@ -260,10 +255,7 @@ class LogsWindow(tk.Toplevel):
             self.tree.insert("", tk.END, iid=iid)
 
             for col, val in cols_to_update.items():
-                if col == "num":
-                    value = count
-                else:
-                    value = getattr(rows, val["attr"], "")
+                value = count if col == "num" else getattr(rows, val["attr"], "")
 
                 # Formatage des valeurs
                 if col in ("date", "last_date"):
@@ -279,7 +271,7 @@ class LogsWindow(tk.Toplevel):
                 elif col in ("num", "nb_rows", "nb_run"):
                     value = format(value, ",").replace(",", " ")
 
-                value = value if value else ""
+                value = value or ""
                 self.tree.set(iid, column=col, value=value)
 
         self.show_query_stats()
@@ -320,10 +312,7 @@ class LogsWindow(tk.Toplevel):
         stats_txt: str = ""
 
         item = self.tree.selection()
-        if item:
-            query = self.tree.item(item[0])["values"][self.col_idx("query")]
-        else:
-            query = self.query_name
+        query = self.tree.item(item[0])["values"][self.col_idx("query")] if item else self.query_name
 
         stats_lst = self.user_logs.get_stats(query)
         if stats_lst and len(stats_lst) == 1:
@@ -357,7 +346,7 @@ class LogsWindow(tk.Toplevel):
             len_max = len(max([d["description"] for d in params_raw.values()], key=len))
 
         params_lst = []
-        for _, v in params_raw.items():
+        for v in params_raw.values():
             p: str = v["description"]
             p = p.ljust(len_max) + " : " + v["val_display"]
             params_lst.append(p)

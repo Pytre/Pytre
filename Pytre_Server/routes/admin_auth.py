@@ -163,7 +163,7 @@ def require_admin_session(request: Request, state: ServerState = Depends(get_ser
     try:
         payload = decode_token(token, state.app_ctx.settings.jwt_secret, TokenType.ADMIN)
     except jwt.InvalidTokenError:
-        raise AdminAuthRequired(_next_path_for(request))
+        raise AdminAuthRequired(_next_path_for(request)) from None
 
     username = payload["sub"]
     issued_at = datetime.fromtimestamp(payload["iat"], tz=UTC)

@@ -30,10 +30,10 @@ def _find_uuid(html: str, server_id: str) -> str:
 
 def _type_options(html: str) -> dict[str, str]:
     """Attributes of each option of the server type <select>, by option value."""
-    select = re.search(r'<select id="type"[^>]*>(.*?)</select>', html, re.S)
+    select = re.search(r'<select id="type"[^>]*>(.*?)</select>', html, re.DOTALL)
     assert select is not None, "type select not found"
     options = {}
-    for attrs in re.findall(r"<option(.*?)>", select.group(1), re.S):
+    for attrs in re.findall(r"<option(.*?)>", select.group(1), re.DOTALL):
         value = re.search(r'value="([^"]*)"', attrs)
         assert value is not None
         options[value.group(1)] = attrs
@@ -598,7 +598,15 @@ def test_save_server_resets_the_cached_connection_for_that_server(isolated_admin
 # Max concurrency
 # ================================================================================
 
-_CONCURRENCY_FORM = {"id": "conc_srv", "description": "", "login": "", "password": "", "type": "SQL Server", "login_timeout": "60", "timeout": "300"}  # fmt: skip
+_CONCURRENCY_FORM = {
+    "id": "conc_srv",
+    "description": "",
+    "login": "",
+    "password": "",
+    "type": "SQL Server",
+    "login_timeout": "60",
+    "timeout": "300",
+}
 
 
 def _max_concurrency_input(html: str) -> str:

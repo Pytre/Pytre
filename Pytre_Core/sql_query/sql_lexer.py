@@ -33,7 +33,7 @@ class Token:
 
 
 class SqlLexer:
-    keywords = [keyword for keyword in map(str.casefold, sql_keywords)]
+    keywords: frozenset[str] = frozenset(map(str.casefold, sql_keywords))  # looked up for each word of the text
 
     def __init__(self, sql_text: str = ""):
         self.sql_text: str = sql_text
@@ -221,11 +221,7 @@ class SqlLexer:
 
 
 if __name__ == "__main__":
-    filenames = (Path.cwd() / "Requetes SQL").glob("*.sql")
-    filename = ""
-    for i, filename in enumerate(filenames):
-        if i == 3:
-            break
+    filename = next((Path.cwd() / "Requetes SQL").glob("*.sql"), None)  # a query to show the tokens of
 
     if filename:
         with open(filename, encoding="utf-8") as file:

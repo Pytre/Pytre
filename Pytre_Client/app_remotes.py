@@ -181,7 +181,7 @@ class RemotesWindow(tk.Toplevel):
         for col, attr in cols.items():
             self.tree.heading(col, text=attr["text"], command=lambda c=col: self.tree_header_click(c))
             self.tree.column(col, width=attr["minwidth"], minwidth=attr["minwidth"], stretch=attr["stretch"])
-            if col in ["managed"]:
+            if col == "managed":
                 self.tree.column(col, anchor=tk.CENTER)
 
     def tree_filter(self, cols: list[str] | None = None):
@@ -267,7 +267,7 @@ class RemotesWindow(tk.Toplevel):
 
             for uuid, remote in remotes.items():
                 values: list = []
-                for col in cols.keys():
+                for col in cols:
                     try:
                         value = getattr(remote.address, col)
                         if isinstance(value, bool):
@@ -343,7 +343,7 @@ class RemotesWindow(tk.Toplevel):
         for widget in frames_lst:
             if type(widget) in [ttk.Button, ttk.Entry]:
                 widget["state"] = "disable"
-            elif widget in [self.tree]:
+            elif widget == self.tree:
                 self.tree["selectmode"] = "none"
 
     def unlock_ui(self):
@@ -357,7 +357,7 @@ class RemotesWindow(tk.Toplevel):
         for widget in frames_lst:
             if type(widget) in [ttk.Button, ttk.Entry]:
                 widget["state"] = "enable"
-            elif widget in [self.tree]:
+            elif widget == self.tree:
                 self.tree["selectmode"] = "extended"
 
     # ------------------------------------------------------------------------------------------
@@ -405,10 +405,7 @@ class RemotesWindow(tk.Toplevel):
         else:
             msg = f"Confirmation de la suppression de {len(items)} remotes"
 
-        if not messagebox.askokcancel(title="Suppression", message=msg, parent=self, icon=messagebox.WARNING):
-            return False
-
-        return True
+        return messagebox.askokcancel(title="Suppression", message=msg, parent=self, icon=messagebox.WARNING)
 
     def _delete_after_msg(self, nb_ok: int, errors: list[str]):
         if nb_ok == 0:
@@ -567,7 +564,7 @@ class RemoteDialog(tk.Toplevel):
             elif key in ("allow_unsecure_channel", "ask_for_login"):
                 label_col, entry_col = 0, 2
                 label_span, entry_span = 2, 1
-                default_value = True if key == "ask_for_login" else False
+                default_value = key == "ask_for_login"
                 my_tk_var = tk.BooleanVar(value=default_value)
                 my_entry = ttk.Checkbutton(self.entries_frame, variable=my_tk_var, onvalue=True, offvalue=False)
             elif key == "auth_method":

@@ -109,10 +109,7 @@ def tree_select_pos(tree: ttk.Treeview, pos: int) -> None:
 
 def tree_select_move(tree: ttk.Treeview, offset: int) -> None:
     curr_item = tree.selection()
-    if not curr_item == ():
-        pos = tree.index(curr_item[0])
-    else:
-        pos = 0
+    pos = tree.index(curr_item[0]) if curr_item != () else 0
 
     tree_select_pos(tree, pos + offset)
 

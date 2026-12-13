@@ -4,6 +4,7 @@ folder, and preparation of that folder at client startup. Kept apart, with no de
 package, so every module can import it.
 """
 
+import contextlib
 import os
 import sys
 from pathlib import Path
@@ -144,10 +145,8 @@ def _move_entries(legacy_folder: Path, config_folder: Path, entries: list[Path])
     except OSError as e:
         not_restored = [str(target) for source, target in reversed(moved) if not _try_rename(target, source)]
 
-        try:
+        with contextlib.suppress(OSError):
             config_folder.rmdir()  # only if empty: never removes a file that couldn't be put back
-        except OSError:
-            pass
 
         msg = f"Couldn't move {legacy_folder} to {config_folder}: {e}"
         if not_restored:

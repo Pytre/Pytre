@@ -316,7 +316,7 @@ def test_file_logging_indents_every_line_of_a_record_after_its_first(tmp_path):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", " ", "\x85"])
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", "\u2028", "\x85"])
 def test_file_logging_leaves_no_forged_record_whatever_the_line_break(tmp_path, line_break):
     """Python reads a file line by line on \\r too, and other tools also split on Unicode line separators."""
     log_file = tmp_path / "server.log"

@@ -97,7 +97,7 @@ class QueryExecute:
     def _broadcast_operational_error(self, err: ServerConnectionError):
         """Broadcasts an operational error"""
         err_msg = "=" * 50 + "\n" + str(err)
-        if not err_msg[-1] == "\n":
+        if err_msg[-1] != "\n":
             err_msg += "\n"
         err_msg += "=" * 50
         self._broadcast(err_msg)
@@ -178,11 +178,11 @@ class QueryExecute:
                 # extract records
                 return self._extract_records(cursor, start_date)
             except DriverErrors.ProgrammingError as err:
-                self._broadcast(self._time_log() + f" - Erreur SQL : {str(err)}")
+                self._broadcast(self._time_log() + f" - Erreur SQL : {err!s}")
                 return (-1, None)
             except DriverErrors.Error as err:
                 error_type = type(err).__name__
-                self._broadcast(self._time_log() + f" - Erreur d'execution inattendue ({error_type}) :\n{str(err)}")
+                self._broadcast(self._time_log() + f" - Erreur d'execution inattendue ({error_type}) :\n{err!s}")
                 return (-1, None)
 
     def _execute_remote(self, start_date: datetime) -> tuple[int, Path | list[list[str]] | None]:
@@ -311,13 +311,14 @@ class QueryExecute:
         Returns as a tuple how many lines have been extracted and a list of records."""
 
         buffer: list[list[str]] = []
-        row_num = -1
+        header_rows = 0
 
         # add header to buffer
         if cursor.description:
             buffer.append([colname[0] for colname in cursor.description])
+            header_rows = 1
 
-        for row_num, record in enumerate(cursor):
+        for record in cursor:
             # return if stop requested
             if self.stop_requested.is_set():
                 return 0, []
@@ -325,7 +326,7 @@ class QueryExecute:
             # add record to buffer
             buffer.append(self._convert_sql_record(record))
 
-        return row_num + 1, buffer
+        return len(buffer) - header_rows, buffer
 
     def _extract_to_file(self, cursor: Cursor) -> tuple[int, Path | None]:
         """Extracts records from a local or remote cursor into a file.

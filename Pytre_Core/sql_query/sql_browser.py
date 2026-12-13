@@ -23,18 +23,19 @@ def split_instance_host(host: str) -> tuple[str, str | None]:
     return hostname, instance if sep else None
 
 
-async def resolve_instance_port(host: str, instance: str, timeout: float = 5.0) -> int | None:
+async def resolve_instance_port(host: str, instance: str, udp_timeout: float = 5.0) -> int | None:
     """Resolve the TCP port of a named SQL Server instance. Returns None on any failure."""
 
     loop = asyncio.get_running_loop()
     try:
-        port = await loop.run_in_executor(None, _query_browser_service, host, instance, timeout)
+        port = await loop.run_in_executor(None, _query_browser_service, host, instance, udp_timeout)
     except OSError as e:
         log(f"SQL Browser query to '{host}' failed: {e}", logging.WARNING)
         return None
 
     if port is None:
         log(f"SQL Browser: instance '{instance}' not found on '{host}'", logging.WARNING)
+        return None
 
     log(f"SQL Browser: instance '{instance}' found on '{host}' with port {port}", logging.INFO)
     return port
@@ -51,9 +52,9 @@ def _query_browser_service(host: str, instance: str, timeout: float = 5.0) -> in
 
     for instance_resp in data.split(";;"):
         fields = instance_resp.split(";")  # field_A_name, field_A_value, field_B_name, field_B_value, ...
-        instance_dict = dict(zip(fields[0::2], fields[1::2]))  # turn fields list into a proprer dict
+        instance_dict = dict(zip(fields[0::2], fields[1::2], strict=False))  # a last name without value is left out
 
-        if not instance_dict.get("InstanceName", "").casefold() == instance.casefold():
+        if instance_dict.get("InstanceName", "").casefold() != instance.casefold():
             continue
 
         port = instance_dict.get("tcp")

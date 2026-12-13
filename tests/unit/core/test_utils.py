@@ -281,10 +281,9 @@ def test_get_file_manager_linux():
     """get_file_manager should call _linux_file_manager on Linux"""
     from Pytre_Core.utils import get_file_manager
 
-    with patch("sys.platform", "linux"):
-        with patch("Pytre_Core.utils._linux_file_manager", return_value="nautilus"):
-            result = get_file_manager()
-            assert result == "nautilus"
+    with patch("sys.platform", "linux"), patch("Pytre_Core.utils._linux_file_manager", return_value="nautilus"):
+        result = get_file_manager()
+        assert result == "nautilus"
 
 
 @pytest.mark.unit
@@ -292,9 +291,8 @@ def test_get_file_manager_unsupported_os():
     """get_file_manager should raise ValueError for unsupported OS"""
     from Pytre_Core.utils import get_file_manager
 
-    with patch("sys.platform", "freebsd14"):
-        with pytest.raises(ValueError, match="not supported"):
-            get_file_manager()
+    with patch("sys.platform", "freebsd14"), pytest.raises(ValueError, match="not supported"):
+        get_file_manager()
 
 
 # ================================================================================
@@ -333,11 +331,13 @@ def test_linux_file_manager_handles_missing_desktop_file():
 
     mock_result = type("obj", (), {"stdout": "nautilus.desktop\n"})()
 
-    with patch("subprocess.run", return_value=mock_result):
+    with (
+        patch("subprocess.run", return_value=mock_result),
         # Mock Path.exists to return False
-        with patch("pathlib.Path.exists", return_value=False):
-            result = _linux_file_manager()
-            assert result == ""
+        patch("pathlib.Path.exists", return_value=False),
+    ):
+        result = _linux_file_manager()
+        assert result == ""
 
 
 @pytest.mark.unit
@@ -360,11 +360,13 @@ Type=Application
 
     mock_result = type("obj", (), {"stdout": "nautilus.desktop\n"})()
 
-    with patch("subprocess.run", return_value=mock_result):
+    with (
+        patch("subprocess.run", return_value=mock_result),
         # Mock Path.home to return tmp_path
-        with patch("pathlib.Path.home", return_value=tmp_path):
-            result = _linux_file_manager()
-            assert result == "nautilus"
+        patch("pathlib.Path.home", return_value=tmp_path),
+    ):
+        result = _linux_file_manager()
+        assert result == "nautilus"
 
 
 # ================================================================================
@@ -379,11 +381,10 @@ def test_startfile_windows_calls_os_startfile(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "win32"):
-        with patch("os.startfile") as mock_startfile:
-            startfile(test_file)
+    with patch("sys.platform", "win32"), patch("os.startfile") as mock_startfile:
+        startfile(test_file)
 
-            mock_startfile.assert_called_once_with(str(test_file.resolve()))
+        mock_startfile.assert_called_once_with(str(test_file.resolve()))
 
 
 @pytest.mark.unit
@@ -392,14 +393,13 @@ def test_startfile_darwin_uses_open_command(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "darwin"):
-        with patch("subprocess.Popen") as mock_popen:
-            startfile(test_file)
+    with patch("sys.platform", "darwin"), patch("subprocess.Popen") as mock_popen:
+        startfile(test_file)
 
-            mock_popen.assert_called_once()
-            args = mock_popen.call_args[0][0]
-            assert args[0] == "open"
-            assert str(test_file) in args
+        mock_popen.assert_called_once()
+        args = mock_popen.call_args[0][0]
+        assert args[0] == "open"
+        assert str(test_file) in args
 
 
 @pytest.mark.unit
@@ -408,14 +408,16 @@ def test_startfile_linux_file_uses_xdg_open(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "linux"):
-        with patch("Pytre_Core.utils.get_file_manager", return_value=None):
-            with patch("subprocess.Popen") as mock_popen:
-                startfile(test_file)
+    with (
+        patch("sys.platform", "linux"),
+        patch("Pytre_Core.utils.get_file_manager", return_value=None),
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        startfile(test_file)
 
-                mock_popen.assert_called_once()
-                args = mock_popen.call_args[0][0]
-                assert "xdg-open" in args
+        mock_popen.assert_called_once()
+        args = mock_popen.call_args[0][0]
+        assert "xdg-open" in args
 
 
 @pytest.mark.unit
@@ -424,15 +426,17 @@ def test_startfile_linux_directory_uses_file_manager(tmp_path):
     test_dir = tmp_path / "test_dir"
     test_dir.mkdir()
 
-    with patch("sys.platform", "linux"):
-        with patch("Pytre_Core.utils.get_file_manager", return_value="nautilus"):
-            with patch("subprocess.Popen") as mock_popen:
-                startfile(test_dir)
+    with (
+        patch("sys.platform", "linux"),
+        patch("Pytre_Core.utils.get_file_manager", return_value="nautilus"),
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        startfile(test_dir)
 
-                mock_popen.assert_called_once()
-                args = mock_popen.call_args[0][0]
-                assert "nautilus" in args
-                assert "--select" in args
+        mock_popen.assert_called_once()
+        args = mock_popen.call_args[0][0]
+        assert "nautilus" in args
+        assert "--select" in args
 
 
 @pytest.mark.unit
@@ -441,9 +445,8 @@ def test_startfile_unsupported_os_raises_error(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "freebsd14"):
-        with pytest.raises(ValueError, match="not supported"):
-            startfile(test_file)
+    with patch("sys.platform", "freebsd14"), pytest.raises(ValueError, match="not supported"):
+        startfile(test_file)
 
 
 # ================================================================================
@@ -457,12 +460,14 @@ def test_showfile_without_file_manager_calls_startfile(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("Pytre_Core.utils.get_file_manager", return_value=None):
-        with patch("Pytre_Core.utils.startfile") as mock_startfile:
-            showfile(test_file)
+    with (
+        patch("Pytre_Core.utils.get_file_manager", return_value=None),
+        patch("Pytre_Core.utils.startfile") as mock_startfile,
+    ):
+        showfile(test_file)
 
-            # Should call startfile with parent folder
-            mock_startfile.assert_called_once()
+        # Should call startfile with parent folder
+        mock_startfile.assert_called_once()
 
 
 @pytest.mark.unit
@@ -471,15 +476,17 @@ def test_showfile_windows_uses_select_flag(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "win32"):
-        with patch("Pytre_Core.utils.get_file_manager", return_value="explorer"):
-            with patch("subprocess.Popen") as mock_popen:
-                showfile(test_file)
+    with (
+        patch("sys.platform", "win32"),
+        patch("Pytre_Core.utils.get_file_manager", return_value="explorer"),
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        showfile(test_file)
 
-                mock_popen.assert_called_once()
-                args = mock_popen.call_args[0][0]
-                assert "explorer" in args
-                assert "/select," in args
+        mock_popen.assert_called_once()
+        args = mock_popen.call_args[0][0]
+        assert "explorer" in args
+        assert "/select," in args
 
 
 @pytest.mark.unit
@@ -488,15 +495,17 @@ def test_showfile_linux_uses_select_flag(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "linux"):
-        with patch("Pytre_Core.utils.get_file_manager", return_value="nautilus"):
-            with patch("subprocess.Popen") as mock_popen:
-                showfile(test_file)
+    with (
+        patch("sys.platform", "linux"),
+        patch("Pytre_Core.utils.get_file_manager", return_value="nautilus"),
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        showfile(test_file)
 
-                mock_popen.assert_called_once()
-                args = mock_popen.call_args[0][0]
-                assert "nautilus" in args
-                assert "--select" in args
+        mock_popen.assert_called_once()
+        args = mock_popen.call_args[0][0]
+        assert "nautilus" in args
+        assert "--select" in args
 
 
 @pytest.mark.unit
@@ -505,15 +514,17 @@ def test_showfile_darwin_uses_reveal_flag(tmp_path):
     test_file = tmp_path / "test.txt"
     test_file.write_text("content")
 
-    with patch("sys.platform", "darwin"):
-        with patch("Pytre_Core.utils.get_file_manager", return_value="open"):
-            with patch("subprocess.Popen") as mock_popen:
-                showfile(test_file)
+    with (
+        patch("sys.platform", "darwin"),
+        patch("Pytre_Core.utils.get_file_manager", return_value="open"),
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        showfile(test_file)
 
-                mock_popen.assert_called_once()
-                args = mock_popen.call_args[0][0]
-                assert "open" in args
-                assert "-R" in args
+        mock_popen.assert_called_once()
+        args = mock_popen.call_args[0][0]
+        assert "open" in args
+        assert "-R" in args
 
 
 # ================================================================================

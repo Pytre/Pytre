@@ -236,7 +236,7 @@ def test_login_via_browser_rejects_a_state_mismatch():
 
 
 def test_login_via_browser_shows_the_message_of_the_error_code_from_the_server():
-    with pytest.raises(SsoLoginError, match="Le fournisseur d'identité a refusé la connexion."):
+    with pytest.raises(SsoLoginError, match=r"Le fournisseur d'identité a refusé la connexion\."):
         login_via_browser("http://pytre.example.com", _open_browser_that_calls_back(error="denied"), timeout_secs=5)
 
 

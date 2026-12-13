@@ -29,6 +29,6 @@ def save_as(user_prefs: UserPrefs, parent, src_file: Path | str) -> Path | None:
 
 
 if __name__ == "__main__":
-    file = [file for file in list(Path(".").glob("*")) if file.is_file()][0]
+    file = next(file for file in list(Path(".").glob("*")) if file.is_file())
     user_prefs = UserPrefs()
     save_as(user_prefs, None, file)

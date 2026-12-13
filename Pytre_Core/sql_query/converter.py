@@ -60,7 +60,7 @@ class _ToCmd:
         try:
             value = int(string_to_convert)
         except ValueError:
-            raise ValueError(f"{string_to_convert} n'est pas un nombre entier valide")
+            raise ValueError(f"{string_to_convert} n'est pas un nombre entier valide") from None
 
         if value not in [0, 1]:
             raise ValueError(f"Erreur valeur, {string_to_convert} ne peut être que 0 ou 1")
@@ -71,7 +71,7 @@ class _ToCmd:
         try:
             value = int(string_to_convert)
         except ValueError:
-            raise ValueError(f"{string_to_convert} n'est pas un nombre entier valide")
+            raise ValueError(f"{string_to_convert} n'est pas un nombre entier valide") from None
 
         return value
 

@@ -734,7 +734,7 @@ class _FakePool:
         self.released: list[_FakeConnection] = []
         self.closed = False
 
-    async def acquire(self, timeout=None) -> _FakeConnection:
+    async def acquire(self, timeout=None) -> _FakeConnection:  # noqa: ASYNC109 - the signature of asyncpg's Pool
         self.acquire_timeout = timeout
         if self._acquire_error is not None:
             raise self._acquire_error
@@ -846,9 +846,11 @@ async def test_pg_connect_sizes_the_pool(max_concurrency, min_size):
 async def test_pg_connect_translates_every_failure_to_a_connection_error(error):
     driver = AsyncpgDriver(_make_pg_server())
 
-    with patch("Pytre_Core.sql_query.query_drivers_server.asyncpg.create_pool", AsyncMock(side_effect=error)):
-        with pytest.raises(AsyncSqlConnectionError) as exc_info:
-            await driver.connect()
+    with (
+        patch("Pytre_Core.sql_query.query_drivers_server.asyncpg.create_pool", AsyncMock(side_effect=error)),
+        pytest.raises(AsyncSqlConnectionError) as exc_info,
+    ):
+        await driver.connect()
 
     assert exc_info.value.__cause__ is error
     assert str(exc_info.value)  # an empty TimeoutError message falls back to the class name
@@ -1231,7 +1233,7 @@ def test_json_safe_makes_json_unsafe_values_strings(value, expected):
 @pytest.mark.unit
 def test_json_safe_converts_array_elements_which_encode_row_value_would_not_reach():
     """encode_row_value only handles top-level values - a Decimal/date inside an array would break json.dumps."""
-    assert _json_safe([Decimal("1.5"), Decimal("2")]) == ["1.5", "2"]
+    assert _json_safe([Decimal("1.5"), Decimal(2)]) == ["1.5", "2"]
     assert _json_safe([date(2024, 1, 2)]) == ["2024-01-02"]
     assert _json_safe([1, 2]) == [1, 2]
     assert _json_safe([[uuid.UUID(int=1)]]) == [["00000000-0000-0000-0000-000000000001"]]
@@ -1248,7 +1250,7 @@ def test_json_safe_values_are_always_json_serializable_after_encode_row_value():
         Decimal("3.14"),
         datetime(2024, 1, 2),
         date(2024, 1, 2),
-        [Decimal("1"), None],
+        [Decimal(1), None],
         None,
     ]
 

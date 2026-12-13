@@ -5,6 +5,7 @@ Tests for Pytre_Core/about.py - AppVersion parsing, formatting and ordering
 import dataclasses
 import struct
 from datetime import date
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -157,8 +158,8 @@ def test_versions_are_ordered_by_numbers_then_stage_then_stage_number():
     ]
     versions = [AppVersion.build_from_string(text) for text in ordered]
 
-    assert sorted(reversed(versions)) == versions
-    assert all(earlier < later for earlier, later in zip(versions, versions[1:]))
+    assert sorted(versions) == versions
+    assert all(earlier < later for earlier, later in pairwise(versions))
 
 
 @pytest.mark.unit

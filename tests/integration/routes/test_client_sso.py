@@ -412,7 +412,8 @@ def test_sso_callback_audits_a_refusal_by_the_identity_provider(
     [record] = audit_records(caplog)
     assert record.levelno == logging.INFO
     assert record.message == (
-        f"Client SSO sign-in refused by the identity provider: 'access_denied': 'User cancelled' from {TESTCLIENT_HOST}"
+        "Client SSO sign-in refused by the identity provider: 'access_denied': 'User cancelled'"
+        f" from {TESTCLIENT_HOST}"
     )
     assert audit_fields(record)["event"] == "client.sso_login.failed"
 

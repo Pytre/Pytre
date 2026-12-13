@@ -370,9 +370,11 @@ def test_execute_deletes_the_job_when_its_rows_are_left_unread(remote_server, jo
 
 @pytest.mark.unit
 def test_execute_lets_errors_of_the_caller_through_unchanged(remote_server, jobs_server):
-    with pytest.raises(ValueError, match="caller failure"):
-        with remote_server.execute("Q1", "hash1", DisplayFormat(), {}):
-            raise ValueError("caller failure")
+    with (
+        pytest.raises(ValueError, match="caller failure"),
+        remote_server.execute("Q1", "hash1", DisplayFormat(), {}),
+    ):
+        raise ValueError("caller failure")
 
     assert jobs_server.calls[-1] == ("DELETE", "/jobs/j1")
 

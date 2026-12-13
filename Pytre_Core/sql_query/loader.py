@@ -164,9 +164,8 @@ def filter_queries(servers: Servers, queries: list[Query], server_id: str, user:
     server: Server | None = all_servers.servers_dict.get(server_id, None)
     if server is None:
         return []
-    if not user.admin:
-        if server.grp_authorized != [] and not set(user.groups) & set(server.grp_authorized):
-            return []
+    if not user.admin and server.grp_authorized != [] and not set(user.groups) & set(server.grp_authorized):
+        return []
 
     # check which query user can see
     for query in queries:

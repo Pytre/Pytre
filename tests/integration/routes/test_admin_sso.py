@@ -255,7 +255,8 @@ def test_delete_single_provider_is_logged_with_the_admin_username(isolated_admin
     [record] = audit_records(caplog, "sso_provider.delete")
     assert record.levelno == logging.WARNING
     assert record.message == (
-        f"SSO provider 'https://idp-delete-logged.example.com' deleted by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}"
+        "SSO provider 'https://idp-delete-logged.example.com' deleted"
+        f" by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}"
     )
 
 
@@ -621,7 +622,8 @@ def test_edit_provider_is_audited_as_a_warning_with_what_changed(isolated_admin_
     [record] = audit_records(caplog)
     assert record.levelno == logging.WARNING
     assert record.message == (
-        f"SSO provider '{AUDIT_ISSUER}' updated by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}: enabled true -> false"
+        f"SSO provider '{AUDIT_ISSUER}' updated by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}:"
+        " enabled true -> false"
     )
     assert audit_fields(record)["event"] == "sso_provider.update"
 

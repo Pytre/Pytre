@@ -125,7 +125,7 @@ class RemoteJob:
             try:
                 return Batch.decode(job_data)
             except (KeyError, TypeError, ValueError) as e:
-                raise RemoteExecutionError(f"Unexpected batch {n} from {self._remote.id}", cause=e) from e
+                raise RemoteExecutionError(f"Unexpected batch {n} from {self._remote.id}") from e
 
     def _delete(self) -> None:
         """Stops the job, or acknowledges its last batch. Never raises: the server abandons it anyway"""
@@ -180,7 +180,7 @@ class RemoteJob:
                 if not retry or time.monotonic() + delay > deadline:
                     msg = f"Connection to {self._remote.id} lost during the execution : {e}"
                     log(msg, logging.WARNING)
-                    raise RemoteRequestError(msg, cause=e) from e
+                    raise RemoteRequestError(msg) from e
 
                 log(f"Request to {self._remote.id} failed, retried in {delay:g} s: {e}", logging.WARNING)
                 delay = wait_before_retry(delay)
@@ -241,14 +241,14 @@ class RemoteJob:
                 raise https_error from e
             if e.response.status_code == httpx2.codes.NOT_FOUND and self.id is not None:
                 msg = f"Execution lost by {self._remote.id}: the server restarted, or the job was abandoned"
-                raise RemoteExecutionError(msg, cause=e) from e
+                raise RemoteExecutionError(msg) from e
 
-            raise RemoteHTTPStatusError(detail_from_response(e.response, str(e)), cause=e) from e
+            raise RemoteHTTPStatusError(detail_from_response(e.response, str(e))) from e
 
         try:
             job_data = response.json()
         except ValueError as e:  # e.g. a page of a proxy
-            raise RemoteExecutionError(f"Unexpected response from {self._remote.id}", cause=e) from e
+            raise RemoteExecutionError(f"Unexpected response from {self._remote.id}") from e
 
         if not isinstance(job_data, dict) or JobKey.STATUS not in job_data:
             raise RemoteExecutionError(f"Unexpected response from {self._remote.id}")

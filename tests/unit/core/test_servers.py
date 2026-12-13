@@ -39,7 +39,8 @@ def mock_kee():
 def sample_csv_servers(tmp_path):
     """Create sample CSV file for testing"""
     csv_file = tmp_path / "servers.csv"
-    content = """id;description;user;password;grp_authorized;type;charset;database;host;port;server;login_timeout;timeout
+    header = "id;description;user;password;grp_authorized;type;charset;database;host;port;server;login_timeout;timeout"
+    content = f"""{header}
 TEST_MSSQL;Test MSSQL Server;sa;password;admin;MSSQL;utf8;testdb;localhost;1433;SQLSERVER;5;30
 TEST_PG;Test PostgreSQL;postgres;password;users;PostgreSQL;utf8;testdb;localhost;5432;POSTGRES;5;30"""
 
@@ -169,7 +170,7 @@ def test_csv_import_uses_generator_for_search(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     # Import should update existing entry (not create new one)
     servers.csv_import(csv_file)
@@ -240,7 +241,7 @@ def test_csv_import_creates_new_entries(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     # Import
     servers.csv_import(csv_file)
@@ -310,7 +311,7 @@ def test_csv_import_preserves_password_when_column_blank(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     servers.csv_import(csv_file)
 
@@ -431,7 +432,7 @@ def test_csv_import_replaces_invalid_chars_in_tags(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     servers.csv_import(csv_file)
 
@@ -881,9 +882,11 @@ def test_csv_import_raises_if_encoding_not_detected(tmp_path, mock_kee):
     csv_file = tmp_path / "servers.csv"
     csv_file.write_text("id;description;user;password;grp_authorized\n", encoding="utf-8")
 
-    with patch("Pytre_Core.servers.detect_encoding", return_value=None):
-        with pytest.raises(ValueError, match="Unable to detect encoding"):
-            servers.csv_import(csv_file)
+    with (
+        patch("Pytre_Core.servers.detect_encoding", return_value=None),
+        pytest.raises(ValueError, match="Unable to detect encoding"),
+    ):
+        servers.csv_import(csv_file)
 
 
 @pytest.mark.unit
@@ -922,7 +925,7 @@ def test_csv_import_empty_groups_clears_tags(tmp_path, mock_kee):
     with open(csv_file, "w", encoding="latin-1", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=headers, delimiter=";")
         writer.writeheader()
-        writer.writerow(dict(zip(headers, row)))
+        writer.writerow(dict(zip(headers, row, strict=True)))
 
     servers.csv_import(csv_file)
 

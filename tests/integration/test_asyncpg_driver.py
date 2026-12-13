@@ -62,7 +62,7 @@ async def _rows(driver: AsyncpgDriver, template: str, params: dict | None = None
     result = await driver.execute(template, params or {})
     try:
         rows = await result.fetch(1000)
-        return [dict(zip(result.columns(), row)) for row in rows]
+        return [dict(zip(result.columns(), row, strict=True)) for row in rows]
     finally:
         await result.close()
 
@@ -185,7 +185,8 @@ async def test_results_are_json_serializable_whatever_the_column_type(driver):
     rows = await _rows(
         driver,
         "SELECT gen_random_uuid() AS u, '1 day'::interval AS iv, current_time AS tm, '\\xdead'::bytea AS b, "
-        "ARRAY[1.5, 2.5]::numeric[] AS arr, '10.0.0.1'::inet AS ip, now() AS ts, current_date AS d, 1.50::numeric AS n",
+        "ARRAY[1.5, 2.5]::numeric[] AS arr, '10.0.0.1'::inet AS ip, now() AS ts, current_date AS d, "
+        "1.50::numeric AS n",
     )
 
     json.dumps({key: encode_row_value(value) for key, value in rows[0].items()})  # must not raise

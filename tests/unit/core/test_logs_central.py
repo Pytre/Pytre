@@ -552,7 +552,8 @@ def _create_v2_database(db_path: Path) -> None:
 def _insert_executions(db_path: Path, rows: list[tuple]) -> None:
     with contextlib.closing(sqlite3.connect(db_path)) as conn:
         conn.executemany(
-            "INSERT INTO QUERIES_EXEC (SERVER_ID, USER_ID, USER_NAME, QUERY, START, DURATION_SECS, NB_ROWS, PARAMETERS) "
+            "INSERT INTO QUERIES_EXEC "
+            "(SERVER_ID, USER_ID, USER_NAME, QUERY, START, DURATION_SECS, NB_ROWS, PARAMETERS) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             rows,
         )

@@ -19,11 +19,7 @@ REQUEST_TIMEOUT = 5  # seconds - timeout for short operations
 # Exceptions
 # ------------------------------------------------------------------------------------------
 class RemoteError(Exception):
-    """Common base class for all remote exceptions."""
-
-    def __init__(self, message: str, cause: Exception | None = None):
-        super().__init__(message)
-        self.__cause__ = cause
+    """Common base class for all remote exceptions. Raised `from` the error it comes from, if any."""
 
 
 class RemoteExecutionError(RemoteError):
@@ -39,26 +35,11 @@ class RemoteInsecureChannelError(RemoteError):
 
 
 class RemoteRequestError(RemoteError):
-    """Raised on a request error / httpx2.RequestError wrapper"""
-
-    @property
-    def request(self) -> httpx2.Request | None:
-        if isinstance(self.__cause__, (httpx2.RequestError, RemoteRequestError)):
-            return self.__cause__.request
+    """Raised when a request can't reach the remote: network error, timeout..."""
 
 
 class RemoteHTTPStatusError(RemoteError):
-    """Raised on an HTTP status of 4xx or 5xx / httpx2.HTTPStatusError wrapper"""
-
-    @property
-    def request(self) -> httpx2.Request | None:
-        if isinstance(self.__cause__, (httpx2.HTTPStatusError, RemoteHTTPStatusError)):
-            return self.__cause__.request
-
-    @property
-    def response(self) -> httpx2.Response | None:
-        if isinstance(self.__cause__, (httpx2.HTTPStatusError, RemoteHTTPStatusError)):
-            return self.__cause__.response
+    """Raised when the remote answers with an error status (4xx, 5xx)"""
 
 
 class RemoteAuthError(RemoteHTTPStatusError):

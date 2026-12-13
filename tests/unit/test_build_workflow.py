@@ -23,7 +23,7 @@ def jobs() -> dict[str, str]:
     """Text of each job of the workflow, by job id"""
     section = WORKFLOW_FILE.read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
     parts = re.split(r"^  ([\w-]+):\n", section, flags=re.MULTILINE)
-    return dict(zip(parts[1::2], parts[2::2]))
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
 def steps_of(job: str) -> list[str]:

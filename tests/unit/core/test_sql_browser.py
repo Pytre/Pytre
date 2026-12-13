@@ -2,6 +2,7 @@
 Tests for Pytre_Core/sql_query/sql_browser.py
 """
 
+import logging
 from unittest.mock import Mock
 
 import pytest
@@ -141,11 +142,15 @@ async def test_resolve_instance_port_returns_none_on_os_error(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_resolve_instance_port_returns_none_if_instance_not_found(monkeypatch):
+async def test_resolve_instance_port_returns_none_if_instance_not_found(monkeypatch, caplog):
     monkeypatch.setattr(
         "Pytre_Core.sql_query.sql_browser._query_browser_service", lambda host, instance, timeout: None
     )
 
-    port = await resolve_instance_port("SWTPX3BDD01", "DBX3V12")
+    with caplog.at_level(logging.INFO):
+        port = await resolve_instance_port("SWTPX3BDD01", "DBX3V12")
 
+    messages = [r.getMessage() for r in caplog.records]
     assert port is None
+    assert any("not found" in m for m in messages)
+    assert not any("with port" in m for m in messages)  # never logged as found as well

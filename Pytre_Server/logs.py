@@ -82,5 +82,5 @@ def setup_audit_file_logging(
 
     logger = logging.getLogger(AUDIT_LOGGER_NAME)
     logger.addHandler(handler)
-    if logger.level == logging.NOTSET or logging.INFO < logger.level:
+    if logger.level == logging.NOTSET or logger.level > logging.INFO:
         logger.setLevel(logging.INFO)

@@ -1,6 +1,6 @@
 """
-Tests for Pytre_Core/updater.py - finding, downloading, extracting (onedir build) and installing a release, without network:
-httpx2.get / httpx2.stream are replaced by fakes returning real httpx2.Response objects
+Tests for Pytre_Core/updater.py - finding, downloading, extracting (onedir build) and installing a release, without
+network: httpx2.get / httpx2.stream are replaced by fakes returning real httpx2.Response objects
 """
 
 import hashlib
@@ -274,9 +274,8 @@ def test_unreachable_or_invalid_api_raises_update_error(updater_for, response_or
         fake_get = Mock(side_effect=response_or_error)
     else:
         fake_get = Mock(return_value=response_or_error)
-    with patch.object(updater_module.httpx2, "get", fake_get):
-        with pytest.raises(UpdateError):
-            updater_for("2.0.0").find_update()
+    with patch.object(updater_module.httpx2, "get", fake_get), pytest.raises(UpdateError):
+        updater_for("2.0.0").find_update()
 
 
 # ================================================================================
@@ -292,9 +291,11 @@ def test_expected_hash_is_read_from_the_checksums_line_of_the_executable():
 
 def test_expected_hash_missing_from_checksums_raises_update_error():
     checksums = f"{'A' * 64}  Pytre_Server_2.0.0.exe\n"
-    with patch.object(updater_module.httpx2, "get", return_value=make_response(text=checksums)):
-        with pytest.raises(UpdateError, match="missing from checksums"):
-            make_release().retrieve_expected_hash()
+    with (
+        patch.object(updater_module.httpx2, "get", return_value=make_response(text=checksums)),
+        pytest.raises(UpdateError, match="missing from checksums"),
+    ):
+        make_release().retrieve_expected_hash()
 
 
 # ================================================================================
@@ -350,9 +351,11 @@ def test_download_http_error_raises_update_error_and_leaves_no_file(fake_downloa
 
 
 def test_download_network_error_on_checksums_raises_update_error(fake_download, running_exe):
-    with patch.object(updater_module.httpx2, "get", side_effect=httpx2.ConnectError("unreachable")):
-        with pytest.raises(UpdateError, match="Failed to download"):
-            make_release().download_update(running_exe)
+    with (
+        patch.object(updater_module.httpx2, "get", side_effect=httpx2.ConnectError("unreachable")),
+        pytest.raises(UpdateError, match="Failed to download"),
+    ):
+        make_release().download_update(running_exe)
 
 
 def test_download_into_a_missing_folder_raises_update_error(fake_download, tmp_path):

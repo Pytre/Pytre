@@ -5,6 +5,7 @@ short-lived loopback HTTP listener that catches the browser redirect Server send
 after a successful IdP login.
 """
 
+import contextlib
 import http.server
 import time
 from collections.abc import Callable
@@ -149,10 +150,8 @@ class LoopbackListener:
         """Unblocks a pending wait_for_result() from another thread, as a cancellation - connects
         to the listener's own port with a marker path rather than closing the socket out from
         under a blocked accept() (a known race on some platforms)."""
-        try:
+        with contextlib.suppress(httpx2.RequestError):  # already closed/timed out on its own - nothing left to cancel
             httpx2.get(url=f"http://127.0.0.1:{self.port}/__cancel__", timeout=5)
-        except httpx2.RequestError:
-            pass  # already closed/timed out on its own - nothing left to cancel
 
 
 def login_via_browser(

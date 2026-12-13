@@ -192,7 +192,8 @@ def _shortened(value: Any) -> Any:
 
 
 def _describe_changes(changes: dict[str, Any]) -> str:
-    """Changes as text, such as 'admin false -> true, password changed'. Values are written as JSON, quotes included."""
+    """Changes as text, such as 'admin false -> true, password changed'.
+    Values are written as JSON, quotes included."""
     described = []
     for field, values in changes.items():
         if values == SECRET_CHANGED:

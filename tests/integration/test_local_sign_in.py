@@ -103,7 +103,7 @@ def test_other_accounts_are_refused(app, channel_port, caplog, auth_type, reason
     sessions = app.state.server.resources.sessions
 
     async def test() -> None:
-        with pytest.raises(LocalSignInRefusedError, match="No account '.+' can sign in locally on this server"):
+        with pytest.raises(LocalSignInRefusedError, match=r"No account '.+' can sign in locally on this server"):
             await asyncio.to_thread(request_local_session, channel_port)
         assert await sessions.user_active_sessions(ACCOUNT) == []
 

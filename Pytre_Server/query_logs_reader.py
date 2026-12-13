@@ -52,7 +52,7 @@ def start_to_timestamp(start: str | None) -> int | None:
 def last_run_by_user(db_uri: str) -> dict[str, str]:
     """USER_ID -> START of the user's most recent execution."""
     _, rows = _fetch(db_uri, "SELECT USER_ID, MAX(START) FROM QUERIES_EXEC GROUP BY USER_ID;")
-    return {user_id: last_run for user_id, last_run in rows}
+    return dict(rows)
 
 
 def usage_by_query(db_uri: str) -> dict[str, tuple[int, str]]:

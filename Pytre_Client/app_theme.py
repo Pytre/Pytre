@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import sys
 import tkinter as tk
 from tkinter import font, ttk
@@ -14,7 +15,7 @@ def theme_is_on() -> bool:
 def set_theme(root: tk.Toplevel) -> bool:
     global THEME_ON
 
-    if not sys.platform == "win32":
+    if sys.platform != "win32":
         set_win10_like_theme(root)
         THEME_ON = True
 
@@ -33,7 +34,7 @@ def set_menus(menus: list[tk.Menu], first_is_menubar: bool = True):
     setattr(menus[0], "empty_icon", tk.PhotoImage(width=16, height=16))
 
     for i, menu in enumerate(menus):
-        is_mainbar: bool = True if i == 0 and first_is_menubar else False
+        is_mainbar: bool = bool(i == 0 and first_is_menubar)
 
         menu.config(
             font=font.Font(family=font_family, size=font_size),
@@ -102,13 +103,11 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
         "TkSmallCaptionFont",
         "TkIconFont",
     ):
-        try:
+        with contextlib.suppress(tk.TclError):
             font.nametofont(name).configure(size=font_size)
-        except tk.TclError:
-            pass
 
     font_normal = ("TkDefaultFont", font_size)
-    font_bold = font_normal + ("bold",)
+    font_bold = (*font_normal, "bold")
 
     root.configure(bg=colors.bg_primary)
     theme_settings: dict = {
@@ -420,9 +419,7 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
         },
     }
 
-    try:
+    with contextlib.suppress(tk.TclError):
         ttk.Style(root).theme_create(theme_name, parent="clam", settings=theme_settings)
-    except tk.TclError:
-        pass
 
     ttk.Style(root).theme_use(theme_name)

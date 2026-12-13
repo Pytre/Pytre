@@ -5,6 +5,7 @@ Basic tests for SQL execution runner infrastructure.
 Full integration tests skipped due to multiprocessing complexity.
 """
 
+from dataclasses import FrozenInstanceError
 from multiprocessing import Event as proc_get_event, Queue
 from queue import Empty as QueueIsEmpty
 from typing import cast
@@ -52,7 +53,7 @@ def test_process_config_frozen():
     )
 
     # Should not be able to modify
-    with pytest.raises(Exception):  # FrozenInstanceError or AttributeError
+    with pytest.raises(FrozenInstanceError):
         config.queue_task = Queue()  # type: ignore
 
 

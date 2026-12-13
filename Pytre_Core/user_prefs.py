@@ -284,7 +284,7 @@ class UserPrefs:
                 log(f"Erreur lors du chargement des préférences utilisateur : {e}", logging.WARNING)
 
         for enum in PrefEnum:
-            value = json_dict.get(enum.json_name, None)
+            value = json_dict.get(enum.json_name)
             if value is None:
                 continue
 

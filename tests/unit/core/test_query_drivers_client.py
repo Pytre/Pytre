@@ -112,12 +112,14 @@ def test_conn_mssql_raises_server_connection_error():
     server = Server(Mock())
     server.type = ServerType.mssql.name
 
-    with patch(
-        "Pytre_Core.sql_query.query_drivers_client.pymssql.connect",
-        side_effect=pymssql._pymssql.OperationalError((1, b"connection failed")),
+    with (
+        patch(
+            "Pytre_Core.sql_query.query_drivers_client.pymssql.connect",
+            side_effect=pymssql._pymssql.OperationalError((1, b"connection failed")),
+        ),
+        pytest.raises(ServerConnectionError, match="connection failed"),
     ):
-        with pytest.raises(ServerConnectionError, match="connection failed"):
-            get_connection(server)
+        get_connection(server)
 
 
 @pytest.mark.unit
@@ -126,11 +128,13 @@ def test_conn_postgre_raises_server_connection_error():
     server = Server(Mock())
     server.type = ServerType.postgre.name
 
-    with patch(
-        "Pytre_Core.sql_query.query_drivers_client.psycopg2.connect", side_effect=psycopg2.OperationalError("boom")
+    with (
+        patch(
+            "Pytre_Core.sql_query.query_drivers_client.psycopg2.connect", side_effect=psycopg2.OperationalError("boom")
+        ),
+        pytest.raises(ServerConnectionError, match="boom"),
     ):
-        with pytest.raises(ServerConnectionError, match="boom"):
-            get_connection(server)
+        get_connection(server)
 
 
 @pytest.mark.unit
@@ -145,6 +149,8 @@ def test_conn_postgre_converts_unicode_decode_error():
     fake_conn = Mock()
     fake_conn.cursor = Mock(return_value=fake_cursor)
 
-    with patch("Pytre_Core.sql_query.query_drivers_client.psycopg2.connect", return_value=fake_conn):
-        with pytest.raises(ServerConnectionError):
-            get_connection(server)
+    with (
+        patch("Pytre_Core.sql_query.query_drivers_client.psycopg2.connect", return_value=fake_conn),
+        pytest.raises(ServerConnectionError),
+    ):
+        get_connection(server)

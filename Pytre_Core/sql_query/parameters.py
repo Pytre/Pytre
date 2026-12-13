@@ -143,7 +143,7 @@ class SqlParam:
             key_val = arg.split(":")
             key = key_val[0].strip()
 
-            if ctrl != "check":
+            if ctrl != "check":  # noqa: SIM108 - two nested conditional expressions would be hard to read
                 val = key_val[1].strip() if len(key_val) > 1 else key
             else:
                 val = "on" if i == 0 else "off"
@@ -246,7 +246,7 @@ class SqlParam:
                     + ", ".join(self.authorized_values.values())
                 )
             else:
-                val_to_convert = [k for k, v in self.authorized_values.items() if v == val_to_convert][0]
+                val_to_convert = next(k for k, v in self.authorized_values.items() if v == val_to_convert)
 
         if not val_to_convert and not self.is_optional:
             raise ValueError(f"paramètre obligatoire pour {self.var_name}")
@@ -319,12 +319,8 @@ class SqlParameters:
 
         my_list = [key] if key is not None else self.params.keys()
 
-        for key in my_list:
-            if not self.params[key].value_is_ok:
-                return False
-
-        return True
+        return all(self.params[key].value_is_ok for key in my_list)
 
     def reset_values(self):
-        for _, param in self.params.items():
+        for param in self.params.values():
             param.set_default()

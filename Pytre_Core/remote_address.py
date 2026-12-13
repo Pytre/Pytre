@@ -94,7 +94,7 @@ class RemoteAddress:
         managed: bool = False,
         ask_for_login: bool = True,
     ):
-        self.uuid: str = uuid if not uuid == "" else str(uuid4())
+        self.uuid: str = uuid if uuid != "" else str(uuid4())
         self.url: str = url
         self.port: int = port
         self.username: str = username
@@ -273,7 +273,7 @@ class RemoteAddress:
         # pwd_key will be None unless password has been encrypted
         pwd_attr_vals = {"password": None, "encrypted_pwd": "encrypted_pwd"}
 
-        pwd_attr_found = [v for k, v in pwd_attr_vals.items() if k in dict_attr.keys()]
+        pwd_attr_found = [v for k, v in pwd_attr_vals.items() if k in dict_attr]
         if len(pwd_attr_found) > 1:
             raise ValueError("Dict to build RemoteAddress can't have both password and encrypted_pwd")
 
@@ -313,7 +313,7 @@ class RemoteAddress:
                 val = str(val).lower() != "false" if val not in (None, "") else True  # absent from a former file
             # convert None val for other optional attributes
             else:
-                val = val if val else ""
+                val = val or ""
 
             if key == "uuid" and not val:
                 val = str(uuid4())  # generate an uuid if missing

@@ -184,7 +184,7 @@ class UsersWindow(tk.Toplevel):
         for col, attr in cols.items():
             self.tree.heading(col, text=attr["text"], command=lambda c=col: self.tree_header_click(c))
             self.tree.column(col, minwidth=attr["minwidth"], stretch=attr["stretch"])
-            if col in ["admin"]:
+            if col == "admin":
                 self.tree.column(col, anchor=tk.CENTER)
 
     def tree_filter(self, cols: list[str] | None = None):
@@ -265,11 +265,8 @@ class UsersWindow(tk.Toplevel):
 
                 for u in users:
                     values: list = []
-                    for col in cols.keys():
-                        if col in self.users.attribs_cust:
-                            value = u.attribs_cust.get(col, "")
-                        else:
-                            value = getattr(u, col, "")
+                    for col in cols:
+                        value = u.attribs_cust.get(col, "") if col in self.users.attribs_cust else getattr(u, col, "")
 
                         if col == "groups":
                             assert isinstance(value, list)
@@ -351,7 +348,7 @@ class UsersWindow(tk.Toplevel):
         for widget in frames_lst:
             if type(widget) in [ttk.Button, ttk.Entry]:
                 widget["state"] = "disable"
-            elif widget in [self.tree]:
+            elif widget == self.tree:
                 self.tree["selectmode"] = "none"
 
     def unlock_ui(self):
@@ -365,7 +362,7 @@ class UsersWindow(tk.Toplevel):
         for widget in frames_lst:
             if type(widget) in [ttk.Button, ttk.Entry]:
                 widget["state"] = "enable"
-            elif widget in [self.tree]:
+            elif widget == self.tree:
                 self.tree["selectmode"] = "extended"
 
     # ------------------------------------------------------------------------------------------
@@ -410,10 +407,7 @@ class UsersWindow(tk.Toplevel):
         else:
             msg = f"Confirmation de la suppression de {len(items)} utilisateurs"
 
-        if not messagebox.askokcancel(title="Suppression", message=msg, parent=self, icon=messagebox.WARNING):
-            return False
-
-        return True
+        return messagebox.askokcancel(title="Suppression", message=msg, parent=self, icon=messagebox.WARNING)
 
     def _delete_after_msg(self, nb_ok: int, errors: list[str]):
         if nb_ok == 0:
@@ -577,8 +571,7 @@ class UserDialog(tk.Toplevel):
             "display_name": "Libellé",
             "admin": "Admin",
         }
-        for attr in self.users.attribs_cust:
-            entries_caption[attr] = attr
+        entries_caption |= {attr: attr for attr in self.users.attribs_cust}
 
         # authentication related fields: label, and the auth type they're only meaningful with (None: always shown)
         auth_related: dict[str, tuple[str, AuthType | None]] = {
@@ -593,8 +586,7 @@ class UserDialog(tk.Toplevel):
             entries_caption = dict(items_list)
 
         # create widgets
-        num_row = 0
-        for key, caption in entries_caption.items():
+        for num_row, (key, caption) in enumerate(entries_caption.items()):
             my_label = ttk.Label(self.entries_frame, text=f"{caption} : ")
 
             if key == "admin":
@@ -623,7 +615,6 @@ class UserDialog(tk.Toplevel):
             # display widgets
             my_label.grid(row=num_row, column=0, padx=2, pady=2, sticky="nswe")
             my_entry.grid(row=num_row, column=1, padx=2, pady=2, sticky="nswe")
-            num_row += 1
 
     def _setup_groups(self):
         self.groups_frame.columnconfigure(0, weight=1)

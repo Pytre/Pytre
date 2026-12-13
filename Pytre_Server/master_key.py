@@ -114,7 +114,7 @@ def set_master_key_interactive() -> None:
         print("No input, cancelling...")
         return
 
-    if not input("Confirm master password (y/N): ").lower() == "y":
+    if input("Confirm master password (y/N): ").lower() != "y":
         print("Not confirmed, cancelling...")
         return
 
@@ -128,7 +128,7 @@ def delete_master_key_interactive() -> None:
         print("No master password saved on the system keyring.")
         return
 
-    if not input("Delete the stored master password? (y/N): ").lower() == "y":
+    if input("Delete the stored master password? (y/N): ").lower() != "y":
         print("Not confirmed, cancelling...")
         return
 

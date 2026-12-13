@@ -1,6 +1,6 @@
 """
-Tests for Pytre_Core/oidc_providers.py - OidcProviders (the collection) and OidcProvider (one provider), stored as entries
-of the dedicated OIDC KeePass group - and for User.oidc_link, the (at most one) link between a
+Tests for Pytre_Core/oidc_providers.py - OidcProviders (the collection) and OidcProvider (one provider), stored as
+entries of the dedicated OIDC KeePass group - and for User.oidc_link, the (at most one) link between a
 Pytre user and an identity provider account.
 
 They run against a real KeePass database (a per-test copy of tests/resources/Pytre_test.db) rather

@@ -5,11 +5,11 @@ with their queries (RemoteServer). The address of a remote is in remote_address,
 remote_job, the errors and the reading of the answers in remote_http.
 """
 
+import contextlib
 import csv
 import json
 import logging
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
 from datetime import timedelta
 from functools import cache
 from pathlib import Path
@@ -196,7 +196,7 @@ class Remotes:
                 for uuid, remote in self.remotes_dict.items():
                     if (stored_address := stored.get(uuid)) is not None:  # absent: never saved, or unreadable
                         remote.address.adopt_stored_refresh_token(stored_address)
-                    address_dict_without_uuid = {k: v for k, v in remote.address.to_dict().items() if not k == "uuid"}
+                    address_dict_without_uuid = {k: v for k, v in remote.address.to_dict().items() if k != "uuid"}
                     remote_addresses[uuid] = address_dict_without_uuid
 
                 with open(self.remotes_file, mode="w", encoding="utf-8") as f:
@@ -433,13 +433,13 @@ class Remote:
             self._raise_if_https_required(e)
             msg = f"Couldn't reach {self.id} : {detail_from_response(e.response, str(e))}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteHTTPStatusError(msg, cause=e)
-            raise self.last_error
+            self.last_error = RemoteHTTPStatusError(msg)
+            raise self.last_error from e
         except httpx2.RequestError as e:
             msg = f"Remote unreachable : {self.id} : {e}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg, cause=e)
-            raise self.last_error
+            self.last_error = RemoteRequestError(msg)
+            raise self.last_error from e
 
         self.last_error = None
         return True
@@ -471,7 +471,7 @@ class Remote:
         self.last_error = https_error
         raise https_error from error
 
-    @contextmanager
+    @contextlib.contextmanager
     def _remotes_file_lock(self) -> Generator[None]:
         """Lock of the remotes file, none for a remote without collection. Raises RemoteRequestError if it isn't
         released within _REMOTES_LOCK_TIMEOUT, e.g. by another instance of the client stuck while holding it."""
@@ -484,7 +484,7 @@ class Remote:
         except TimeoutError as e:  # filelock.Timeout
             msg = f"Remotes file busy, signing in to {self.id} failed: {e}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg, cause=e)
+            self.last_error = RemoteRequestError(msg)
             raise self.last_error from e
 
         try:
@@ -503,10 +503,8 @@ class Remote:
         address = self.address
 
         if address.clock.offset is None:
-            try:
+            with contextlib.suppress(httpx2.RequestError):  # unreachable: reported below from signing or execution
                 self._get(address.build_url("/health"))
-            except httpx2.RequestError:
-                pass  # unreachable: signing in below reports it, or the execution does
 
         if address.refresh_token_is_valid(session_min) and address.access_token_is_valid(access_min):
             return  # long enough for the task
@@ -599,14 +597,14 @@ class Remote:
             err_msg = f"Login failed for {self.id} - check username/password : {detail}"
             self.address.refresh_token, self.address.access_token = "", ""
             log(err_msg, logging.WARNING)
-            self.last_error = RemoteAuthError(err_msg, cause=e)
-            raise self.last_error
+            self.last_error = RemoteAuthError(err_msg)
+            raise self.last_error from e
         except httpx2.RequestError as e:
             err_msg = f"Login failed for {self.id} : {e}"
             self.address.refresh_token, self.address.access_token = "", ""
             log(err_msg, logging.WARNING)
-            self.last_error = RemoteRequestError(err_msg, cause=e)
-            raise self.last_error
+            self.last_error = RemoteRequestError(err_msg)
+            raise self.last_error from e
 
         self.last_error = None
         return True
@@ -628,14 +626,14 @@ class Remote:
             self.address.refresh_token, self.address.access_token = "", ""
             msg = f"Local sign-in to {self.id} failed: {e}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg, cause=e)
-            raise self.last_error
+            self.last_error = RemoteRequestError(msg)
+            raise self.last_error from e
         except LocalSignInError as e:
             self.address.refresh_token, self.address.access_token = "", ""
             msg = f"Local sign-in to {self.id} refused: {e}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteLocalSignInError(msg, cause=e)
-            raise self.last_error
+            self.last_error = RemoteLocalSignInError(msg)
+            raise self.last_error from e
 
         self.address.refresh_token = session_tokens.refresh_token
         self.address.access_token = session_tokens.access_token
@@ -678,7 +676,7 @@ class Remote:
         except httpx2.RequestError as e:
             msg = f"Remote unreachable, retrieving servers from {self.id} failed : {e}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg, cause=e)
+            self.last_error = RemoteRequestError(msg)
             return self.servers
         except httpx2.HTTPStatusError as e:
             if (https_error := https_required_error(self.id, e.response)) is not None:
@@ -689,7 +687,7 @@ class Remote:
             detail = detail_from_response(e.response, str(e))
             msg = f"Couldn't retrieve remote servers from {self.id} : {detail}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteHTTPStatusError(msg, cause=e)
+            self.last_error = RemoteHTTPStatusError(msg)
             return self.servers
 
         self.last_error = None
@@ -773,7 +771,7 @@ class RemoteServer:
     def _auth_headers(self) -> dict[str, str]:
         return self.remote.auth_headers
 
-    @contextmanager
+    @contextlib.contextmanager
     def execute(
         self,
         query_id: str,
@@ -820,7 +818,7 @@ class RemoteServer:
         except httpx2.RequestError as e:
             msg = f"Remote unreachable, retrieving queries from {id_for_error_msg} failed : {e}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg, cause=e)
+            self.last_error = RemoteRequestError(msg)
             return self.serialized_queries
         except httpx2.HTTPStatusError as e:
             if (https_error := https_required_error(self.remote.id, e.response)) is not None:
@@ -831,7 +829,7 @@ class RemoteServer:
             detail = detail_from_response(e.response, str(e))
             msg = f"Couldn't retrieve queries from {id_for_error_msg} : {detail}"
             log(msg, logging.WARNING)
-            self.last_error = RemoteHTTPStatusError(msg, cause=e)
+            self.last_error = RemoteHTTPStatusError(msg)
             return self.serialized_queries
 
         self.last_error = None

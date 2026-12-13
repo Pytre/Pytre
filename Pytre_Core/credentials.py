@@ -77,7 +77,7 @@ def crypted_file_pwd_get() -> str:
 
 
 if __name__ == "__main__":
-    if not "" == (new_pwd := input("Changer mot de passe (vide pour non) : ")):
+    if (new_pwd := input("Changer mot de passe (vide pour non) : ")) != "":
         crypted_file_pwd_change(new_pwd)
 
     pwd = crypted_file_pwd_get()

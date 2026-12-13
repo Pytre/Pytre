@@ -317,8 +317,11 @@ class AsyncpgDriver:
             "uuid": lambda v: uuid.UUID(v) if isinstance(v, str) else v,
         }
 
+        if len(param_types) != len(values):
+            raise AsyncSqlExecutionError(f"The query expects {len(param_types)} parameters, {len(values)} given")
+
         args = []
-        for position, (pg_type, value) in enumerate(zip(param_types, values), start=1):
+        for position, (pg_type, value) in enumerate(zip(param_types, values, strict=True), start=1):
             coercer = coercers.get(pg_type.name)
             if value is None or coercer is None:
                 args.append(value)
@@ -408,9 +411,11 @@ def _json_safe(value: Any, nested: bool = False) -> Any:
     that encoder handles Decimal/datetime/date at top level only, everything else JSON can't
     represent (UUID, time, timedelta, IP addresses...) becomes a string - the client displays text anyway."""
 
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    elif not nested and isinstance(value, (Decimal, datetime, date)):
+    if (
+        value is None
+        or isinstance(value, (bool, int, float, str))
+        or (not nested and isinstance(value, (Decimal, datetime, date)))
+    ):
         return value
     elif isinstance(value, list):
         return [_json_safe(item, nested=True) for item in value]
@@ -433,6 +438,6 @@ def _to_positional_style(cmd_template: str, cmd_parameters: dict[str, Any], plac
         return placeholder.format(name_pos[name])
 
     template = _PARAM_PATTERN.sub(replace_func, cmd_template)
-    parameters = [cmd_parameters[name] for name in name_pos.keys()]
+    parameters = [cmd_parameters[name] for name in name_pos]
 
     return template, parameters

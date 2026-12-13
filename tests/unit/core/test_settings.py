@@ -458,7 +458,7 @@ def test_get_min_version_no_file_returns_defaults(mock_kee, tmp_path):
     """get_min_version without file should return default versions"""
     settings = Settings(mock_kee)
 
-    app_ver, settings_ver, retrieve_failed = settings.get_min_version(tmp_path)
+    app_ver, settings_ver, _retrieve_failed = settings.get_min_version(tmp_path)
 
     assert app_ver == "0.0.0"
     assert settings_ver == "0"

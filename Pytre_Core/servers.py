@@ -130,7 +130,7 @@ class Servers:
 
         self.groups = set()
         for entry in self.kee_grp.entries + self.kee_users_grp.entries:
-            tags = set(map(lambda val: val.lower().strip(), entry.tags)) if entry.tags else []
+            tags = {val.lower().strip() for val in entry.tags} if entry.tags else []
             self.groups.update(tags) if tags else None
 
         return self.groups
@@ -143,14 +143,14 @@ class Servers:
 
         save: bool = False
 
-        groups_to_add = [group for group in groups if not group == "all"]
+        groups_to_add = [group for group in groups if group != "all"]
         for uuid in server_uuids:
             server = self.find_server_by_uuid(uuid)
             if server is None:
                 continue
 
             new_groups = list(set(server.grp_authorized + groups_to_add))
-            if not set(new_groups) == set(server.grp_authorized):
+            if set(new_groups) != set(server.grp_authorized):
                 server.grp_authorized = new_groups
                 server.save(save_db=False)  # update db without committing changes
                 save = True
@@ -172,7 +172,7 @@ class Servers:
                 continue
 
             new_groups: list[str] = [g for g in server.grp_authorized if g not in groups]
-            if not set(new_groups) == set(server.grp_authorized):
+            if set(new_groups) != set(server.grp_authorized):
                 server.grp_authorized = new_groups
                 server.save(save_db=False)  # update db without committing changes
                 save = True
@@ -246,7 +246,7 @@ class Servers:
                     continue
 
                 # create or retrieve db entry
-                if server_id.upper() in entries_dict.keys():
+                if server_id.upper() in entries_dict:
                     s_entry = entries_dict[server_id.upper()]
                 else:
                     s_entry = self.kee.db.add_entry(self.kee_grp, "", "", "")
@@ -318,7 +318,7 @@ class Servers:
             row = []
 
             # Convert groups list to string using csv.writer (avoid problem for caracters similar to delimiter)
-            tags = s_entry.tags if s_entry.tags else []
+            tags = s_entry.tags or []
             if tags:
                 output = io.StringIO()
                 grp_writer = csv.writer(output, delimiter=delimiter, quotechar=quotechar, quoting=csv.QUOTE_MINIMAL)
@@ -493,7 +493,7 @@ class Server:
         self.trust_certificate = trust_cert.lower() == "true"
 
         # Retrieve groups from keepass entry tags
-        tags = s_entry.tags if s_entry.tags else []
+        tags = s_entry.tags or []
         for tag in tags:
             group = tag.lower().strip()
             self.grp_authorized.append(group)
@@ -587,9 +587,10 @@ def filter_servers(servers: dict[str, Server], grp_filter: list[str] | None) -> 
         return servers
 
     filtered_servers: dict[str, Server] = {}
+    grp_filter_set = set(grp_filter)
 
-    for id, server in servers.items():
-        if grp_filter is None or not server.grp_authorized or set(server.grp_authorized) & set(grp_filter):
+    for server in servers.values():
+        if not server.grp_authorized or set(server.grp_authorized) & grp_filter_set:
             filtered_servers[str(server.id)] = server
 
     return filtered_servers
@@ -601,7 +602,7 @@ if __name__ == "__main__":
 
     print("--------------")
     print("Servers list :")
-    for _, self in servers.get_all_servers().items():
+    for self in servers.get_all_servers().values():
         print(self)
     print("--------------")
 

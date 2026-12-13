@@ -8,6 +8,7 @@ import asyncio
 import json
 import os
 import time
+from itertools import pairwise
 from typing import Any
 from unittest.mock import Mock
 
@@ -225,4 +226,4 @@ async def test_event_loop_stays_responsive_during_a_long_fetch(driver):
 
     edges = [start] + [t for t in timestamps if start <= t <= end] + [end]
     assert len(rows) == 500_000
-    assert max(b - a for a, b in zip(edges, edges[1:])) < 0.5
+    assert max(b - a for a, b in pairwise(edges)) < 0.5

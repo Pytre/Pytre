@@ -269,9 +269,13 @@ class ParamsFrame(ttk.LabelFrame):
 
             # show the value as the query reads it, e.g. a date entered in a shorter format, and correct it
             entry, entry_var = param_row.entry, param_row.entry_var
-            if isinstance(entry, ttk.Entry) and not isinstance(entry, ttk.Combobox) and entry_var:
-                if entry_var.get() != correct_display:
-                    entry_var.set(correct_display)
+            if (
+                isinstance(entry, ttk.Entry)
+                and not isinstance(entry, ttk.Combobox)
+                and entry_var
+                and entry_var.get() != correct_display
+            ):
+                entry_var.set(correct_display)
 
             # color the check in orange when value doesn't match the expected pattern
             if not query_param.ctrl_pattern_is_ok:

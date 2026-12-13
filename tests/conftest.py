@@ -1,14 +1,13 @@
 import logging
 import random
+from unittest.mock import Mock
 
 import keyring
 import keyring.errors
 import pytest
-from unittest.mock import Mock
 from cryptography.fernet import Fernet
 
 from Pytre_Core.utils import LOGGER_ROOT_NAME
-
 
 # ================================================================================
 # Fixtures pour tests de fichiers

@@ -11,9 +11,8 @@ from typing import Self
 from Pytre_Core.utils import LOGGER_ROOT_NAME, log as _log
 from Pytre_Server.logs import CONTINUE_INDENT, ENCODING, LOG_BACKUP_COUNT
 
-
 BUFFER_MAX_SIZE_MB = 5  # MB of logs kept in memory for the web admin logs page
-SEPARATOR_MESSAGE = str("-") * 25 + " Logs below were loaded from files and may be incomplete " + str("-") * 25
+SEPARATOR_MESSAGE = "-" * 25 + " Logs below were loaded from files and may be incomplete " + "-" * 25
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:

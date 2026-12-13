@@ -10,8 +10,8 @@ and login_via_browser()'s orchestration logic.
 
 import threading
 import time
-from urllib.parse import parse_qs, urlparse
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import httpx2
 import pytest

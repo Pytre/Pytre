@@ -8,8 +8,8 @@ remote_job, the errors and the reading of the answers in remote_http.
 import csv
 import json
 import logging
-from contextlib import contextmanager
 from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from datetime import timedelta
 from functools import cache
 from pathlib import Path
@@ -19,15 +19,14 @@ from uuid import uuid4
 import httpx2
 from filelock import FileLock
 
-from Pytre_Core.app_folders import get_config_folder, get_install_folder, REMOTES_FILENAME
+from Pytre_Core.app_folders import REMOTES_FILENAME, get_config_folder, get_install_folder
 from Pytre_Core.local_channel import request_local_session
 from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, LocalSignInError
 from Pytre_Core.policy import PlainHttpRemotesPolicy
-from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
+from Pytre_Core.remote_address import REMOTES_CIPHER, RemoteAddress
 from Pytre_Core.remote_http import (
+    REQUEST_TIMEOUT,
     AuthenticatedResponse,
-    detail_from_response,
-    https_required_error,
     RemoteAuthError,
     RemoteError,
     RemoteHTTPStatusError,
@@ -35,14 +34,14 @@ from Pytre_Core.remote_http import (
     RemoteLocalSignInError,
     RemoteRequestError,
     RemoteSsoRequiredError,
-    REQUEST_TIMEOUT,
+    detail_from_response,
+    https_required_error,
 )
 from Pytre_Core.remote_job import RemoteCursor, RemoteJob
 from Pytre_Core.remote_protocol import JOB_MAX_DURATION
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.utils import detect_encoding, log as _log
-
 
 MANAGED_REMOTES_FILENAME: str = "Pytre.remotes.json"  # remotes deployed by the administrator, next to the executable
 
@@ -148,9 +147,9 @@ class Remotes:
         # read data from json
         if json_file.exists():
             try:
-                with open(json_file, mode="r", encoding="utf-8-sig") as f:
+                with open(json_file, encoding="utf-8-sig") as f:
                     json_dict = json.load(f)
-            except (json.JSONDecodeError, UnicodeDecodeError, IOError) as e:
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
                 log(f"Error while loading remotes json file : {e}", logging.WARNING)
                 load_issues = True
 
@@ -280,7 +279,7 @@ class Remotes:
             raise ValueError(f"Unable to detect encoding for: {filepath}")
 
         # load file to import
-        with open(filepath, mode="r", encoding=encoding) as csv_file:
+        with open(filepath, encoding=encoding) as csv_file:
             csv_reader = csv.DictReader(csv_file, delimiter=delimiter, quotechar=quotechar)
 
             # fieldnames normalization

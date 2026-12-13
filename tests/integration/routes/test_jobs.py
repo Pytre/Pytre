@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import time
+from datetime import UTC
 
 import httpx2
 import pytest
@@ -358,9 +359,9 @@ def test_a_job_builds_only_the_requested_query(jobs_client, headers, fake_execut
 
 
 def _exempt_from_the_hash_check(client: TestClient, days: int) -> None:
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    until = datetime.now(timezone.utc) + timedelta(days=days)
+    until = datetime.now(UTC) + timedelta(days=days)
     client.app.state.server.resources.ignore_hash_until[TEST_QUERY_ID] = until  # type: ignore  # create_app()'s
 
 

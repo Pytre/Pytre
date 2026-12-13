@@ -12,7 +12,6 @@ from Pytre_Core.remote_protocol import (
     ApiErrorCode,
 )
 
-
 REQUEST_TIMEOUT = 5  # seconds - timeout for short operations
 
 

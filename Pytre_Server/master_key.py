@@ -2,6 +2,7 @@ import logging
 import os
 import subprocess
 import sys
+
 from cryptography.fernet import Fernet
 
 from Pytre_Core.keyring import KeyringCatalog

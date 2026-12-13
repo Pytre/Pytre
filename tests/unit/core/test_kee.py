@@ -7,17 +7,15 @@ REGRESSION TESTS:
 """
 
 import shutil
-
-import pytest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
 from pykeepass.group import Group
 
 import Pytre_Core.kee as kee_module
 from Pytre_Core.app_folders import get_resources_folder
-from Pytre_Core.kee import Kee, BLANK_FILE, BLANK_PWD
-
+from Pytre_Core.kee import BLANK_FILE, BLANK_PWD, Kee
 
 # ================================================================================
 # Fixtures

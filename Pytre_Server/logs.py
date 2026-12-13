@@ -5,7 +5,6 @@ from pathlib import Path
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 from Pytre_Server.audit import AUDIT_LOGGER_NAME, AuditJsonFormatter, iso_time
 
-
 LOG_MAX_SIZE_MB = 5  # MB per file before rotating
 LOG_BACKUP_COUNT = 1  # files kept in addition to the active one (when set to 0, current file has no size limit)
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(name)s - %(message)s"

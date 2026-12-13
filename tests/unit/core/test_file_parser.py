@@ -2,11 +2,11 @@
 Tests for Pytre/sql_query/file_parser.py
 """
 
-import pytest
 from pathlib import Path
 
-from Pytre_Core.sql_query.file_parser import FileParser
+import pytest
 
+from Pytre_Core.sql_query.file_parser import FileParser
 
 # ================================================================================
 # Fixtures

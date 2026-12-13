@@ -1,9 +1,8 @@
 import tkinter as tk
 
+from Pytre_Client.LoginDialog import LoginDialog
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remotes import Remote
-
-from Pytre_Client.LoginDialog import LoginDialog
 
 
 def prompt_remote_credentials(

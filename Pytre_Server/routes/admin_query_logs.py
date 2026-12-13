@@ -11,7 +11,6 @@ from Pytre_Server.query_logs_reader import QueryLogsSource, QueryLogsUnavailable
 from Pytre_Server.server_state import ServerState, get_server_state
 from Pytre_Server.templating import templates
 
-
 router = APIRouter(prefix="/query-logs")
 
 PAGE_SIZE = 200

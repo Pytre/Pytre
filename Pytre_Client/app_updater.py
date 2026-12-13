@@ -10,15 +10,14 @@ from queue import Queue as ThreadQueue
 from threading import Thread
 from tkinter import messagebox
 
-from Pytre_Core import utils
-from Pytre_Core.about import APP_NAME, CLIENT_BASENAME, AppVersion, full_version
-from Pytre_Core.policy import UpdatePolicy
-from Pytre_Core.updater import Release, Updater, UpdateError
-from Pytre_Core.user_prefs import PrefEnum, UserPrefs
-
 from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
+from Pytre_Core import utils
+from Pytre_Core.about import APP_NAME, CLIENT_BASENAME, AppVersion, full_version
+from Pytre_Core.policy import UpdatePolicy
+from Pytre_Core.updater import Release, UpdateError, Updater
+from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:

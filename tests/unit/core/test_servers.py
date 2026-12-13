@@ -6,14 +6,14 @@ REGRESSION TESTS:
 - Optimized list search with generators (csv_import line 96)
 """
 
-import pytest
 import csv
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
+
 from Pytre_Core.servers import DEFAULT_PORT, Server, Servers, ServerTarget, filter_servers
 from Pytre_Core.utils import secret_fingerprint
-
 
 # ================================================================================
 # Fixtures
@@ -1025,6 +1025,7 @@ def test_find_entry_by_uuid_returns_none_if_not_found(mock_kee):
 def test_server_reload_updates_from_entry(mock_kee):
     """reload should re-fetch the entry and update the Server's attributes"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.servers import Server
 
     servers = Servers(mock_kee)
@@ -1168,6 +1169,7 @@ def test_server_save_creates_new_entry(mock_kee):
 def test_server_delete_removes_entry(mock_kee):
     """delete should find the entry by uuid and delete it"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.servers import Server
 
     servers = Servers(mock_kee)
@@ -1230,6 +1232,7 @@ def test_server_delete_raises_on_unexpected_type(mock_kee):
 def test_server_save_updates_existing_entry(mock_kee):
     """save should update the matching entry when the server already has a uuid"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.servers import Server
 
     servers = Servers(mock_kee)
@@ -1251,6 +1254,7 @@ def test_server_save_updates_existing_entry(mock_kee):
 def test_server_save_writes_trust_server_certificate(mock_kee):
     """save should persist trust_certificate as a "true"/"false" custom property"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.servers import Server, ServerField
 
     servers = Servers(mock_kee)

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -17,19 +17,18 @@ import pytest
 from filelock import FileLock
 
 from Pytre_Core import remotes as remotes_module
-from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
+from Pytre_Core.remote_address import REMOTES_CIPHER, RemoteAddress
 from Pytre_Core.remote_http import (
     RemoteRequestError,
 )
 from Pytre_Core.remotes import Remote, Remotes
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
-    status_error,
     make_token,
-    write_remotes_file,
     read_remotes_file,
+    status_error,
+    write_remotes_file,
 )
-
 
 # ================================================================================
 # Refresh token shared by the instances of the client, under the lock of the remotes file
@@ -37,7 +36,7 @@ from tests.unit.core.remotes.fakes import (
 
 
 def _new_refresh_token() -> str:
-    payload = {"sub": "alice", "jti": uuid4().hex, "exp": datetime.now(timezone.utc) + timedelta(days=30)}
+    payload = {"sub": "alice", "jti": uuid4().hex, "exp": datetime.now(UTC) + timedelta(days=30)}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
 
 

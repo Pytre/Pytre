@@ -9,7 +9,7 @@ import httpx2
 import pytest
 
 from Pytre_Core.remote_address import RemoteAddress
-from Pytre_Core.remotes import MANAGED_REMOTES_FILENAME, Remote, RemoteServer, Remotes
+from Pytre_Core.remotes import MANAGED_REMOTES_FILENAME, Remote, Remotes, RemoteServer
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
 )

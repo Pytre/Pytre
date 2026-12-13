@@ -10,7 +10,6 @@ from pykeepass.group import Group
 from Pytre_Core.kee import Kee
 from Pytre_Core.utils import log as _log, secret_fingerprint
 
-
 DEFAULT_SCOPES = "openid profile"  # profile carries preferred_username, the default username claim
 
 

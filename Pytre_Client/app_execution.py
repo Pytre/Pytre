@@ -11,6 +11,11 @@ from threading import Thread
 from tkinter import messagebox
 from typing import Any, Protocol
 
+from Pytre_Client.MsgDialog import MsgDialog
+from Pytre_Client.remote_login import prompt_remote_credentials
+from Pytre_Client.save_as import save_as
+from Pytre_Client.sso_login import prompt_sso_login
+from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import utils
 from Pytre_Core.context import AppMode
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
@@ -20,12 +25,6 @@ from Pytre_Core.sql_query.execution_runner import ExecutionRunner
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.sql_query.query_execute import PRINT_DATE_FORMAT
 from Pytre_Core.user_prefs import UserPrefs
-
-from Pytre_Client.MsgDialog import MsgDialog
-from Pytre_Client.remote_login import prompt_remote_credentials
-from Pytre_Client.save_as import save_as
-from Pytre_Client.sso_login import prompt_sso_login
-from Pytre_Client.ui_utils_thread import tk_call_when_ready
 
 TIMER_TAG = "timer_tag"  # tag of the elapsed time in the output area
 TIMER_WAIT_SECS = 15  # the elapsed time is shown once the execution has lasted that long

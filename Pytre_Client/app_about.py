@@ -1,15 +1,14 @@
 import sys
 import tkinter as tk
 import webbrowser
-from tkinter import ttk, font
+from tkinter import font, ttk
 
+import Pytre_Client.ui_utils as ui_utils
+from Pytre_Client.app_theme import set_theme
 from Pytre_Core import about
 from Pytre_Core.policy import UpdatePolicy
 from Pytre_Core.updater import Updater
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
-
-import Pytre_Client.ui_utils as ui_utils
-from Pytre_Client.app_theme import set_theme
 
 
 class AboutWindow(tk.Toplevel):

@@ -13,7 +13,6 @@ from Pytre_Core.context import AppContext, AppMode
 from Pytre_Core.local_channel_protocol import LocalChannelError
 from Pytre_Core.logs_central import ServerDriven
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.https_required import https_required_middleware
 from Pytre_Server.jobs import ZSTD_AVAILABLE
 from Pytre_Server.local_sign_in import LocalSignIn
@@ -167,6 +166,7 @@ def create_app(
 
 if __name__ == "__main__":
     import uvicorn
+
     from Pytre_Server.logs import setup_file_logging, setup_terminal_logging
     from Pytre_Server.master_key import get_master_key_interactive
 

@@ -23,7 +23,6 @@ from Pytre_Server.logs import (
     setup_terminal_logging,
 )
 
-
 pytestmark = pytest.mark.usefixtures("pristine_pytre_logger", "pristine_audit_logger")  # see tests/conftest.py
 
 MB = 1024**2

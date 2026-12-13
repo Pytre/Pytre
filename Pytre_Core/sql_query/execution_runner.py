@@ -1,14 +1,14 @@
 import logging
-from threading import Thread, Lock
-from queue import Empty as QueueIsEmpty
-from multiprocessing import Process, Queue, Event as proc_get_event
-from multiprocessing.synchronize import Event as ProcEvent
 from dataclasses import dataclass
+from multiprocessing import Event as proc_get_event, Process, Queue
+from multiprocessing.synchronize import Event as ProcEvent
+from queue import Empty as QueueIsEmpty
+from threading import Lock, Thread
 
 from Pytre_Core.context import AppContext, AppMode, UserContext
-from Pytre_Core.sql_query.execution_msg import ExecTaskMsg, ExecResultMsg
+from Pytre_Core.sql_query.execution_msg import ExecResultMsg, ExecTaskMsg
+from Pytre_Core.sql_query.log_utils import log as _log, set_log_queue
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.log_utils import set_log_queue, log as _log
 from Pytre_Core.sql_query.query_execute import QueryExecute
 
 

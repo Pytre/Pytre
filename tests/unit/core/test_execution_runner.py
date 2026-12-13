@@ -5,15 +5,15 @@ Basic tests for SQL execution runner infrastructure.
 Full integration tests skipped due to multiprocessing complexity.
 """
 
-import pytest
+from multiprocessing import Event as proc_get_event, Queue
+from queue import Empty as QueueIsEmpty
 from typing import cast
 from unittest.mock import Mock, patch
-from multiprocessing import Queue, Event as proc_get_event
-from queue import Empty as QueueIsEmpty
+
+import pytest
 
 from Pytre_Core.context import AppMode
 from Pytre_Core.sql_query.execution_runner import ExecutionRunner, ProcessConfig
-
 
 # ================================================================================
 # ProcessConfig Tests

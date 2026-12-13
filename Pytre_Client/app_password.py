@@ -1,11 +1,10 @@
 import tkinter as tk
 from tkinter import Event, messagebox, ttk
 
-from Pytre_Core.kee import Kee
-from Pytre_Core.about import APP_NAME
-
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.kee import Kee
 
 
 class PasswordWindow(tk.Toplevel):

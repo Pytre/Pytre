@@ -9,7 +9,7 @@ properties) and come back, which a mock would only echo.
 """
 
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -374,7 +374,7 @@ def test_oidc_link_and_auth_type_round_trip_through_the_database(kee):
     user.username = "sso_user"
     user.auth_type = AuthType.OIDC
     user.oidc_link = OidcLink(
-        issuer=ISSUER, sub="opaque-sub-123", refresh_token="rt-abc", last_verified=datetime.now(timezone.utc)
+        issuer=ISSUER, sub="opaque-sub-123", refresh_token="rt-abc", last_verified=datetime.now(UTC)
     )
     user.save()
 

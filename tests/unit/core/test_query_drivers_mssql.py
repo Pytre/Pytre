@@ -10,7 +10,6 @@ import pytest
 from Pytre_Core.servers import Server
 from Pytre_Core.sql_query.query_drivers_mssql import CONN_PROPERTIES, connect_mssql, error_msg
 
-
 # ================================================================================
 # connect_mssql
 # ================================================================================

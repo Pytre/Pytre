@@ -7,12 +7,10 @@ from pydantic import BaseModel, Json
 
 from Pytre_Core.context import UserContext
 from Pytre_Core.servers import filter_servers
-from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.sql_query.loader import build_queries_from_parsers, filter_queries
-
-from Pytre_Server.server_state import ServerState, get_server_state
+from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Server.routes.client_auth import require_access_token
-
+from Pytre_Server.server_state import ServerState, get_server_state
 
 router = APIRouter()
 

@@ -3,10 +3,10 @@ from pathlib import Path
 
 from Pytre_Core import utils
 from Pytre_Core.context import AppContext, UserContext
-from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.query_execute import QueryExecute
 from Pytre_Core.sql_query.loader import orphan_queries
 from Pytre_Core.sql_query.log_utils import log as _log
+from Pytre_Core.sql_query.query import Query
+from Pytre_Core.sql_query.query_execute import QueryExecute
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:

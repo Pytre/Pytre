@@ -1,5 +1,5 @@
-from pathlib import Path
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.user_prefs import CsvFormat, DisplayFormat

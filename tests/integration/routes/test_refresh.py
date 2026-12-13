@@ -6,14 +6,13 @@ personal setup or docker container needed.
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import httpx2
 import jwt
 import pytest
 from authlib.oauth2.rfc6749.errors import OAuth2Error
-
-from unittest.mock import patch
 
 import Pytre_Server.sessions as sessions_module
 from Pytre_Core.users import AuthType, OidcLink, User
@@ -176,7 +175,7 @@ def test_refresh_skips_idp_check_when_last_verified_is_recent(isolated_client, f
             issuer=SSO_ISSUER,
             sub="sub-123",
             refresh_token="idp-refresh-token",
-            last_verified=datetime.now(timezone.utc) - timedelta(minutes=5),
+            last_verified=datetime.now(UTC) - timedelta(minutes=5),
         ),
     )
 
@@ -200,7 +199,7 @@ def test_refresh_triggers_idp_check_when_last_verified_is_overdue(
             issuer=SSO_ISSUER,
             sub="sub-123",
             refresh_token="idp-refresh-token",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
 
@@ -232,7 +231,7 @@ def test_successful_reverification_rotates_refresh_token_and_bumps_last_verified
 ):
     app_ctx = isolated_client.app.state.server.app_ctx
     make_oidc_provider(app_ctx)
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     make_oidc_user(
         app_ctx,
         oidc_link=OidcLink(
@@ -265,7 +264,7 @@ def test_successful_reverification_pushes_the_session_back(isolated_client, inst
             issuer=SSO_ISSUER,
             sub="sub-123",
             refresh_token="old-refresh-token",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
     session, refresh_token = _oidc_session(isolated_client)
@@ -282,7 +281,7 @@ def test_idp_invalid_grant_rejects_refresh_and_leaves_link_untouched(
 ):
     app_ctx = isolated_client.app.state.server.app_ctx
     make_oidc_provider(app_ctx)
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     make_oidc_user(
         app_ctx,
         oidc_link=OidcLink(
@@ -303,7 +302,7 @@ def test_idp_invalid_grant_rejects_refresh_and_leaves_link_untouched(
 def test_network_error_within_grace_window_is_tolerated(isolated_client, install_idp_transport, fake_refresh_grant):
     app_ctx = isolated_client.app.state.server.app_ctx
     make_oidc_provider(app_ctx)
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     make_oidc_user(
         app_ctx,
         oidc_link=OidcLink(
@@ -333,7 +332,7 @@ def test_network_error_beyond_grace_window_rejects(isolated_client, install_idp_
             issuer=SSO_ISSUER,
             sub="sub-123",
             refresh_token="old-refresh-token",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=25),
+            last_verified=datetime.now(UTC) - timedelta(hours=25),
         ),
     )
     fake_refresh_grant.exc = httpx2.ConnectTimeout("boom")
@@ -352,7 +351,7 @@ def test_missing_provider_rejects_refresh_immediately(isolated_client, fake_refr
             issuer=SSO_ISSUER,
             sub="sub-123",
             refresh_token="idp-refresh-token",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
 
@@ -373,7 +372,7 @@ def test_disabled_provider_rejects_refresh_immediately(isolated_client, fake_ref
             issuer=SSO_ISSUER,
             sub="sub-123",
             refresh_token="idp-refresh-token",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
 
@@ -455,7 +454,7 @@ def test_a_refresh_token_used_again_at_once_is_swapped_again(client):
 def test_a_refresh_token_without_session_is_refused(client):
     """A token issued before the sessions: its client signs in again"""
     secret = client.app.state.server.app_ctx.settings.jwt_secret
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     claims = {"sub": TEST_USERNAME, "iat": now, "exp": now + timedelta(days=1), "type": TokenType.REFRESH.claim}
 
     response = client.post("/refresh", json={"refresh_token": jwt.encode(claims, secret, algorithm=JWT_ALGORITHM)})

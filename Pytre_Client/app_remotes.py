@@ -1,26 +1,25 @@
 import logging
 import sys
 import tkinter as tk
-from dataclasses import dataclass
-from tkinter import ttk, Event, messagebox, filedialog
-from threading import Thread
-from queue import Queue
 from collections.abc import Iterator
-
-from Pytre_Core import utils
-from Pytre_Core.about import APP_NAME
-from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, MANAGED_FIELDS, RemoteAddress
-from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteLocalSignInError, RemoteSsoRequiredError
-from Pytre_Core.remotes import Remotes, Remote, plain_http_allowed
-from Pytre_Core.users import AuthType, Users
+from dataclasses import dataclass
+from queue import Queue
+from threading import Thread
+from tkinter import Event, filedialog, messagebox, ttk
 
 import Pytre_Client.ui_utils as ui_utils
-from Pytre_Client.ui_utils_thread import tk_call_when_ready
-from Pytre_Client.app_theme import set_theme, set_menus, theme_is_on
+from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
 from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
+from Pytre_Client.ui_utils_thread import tk_call_when_ready
+from Pytre_Core import utils
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, MANAGED_FIELDS, RemoteAddress
+from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteLocalSignInError, RemoteSsoRequiredError
+from Pytre_Core.remotes import Remote, Remotes, plain_http_allowed
+from Pytre_Core.users import AuthType, Users
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:

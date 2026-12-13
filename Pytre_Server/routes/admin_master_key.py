@@ -24,9 +24,8 @@ from keyring.errors import KeyringError
 from Pytre_Server.audit import audit
 from Pytre_Server.master_key import delete_master_key, get_master_key, set_master_key
 from Pytre_Server.routes.admin_auth import is_loopback, require_local_connection
-from Pytre_Server.server_state import client_host, get_server_state, ServerState
+from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.templating import templates
-
 
 router = APIRouter(prefix="/master-key")
 

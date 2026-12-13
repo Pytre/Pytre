@@ -1,17 +1,16 @@
 import sys
 import tkinter as tk
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from collections.abc import Callable
-from tkinter import ttk, Event, messagebox
 from pathlib import Path
-
-from Pytre_Core.settings import Settings
-from Pytre_Core.user_prefs import CsvFormat, PrefEnum, UserPrefs
-from Pytre_Core.about import APP_NAME
+from tkinter import Event, messagebox, ttk
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.settings import Settings
+from Pytre_Core.user_prefs import CsvFormat, PrefEnum, UserPrefs
 
 
 @dataclass(frozen=True)

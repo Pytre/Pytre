@@ -4,14 +4,14 @@ from enum import Enum
 from pathlib import Path
 from threading import Lock
 
-from Pytre_Core.kee import Kee, KEE_FILE
+from Pytre_Core.kee import KEE_FILE, Kee
 from Pytre_Core.logs_user import UserLogs
 from Pytre_Core.oidc_providers import OidcProviders
 from Pytre_Core.remotes import Remotes
 from Pytre_Core.servers import Servers
 from Pytre_Core.settings import Settings
 from Pytre_Core.user_prefs import DisplayFormat, UserPrefs
-from Pytre_Core.users import Users, User
+from Pytre_Core.users import User, Users
 from Pytre_Core.utils import log as _log
 
 

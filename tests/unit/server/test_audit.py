@@ -11,6 +11,7 @@ from datetime import datetime
 
 import pytest
 
+from Pytre_Core.users import AuthType, User
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 from Pytre_Server.audit import (
     AUDIT_LOGGER_NAME,
@@ -24,9 +25,7 @@ from Pytre_Server.audit import (
     shorten,
     sign_in_failure,
 )
-from Pytre_Core.users import AuthType, User
 from tests.conftest import audit_fields, audit_records
-
 
 pytestmark = [
     pytest.mark.unit,

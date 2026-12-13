@@ -10,16 +10,16 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
+from typing import Any, cast
 from urllib.parse import parse_qs, urlencode, urlparse
-from typing import cast, Any
 
 import httpx2
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 
 from Pytre_Core.about import APP_NAME
 from Pytre_Core.oidc_client import new_token
-from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.remote_http import https_required_error
+from Pytre_Core.remote_protocol import SsoErrorCode
 
 
 class SsoLoginError(Exception):

@@ -15,11 +15,9 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from Pytre_Core.remote_protocol import ApiError, ApiErrorCode
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.audit import shorten
 from Pytre_Server.routes.admin_auth import is_loopback
 from Pytre_Server.server_state import client_host, get_server_state
-
 
 PLAIN_HTTP_PATHS = ("/health",)  # served in clear to anyone: never a path receiving or sending a secret
 

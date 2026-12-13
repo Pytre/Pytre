@@ -2,14 +2,14 @@
 Tests for Pytre/sql_query/cmd_builder.py
 """
 
-import pytest
 from pathlib import Path
 from unittest.mock import Mock
 
-from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
+import pytest
+
 from Pytre_Core.sql_query.cmd_builder import CmdBuilder
 from Pytre_Core.sql_query.parameters import SqlParameters
-
+from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 # ================================================================================
 # Fixtures

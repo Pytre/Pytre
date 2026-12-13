@@ -1,16 +1,15 @@
-import tkinter as tk
 import json
-from tkinter import ttk, Event, messagebox
+import tkinter as tk
 from datetime import datetime
 from pathlib import Path
+from tkinter import Event, messagebox, ttk
 
+import Pytre_Client.ui_utils as ui_utils
+from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
+from Pytre_Client.save_as import save_as
 from Pytre_Core import logs_user, utils
 from Pytre_Core.about import APP_NAME
 from Pytre_Core.user_prefs import UserPrefs
-
-import Pytre_Client.ui_utils as ui_utils
-from Pytre_Client.save_as import save_as
-from Pytre_Client.app_theme import set_theme, set_menus, theme_is_on
 
 DATE_FORMAT = "%d/%m/%Y"
 TIME_FORMAT = "%H:%M:%S"

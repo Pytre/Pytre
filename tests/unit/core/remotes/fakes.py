@@ -3,7 +3,7 @@ Fakes and helpers shared by the tests of the remotes: answers of Pytre_Server, t
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
 import httpx2
@@ -53,7 +53,7 @@ def make_token() -> str:
     _token_is_valid()'s near-expiry margin) - enough to make RemoteAddress._token_is_valid()
     treat it as present/well-formed/valid, regardless of its actual content (the client never
     verifies its own token's signature)."""
-    payload = {"sub": "alice", "exp": datetime.now(timezone.utc) + timedelta(minutes=30)}
+    payload = {"sub": "alice", "exp": datetime.now(UTC) + timedelta(minutes=30)}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
 
 
@@ -61,7 +61,7 @@ def make_expired_token() -> str:
     """A well-formed but already-expired JWT - used to confirm _token_is_valid() actually
     checks expiry (regression: verify_signature=False silently disables PyJWT's own expiry
     check too, _token_is_valid() compares exp itself)."""
-    payload = {"sub": "alice", "exp": datetime.now(timezone.utc) - timedelta(minutes=5)}
+    payload = {"sub": "alice", "exp": datetime.now(UTC) - timedelta(minutes=5)}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
 
 
@@ -69,7 +69,7 @@ def make_soon_to_expire_token() -> str:
     """A well-formed JWT that hasn't technically expired yet, but expires within
     _token_is_valid()'s default 5-second margin - used to confirm the token is treated as
     invalid well before it actually expires, not just at the exact expiry instant."""
-    payload = {"sub": "alice", "exp": datetime.now(timezone.utc) + timedelta(seconds=2)}
+    payload = {"sub": "alice", "exp": datetime.now(UTC) + timedelta(seconds=2)}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
 
 
@@ -85,13 +85,13 @@ def read_remotes_file(path) -> dict:
 
 
 def token_expiring_in(delta: timedelta) -> str:
-    payload = {"sub": "alice", "exp": datetime.now(timezone.utc) + delta}
+    payload = {"sub": "alice", "exp": datetime.now(UTC) + delta}
     return jwt.encode(payload, "test-secret-at-least-32-bytes-long", algorithm="HS256")
 
 
 def date_header(server_ahead: timedelta) -> dict[str, str]:
     """Date header of an answer of a server whose clock is `server_ahead` of this computer's (behind if negative)"""
-    return {"date": format_datetime(datetime.now(timezone.utc) + server_ahead, usegmt=True)}
+    return {"date": format_datetime(datetime.now(UTC) + server_ahead, usegmt=True)}
 
 
 HTTPS_REQUIRED = {"detail": "This server requires HTTPS", "code": "https_required"}

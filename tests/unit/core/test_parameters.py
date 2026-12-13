@@ -4,20 +4,20 @@ Tests for Pytre/sql_query/parameters.py
 Focus on critical parsing and validation functionality.
 """
 
-import pytest
 import re
 from unittest.mock import Mock
 
-from Pytre_Core.user_prefs import DisplayFormat
+import pytest
+
 from Pytre_Core.sql_query.parameters import (
+    DECLARE_EXTRACT_PATTERN,
+    DISPLAY_VALUE_PATTERN,
+    TYPE_NAME_PATTERN,
+    VAR_NAME_PATTERN,
     SqlParam,
     SqlParameters,
-    VAR_NAME_PATTERN,
-    TYPE_NAME_PATTERN,
-    DISPLAY_VALUE_PATTERN,
-    DECLARE_EXTRACT_PATTERN,
 )
-
+from Pytre_Core.user_prefs import DisplayFormat
 
 # ================================================================================
 # Fixtures

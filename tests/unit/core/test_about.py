@@ -12,7 +12,6 @@ import pytest
 from Pytre_Core import about
 from Pytre_Core.about import AppImage, AppStage, AppVersion, Season, expected_git_tag, full_version
 
-
 # ================================================================================
 # Fixtures
 # ================================================================================

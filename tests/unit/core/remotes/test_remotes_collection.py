@@ -8,13 +8,13 @@ import httpx2
 import pytest
 
 from Pytre_Core.app_folders import get_config_folder
-from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
+from Pytre_Core.remote_address import REMOTES_CIPHER, RemoteAddress
 from Pytre_Core.remotes import MANAGED_REMOTES_FILENAME, REMOTES_FILENAME, Remote, Remotes
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
+    read_remotes_file,
     servers_payload,
     write_remotes_file,
-    read_remotes_file,
 )
 
 

@@ -7,7 +7,6 @@ import uvicorn
 
 from Pytre_Core.users import hash_password
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.app import create_app
 from Pytre_Server.log_buffer import BUFFER_MAX_SIZE_MB
 from Pytre_Server.logs import (
@@ -20,10 +19,10 @@ from Pytre_Server.logs import (
     setup_terminal_logging,
 )
 from Pytre_Server.master_key import (
-    get_master_key_interactive,
-    show_master_key_interactive,
-    set_master_key_interactive,
     delete_master_key_interactive,
+    get_master_key_interactive,
+    set_master_key_interactive,
+    show_master_key_interactive,
 )
 
 

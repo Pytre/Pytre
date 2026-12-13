@@ -1,10 +1,9 @@
 import tkinter as tk
-from tkinter import Event, ttk, font
-
-from Pytre_Core.app_folders import get_resources_folder
+from tkinter import Event, font, ttk
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
+from Pytre_Core.app_folders import get_resources_folder
 
 
 class MsgDialog(tk.Toplevel):

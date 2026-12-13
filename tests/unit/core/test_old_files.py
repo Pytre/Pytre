@@ -8,12 +8,13 @@ Tests for file cleanup functionality:
 """
 
 import os
-import pytest
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+
+import pytest
 from dateutil.relativedelta import relativedelta
 
-from Pytre_Core.old_files import list_old_files, delete_files, day_after_most_recent
+from Pytre_Core.old_files import day_after_most_recent, delete_files, list_old_files
 
 
 def _set_age_in_days(file: Path, days: int) -> None:

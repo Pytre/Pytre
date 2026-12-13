@@ -20,7 +20,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum, StrEnum
 from pathlib import Path
 from typing import ClassVar
@@ -29,7 +29,6 @@ from Pytre_Core.app_folders import get_install_folder
 from Pytre_Core.logs_base import BaseLogs
 from Pytre_Core.utils import log as _log
 from Pytre_Server.auth_token import TokenType
-
 
 SESSIONS_DB: Path | str = "Pytre_Sessions.db"  # default filename for server sessions database
 LATEST_VERSION: int = 1  # latest version model of the sessions database
@@ -462,7 +461,7 @@ class SessionRegistry(BaseLogs):
     @staticmethod
     def _utc_now() -> datetime:
         """Returns what time is it now without microseconds"""
-        return datetime.now(timezone.utc).replace(microsecond=0)  # as stored
+        return datetime.now(UTC).replace(microsecond=0)  # as stored
 
     @staticmethod
     def _iso(moment: datetime) -> str:

@@ -1,17 +1,16 @@
 import sys
 import tkinter as tk
-from dataclasses import dataclass
-from tkinter import ttk, Event, filedialog, messagebox
 from collections.abc import Iterator
-
-from Pytre_Core.kee import Kee
-from Pytre_Core.servers import Servers, Server, ServerType
-from Pytre_Core.about import APP_NAME
+from dataclasses import dataclass
+from tkinter import Event, filedialog, messagebox, ttk
 
 import Pytre_Client.ui_utils as ui_utils
-from Pytre_Client.app_theme import set_theme, set_menus, ThemeColors, theme_is_on
+from Pytre_Client.app_theme import ThemeColors, set_menus, set_theme, theme_is_on
 from Pytre_Client.InputDialog import InputDialog
 from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.kee import Kee
+from Pytre_Core.servers import Server, Servers, ServerType
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ Tests for Pytre_Server/query_logs_reader.py, against real temporary databases bu
 import contextlib
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -19,7 +19,6 @@ from Pytre_Server.query_logs_reader import (
     start_to_timestamp,
     usage_by_query,
 )
-
 
 ROWS = [
     ("srv", "DOM\\alice", "Alice", "Q1", "2026-10-03T09:00:00+00:00", 2, 10, None),
@@ -174,7 +173,7 @@ def test_locked_database_is_reported_as_unavailable_after_the_read_timeout(logs,
 
 @pytest.mark.unit
 def test_start_to_timestamp_with_a_time_zone():
-    start = datetime(2026, 11, 7, 9, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 11, 7, 9, 0, tzinfo=UTC)
 
     assert start_to_timestamp(start.isoformat()) == int(start.timestamp())
 

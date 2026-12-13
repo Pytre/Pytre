@@ -3,11 +3,10 @@
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
-
 
 JOB_MAX_DURATION = timedelta(hours=4)  # an execution reads its result within it: its token lasts that long, and the
 # client makes sure its session does too before starting one

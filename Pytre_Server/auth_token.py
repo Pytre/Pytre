@@ -1,10 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 import jwt
 
 from Pytre_Core.remote_protocol import JOB_MAX_DURATION
-
 
 JWT_ALGORITHM = "HS256"
 
@@ -45,7 +44,7 @@ def create_token(
     if missing:
         raise ValueError(f"A {type.name} token needs its {', '.join(missing)}")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expires = now + type.lifetime if ends is None else min(now + type.lifetime, ends)
 
     payload = {"sub": username, "iat": now, "exp": expires, "type": type.claim}

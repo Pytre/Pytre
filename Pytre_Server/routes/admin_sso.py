@@ -12,14 +12,12 @@ from pydantic import BaseModel
 
 from Pytre_Core.oidc_providers import DEFAULT_SCOPES, OidcProvider
 from Pytre_Core.users import Users
-
 from Pytre_Server.audit import AuditedRecords
 from Pytre_Server.oidc import callback_url
 from Pytre_Server.routes.admin_auth import require_admin_session
 from Pytre_Server.routes.admin_users import USERS_AUDIT
 from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.templating import templates
-
 
 SSO_PROVIDERS_AUDIT = AuditedRecords(
     "sso_provider",

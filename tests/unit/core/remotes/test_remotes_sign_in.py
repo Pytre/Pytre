@@ -10,9 +10,9 @@ import httpx2
 import pytest
 
 from Pytre_Core import remotes as remotes_module
-from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, SessionTokens, LocalSignInRefusedError
+from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, LocalSignInRefusedError, SessionTokens
 from Pytre_Core.policy import PlainHttpRemotesPolicy
-from Pytre_Core.remote_address import RemoteAddress, REMOTES_CIPHER
+from Pytre_Core.remote_address import REMOTES_CIPHER, RemoteAddress
 from Pytre_Core.remote_http import (
     RemoteAuthError,
     RemoteError,
@@ -27,15 +27,14 @@ from Pytre_Core.users import AuthType
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
     date_header,
-    status_error,
-    make_token,
-    make_expired_token,
-    read_remotes_file,
-    token_expiring_in,
     http_answer,
+    make_expired_token,
+    make_token,
+    read_remotes_file,
     refused_over_plain_http,
+    status_error,
+    token_expiring_in,
 )
-
 
 REAL_PLAIN_HTTP_ALLOWED = remotes_module.plain_http_allowed  # kept before the fixture below replaces it
 

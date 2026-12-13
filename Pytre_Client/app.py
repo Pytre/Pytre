@@ -6,35 +6,23 @@ from collections.abc import Callable
 from pathlib import Path
 from queue import Queue as ThreadQueue
 from threading import Thread
-from tkinter import Event as tkEvent, ttk, messagebox, font
+from tkinter import Event as tkEvent, font, messagebox, ttk
 from types import TracebackType
 
+from Pytre_Client import ui_utils
+from Pytre_Client.app_about import AboutWindow
+from Pytre_Client.app_console import ConsoleWindow
+from Pytre_Client.app_debug import DebugWindow
+from Pytre_Client.app_execution import QueryExecution
+from Pytre_Client.app_logs import LogsWindow
 from Pytre_Client.app_parameters import ParamsFrame
-from Pytre_Core import utils
-from Pytre_Core.about import AppImage, APP_NAME, AppVersion
-from Pytre_Core.app_folders import get_cache_folder, get_config_folder, prepare_user_folders, UserFolderError
-from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
-from Pytre_Core.credentials import secret_key_available
-from Pytre_Core.logs_central import ClientDriven as CentralLogs
-from Pytre_Core.old_files import delete_files, list_old_files
-from Pytre_Core.remote_http import RemoteAuthError, RemoteSsoRequiredError
-from Pytre_Core.remotes import Remote, RemoteServer
-from Pytre_Core.servers import Server
-from Pytre_Core.updater import Updater
-from Pytre_Core.user_prefs import PrefEnum
-from Pytre_Core.users import AuthType
-
-from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.loader import (
-    QueriesLoad,
-    RemoteQueriesLoad,
-    load_local_queries,
-    load_remote_queries,
-    orphan_queries,
-    filter_queries,
-)
-
-import Pytre_Client.ui_utils as ui_utils
+from Pytre_Client.app_password import PasswordWindow
+from Pytre_Client.app_remotes import RemotesWindow
+from Pytre_Client.app_servers import ServersWindow
+from Pytre_Client.app_settings import SettingsWindow, UserPrefsWindow
+from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
+from Pytre_Client.app_updater import AppUpdater, cleanup_previous_update, install_update
+from Pytre_Client.app_users import UsersWindow
 from Pytre_Client.InputDialog import InputDialog
 from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
@@ -42,19 +30,28 @@ from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Client.ui_window_state import RememberedWindow
-
-from Pytre_Client.app_about import AboutWindow
-from Pytre_Client.app_console import ConsoleWindow
-from Pytre_Client.app_debug import DebugWindow
-from Pytre_Client.app_execution import QueryExecution
-from Pytre_Client.app_logs import LogsWindow
-from Pytre_Client.app_password import PasswordWindow
-from Pytre_Client.app_remotes import RemotesWindow
-from Pytre_Client.app_servers import ServersWindow
-from Pytre_Client.app_settings import SettingsWindow, UserPrefsWindow
-from Pytre_Client.app_theme import set_theme, set_menus, theme_is_on
-from Pytre_Client.app_updater import AppUpdater, cleanup_previous_update, install_update
-from Pytre_Client.app_users import UsersWindow
+from Pytre_Core import utils
+from Pytre_Core.about import APP_NAME, AppImage, AppVersion
+from Pytre_Core.app_folders import UserFolderError, get_cache_folder, get_config_folder, prepare_user_folders
+from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
+from Pytre_Core.credentials import secret_key_available
+from Pytre_Core.logs_central import ClientDriven as CentralLogs
+from Pytre_Core.old_files import delete_files, list_old_files
+from Pytre_Core.remote_http import RemoteAuthError, RemoteSsoRequiredError
+from Pytre_Core.remotes import Remote, RemoteServer
+from Pytre_Core.servers import Server
+from Pytre_Core.sql_query.loader import (
+    QueriesLoad,
+    RemoteQueriesLoad,
+    filter_queries,
+    load_local_queries,
+    load_remote_queries,
+    orphan_queries,
+)
+from Pytre_Core.sql_query.query import Query
+from Pytre_Core.updater import Updater
+from Pytre_Core.user_prefs import PrefEnum
+from Pytre_Core.users import AuthType
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -523,7 +520,7 @@ class App(tk.Toplevel):
             self.btn_frame.columnconfigure(column, weight=my_weight)
 
     def setup_ui_position(self) -> None:
-        if not sys.platform == "win32":
+        if sys.platform != "win32":
             self.geometry("1100x750")
 
         ui_utils.ui_center(self)

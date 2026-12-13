@@ -1,23 +1,22 @@
 import logging
 import sys
 import tkinter as tk
-from dataclasses import dataclass
-from tkinter import ttk, Event, font, messagebox, filedialog
-from threading import Thread
-from queue import Queue
 from collections.abc import Iterator
-
-from Pytre_Core import utils
-from Pytre_Core.kee import Kee
-from Pytre_Core.users import Users, User, UserField, AuthType
-from Pytre_Core.about import APP_NAME
+from dataclasses import dataclass
+from queue import Queue
+from threading import Thread
+from tkinter import Event, filedialog, font, messagebox, ttk
 
 import Pytre_Client.ui_utils as ui_utils
-from Pytre_Client.ui_utils_thread import tk_call_when_ready
-from Pytre_Client.app_theme import set_theme, set_menus, ThemeColors, theme_is_on
+from Pytre_Client.app_theme import ThemeColors, set_menus, set_theme, theme_is_on
 from Pytre_Client.InputDialog import InputDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
+from Pytre_Client.ui_utils_thread import tk_call_when_ready
+from Pytre_Core import utils
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.kee import Kee
+from Pytre_Core.users import AuthType, User, UserField, Users
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:

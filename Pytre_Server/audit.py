@@ -18,7 +18,6 @@ from typing import Any
 from Pytre_Core.users import AuthType, User
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
-
 Snapshot = dict[str, Any]  # the fields of a record the audit log follows, such as User.audit_fields() gives
 
 AUDIT_LOGGER_NAME = f"{LOGGER_ROOT_NAME}.audit"

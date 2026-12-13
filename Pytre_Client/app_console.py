@@ -1,17 +1,15 @@
 import logging
 import sys
 import tkinter as tk
-from tkinter import ttk, Event
 from datetime import datetime
-from queue import Queue, Empty as QueueIsEmpty
+from queue import Empty as QueueIsEmpty, Queue
+from tkinter import Event, ttk
 from typing import TextIO
-
-from Pytre_Core.about import APP_NAME
-from Pytre_Core.utils import log, LOGGER_ROOT_NAME
 
 from Pytre_Client.app_theme import set_theme
 from Pytre_Client.ui_utils import textbox_ctx_menu
-
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.utils import LOGGER_ROOT_NAME, log
 
 DATE_FORMAT = "%H:%M:%S"
 

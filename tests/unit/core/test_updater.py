@@ -19,6 +19,7 @@ import pytest
 
 from Pytre_Core import updater as updater_module
 from Pytre_Core.about import CLIENT_BASENAME, SERVER_BASENAME, AppStage, AppVersion, expected_git_tag, full_version
+from Pytre_Core.policy import POLICY_FILE
 from Pytre_Core.updater import (
     CHECKSUMS_ASSET,
     CONTENTS_PREFIX,
@@ -26,10 +27,9 @@ from Pytre_Core.updater import (
     NEW_SUFFIX,
     OLD_SUFFIX,
     Release,
-    Updater,
     UpdateError,
+    Updater,
 )
-from Pytre_Core.policy import POLICY_FILE
 
 pytestmark = pytest.mark.unit
 

@@ -3,7 +3,7 @@ Tests for Pytre_Core/remote_address.py
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -14,12 +14,11 @@ from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, RemoteAddress, RemoteCl
 from Pytre_Core.users import AuthType
 from tests.unit.core.remotes.fakes import (
     date_header,
-    make_token,
     make_expired_token,
     make_soon_to_expire_token,
+    make_token,
     token_expiring_in,
 )
-
 
 # ================================================================================
 # RemoteAddress
@@ -537,7 +536,7 @@ def test_clock_now_is_this_computer_s_until_an_offset_is_known():
     clock = RemoteClock()
 
     assert clock.offset is None
-    assert abs(clock.now() - datetime.now(timezone.utc)) < timedelta(seconds=1)
+    assert abs(clock.now() - datetime.now(UTC)) < timedelta(seconds=1)
 
 
 @pytest.mark.unit
@@ -546,7 +545,7 @@ def test_clock_now_is_the_server_s_once_noted():
 
     clock.note(_answer(timedelta(hours=1)), "srv:8000")
 
-    assert abs(clock.now() - (datetime.now(timezone.utc) + timedelta(hours=1))) < timedelta(seconds=2)
+    assert abs(clock.now() - (datetime.now(UTC) + timedelta(hours=1))) < timedelta(seconds=2)
 
 
 @pytest.mark.unit

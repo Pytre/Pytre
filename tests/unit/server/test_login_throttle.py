@@ -3,7 +3,7 @@ Tests for Pytre_Server/login_throttle.py
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -32,7 +32,7 @@ def throttle() -> LoginThrottle:
 
 
 def _expired() -> datetime:
-    return datetime.now(timezone.utc) - THROTTLE_WINDOW - timedelta(minutes=1)
+    return datetime.now(UTC) - THROTTLE_WINDOW - timedelta(minutes=1)
 
 
 # ================================================================================
@@ -186,7 +186,7 @@ def test_known_address_is_case_insensitive_on_the_username(throttle):
 
 def test_expired_known_address_is_no_longer_exempted(throttle):
     throttle.record_success("alice", KNOWN_HOST)
-    expired = datetime.now(timezone.utc) - throttle.known_addresses.lifetime - timedelta(minutes=1)
+    expired = datetime.now(UTC) - throttle.known_addresses.lifetime - timedelta(minutes=1)
     throttle.known_addresses.addresses["alice"][KNOWN_HOST] = expired
 
     _fail_from_many_addresses(throttle, "alice", USER_MAX_ATTEMPTS)
@@ -372,7 +372,7 @@ def test_failure_counter_never_tracks_more_keys_than_max_tracked():
 
 def test_failure_counter_removes_a_key_once_its_failures_have_expired():
     counter = _counter()
-    counter.failed_login["key"] = [datetime.now(timezone.utc) - counter.window - timedelta(minutes=1)]
+    counter.failed_login["key"] = [datetime.now(UTC) - counter.window - timedelta(minutes=1)]
 
     assert counter.is_throttled("key") is False
     assert "key" not in counter.failed_login
@@ -380,7 +380,7 @@ def test_failure_counter_removes_a_key_once_its_failures_have_expired():
 
 def test_failure_counter_keeps_only_the_failures_inside_the_window():
     counter = _counter(max_attempts=3)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     counter.failed_login["key"] = [now - counter.window - timedelta(minutes=1), now, now]
 
     assert counter.is_throttled("key") is False  # 2 recent failures out of 3
@@ -503,7 +503,7 @@ def test_known_addresses_forgets_the_username_with_the_stalest_proof_beyond_max_
 def test_known_addresses_drops_expired_proofs_when_remembering():
     known = _known()
     known.remember("alice", HOST)
-    known.addresses["alice"][HOST] = datetime.now(timezone.utc) - known.lifetime - timedelta(minutes=1)
+    known.addresses["alice"][HOST] = datetime.now(UTC) - known.lifetime - timedelta(minutes=1)
 
     known.remember("alice", OTHER_HOST)
 

@@ -19,9 +19,8 @@ from starlette.background import BackgroundTask
 from Pytre_Core.servers import DEFAULT_MAX_CONCURRENCY, Server, ServerTarget, ServerType
 from Pytre_Server.audit import AuditedRecords, audit, changes_between, shorten
 from Pytre_Server.routes.admin_auth import is_loopback, require_admin_session
-from Pytre_Server.server_state import client_host, get_server_state, ServerState
+from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.templating import templates
-
 
 TARGET_FIELDS = ("type", "host", "port", "server", "trust_certificate")  # fields of Server.audit_fields()
 SERVERS_AUDIT = AuditedRecords(

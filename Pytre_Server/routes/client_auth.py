@@ -3,7 +3,7 @@ methods offered. Also the verification of the access token, a dependency of ever
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -12,9 +12,8 @@ from pydantic import BaseModel
 from Pytre_Core.context import UserContext
 from Pytre_Core.users import AuthType, hash_password
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.audit import audit, shorten, sign_in_failure
-from Pytre_Server.auth_token import create_token, TokenType, decode_token
+from Pytre_Server.auth_token import TokenType, create_token, decode_token
 from Pytre_Server.oidc import OidcReverifyError, verify_still_active
 from Pytre_Server.routes.admin_auth import is_loopback
 from Pytre_Server.server_state import (
@@ -97,7 +96,7 @@ def payload_from_token(token: str, token_type: TokenType, state: ServerState, re
         raise unauthorized
 
     username = payload["sub"]
-    issued_at = datetime.fromtimestamp(payload["iat"], tz=timezone.utc)
+    issued_at = datetime.fromtimestamp(payload["iat"], tz=UTC)
 
     user = UserContext(state.app_ctx.users, username=username).user
 

@@ -14,16 +14,14 @@ from Pytre_Core.context import AppContext
 from Pytre_Core.logs_central import ServerDriven
 from Pytre_Core.oidc_client import OidcClient, new_token
 from Pytre_Core.servers import Server
+from Pytre_Core.sql_query.query_drivers_server import AsyncSqlDriver, get_driver
 from Pytre_Core.users import verify_password
 from Pytre_Core.utils import log as _log
-from Pytre_Core.sql_query.query_drivers_server import AsyncSqlDriver, get_driver
-
 from Pytre_Server.jobs import JobRegistry
 from Pytre_Server.log_buffer import LogBufferHandler
 from Pytre_Server.login_throttle import LoginThrottle
 from Pytre_Server.query_catalog import QueryCatalog
 from Pytre_Server.sessions import SessionRegistry
-
 
 PASSWORD_MAX_CONCURRENT_CHECKS = 2  # each Argon2 check takes 64 MiB and ~4 CPU cores: bounds both in a login flood
 PASSWORD_CHECK_WAIT_SECS = 0.5  # wait for a free slot (a few checks duration, even on a small server) before refusing

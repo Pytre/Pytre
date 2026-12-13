@@ -1,11 +1,11 @@
-import sqlite3
 import json
 import logging
+import sqlite3
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from Pytre_Core.app_folders import get_config_folder, USER_DB_FILENAME
+from Pytre_Core.app_folders import USER_DB_FILENAME, get_config_folder
 from Pytre_Core.logs_base import BaseLogs
 from Pytre_Core.utils import log as _log, setup_standalone_logging
 

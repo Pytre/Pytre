@@ -7,7 +7,7 @@ testable without going through a route at all.
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 from authlib.common.errors import AuthlibBaseError
@@ -18,9 +18,7 @@ from Pytre_Core.oidc_providers import OidcProvider, OidcProviders
 from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.users import AuthType, OidcLink, User, Users
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.server_state import ServerResources, SsoFlow
-
 
 REVERIFY_INTERVAL = timedelta(hours=1)  # how often an OIDC account is re-checked against its IdP
 REVERIFY_GRACE_PERIOD = timedelta(hours=24)  # how long an unreachable IdP is tolerated before rejecting
@@ -206,7 +204,7 @@ def link_user(users: Users, provider: OidcProvider, claims: dict, refresh_token:
     if link is None or link.sub in ("", sub):
         not_already_linked = link is None or link.sub == ""
         user.oidc_link = OidcLink(
-            issuer=provider.issuer, sub=sub, refresh_token=refresh_token, last_verified=datetime.now(timezone.utc)
+            issuer=provider.issuer, sub=sub, refresh_token=refresh_token, last_verified=datetime.now(UTC)
         )
         user.save()
         if not_already_linked:
@@ -237,7 +235,7 @@ async def verify_still_active(resources: ServerResources, oidc_providers: OidcPr
     the grace clock."""
 
     link = user.oidc_link
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # confirm a refresh token exists
     if link is None or not link.refresh_token:

@@ -1,13 +1,12 @@
 import time
 import tkinter as tk
-from tkinter import ttk, Event
 from pathlib import Path
-
-from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.sql_lexer import SqlLexer, TokenType
+from tkinter import Event, ttk
 
 from Pytre_Client.app_theme import set_theme
 from Pytre_Client.ui_utils import textbox_ctx_menu
+from Pytre_Core.sql_query.query import Query
+from Pytre_Core.sql_query.sql_lexer import SqlLexer, TokenType
 
 
 class DebugWindow(tk.Toplevel):

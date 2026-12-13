@@ -10,7 +10,7 @@ from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, cast, Protocol
+from typing import Any, Protocol, cast
 
 import asyncpg
 import asyncpg.cursor
@@ -18,9 +18,9 @@ import asyncpg.transaction
 import pymssql
 
 from Pytre_Core.about import APP_NAME, full_version
-from Pytre_Core.servers import ServerType, Server
-from Pytre_Core.utils import log as _log
+from Pytre_Core.servers import Server, ServerType
 from Pytre_Core.sql_query.query_drivers_mssql import connect_mssql, error_msg as mssql_error_msg
+from Pytre_Core.utils import log as _log
 
 APP_ID = f"{APP_NAME}_Server_{full_version()}"
 

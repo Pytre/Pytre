@@ -6,7 +6,7 @@ Gated by require_admin_session (see admin_router.py)
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import quote_plus
 
 from fastapi import APIRouter, Depends, Form, Request, status
@@ -15,14 +15,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from Pytre_Core.context import UserContext
 from Pytre_Core.sql_query.file_parser import FileParser
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.audit import audit, shorten
 from Pytre_Server.query_catalog import QueryCatalog
 from Pytre_Server.query_logs_reader import QueryLogsUnavailable, start_to_timestamp, usage_by_query
 from Pytre_Server.routes.admin_auth import require_admin_session
-from Pytre_Server.server_state import client_host, get_server_state, ServerState
+from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.templating import templates
-
 
 router = APIRouter(prefix="/queries")
 
@@ -50,7 +48,7 @@ def _build_query_row(parser: FileParser, ignore_hash_until: dict[str, datetime])
     infos = parser.extract_header_infos()
     file_id = parser.filename.stem
     exemption = ignore_hash_until.get(file_id)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     return _QueryRow(
         file_id=file_id,
@@ -195,7 +193,7 @@ def query_edit_form(
     context = {
         "row": row,
         "until_ts": int(row.exempt_until.timestamp()) if row.exempt_until else "",
-        "server_now_ts": int(datetime.now(timezone.utc).timestamp()),
+        "server_now_ts": int(datetime.now(UTC).timestamp()),
     }
     return templates.TemplateResponse(request, "admin/query_form.html", context)
 
@@ -220,8 +218,8 @@ def query_ignore_hash_set(
 
     # Convert until_ts to UTC datetime and remove exemption if it's in the past
     try:
-        new_datetime = datetime.fromtimestamp(int(until_ts), tz=timezone.utc)
-        now = datetime.now(timezone.utc)
+        new_datetime = datetime.fromtimestamp(int(until_ts), tz=UTC)
+        now = datetime.now(UTC)
         if new_datetime <= now:
             return _clear_hash_exemption(request, state, file_id, admin_username)
     except ValueError, OverflowError, OSError:

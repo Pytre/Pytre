@@ -6,14 +6,14 @@ folder, its clock moved by the test.
 import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 import Pytre_Server.sessions as sessions_module
 from Pytre_Server.sessions import (
-    ROTATION_GRACE,
     RETENTION,
+    ROTATION_GRACE,
     SESSION_LIFETIME,
     SESSION_MAX_IDLE,
     SESSIONS_DB,
@@ -34,7 +34,7 @@ class _Clock:
     """The time of the registry, moved forward by the test"""
 
     def __init__(self) -> None:
-        self.now = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 
     def advance(self, delta: timedelta) -> None:
         self.now += delta

@@ -10,11 +10,10 @@ from Pytre_Core.remote_http import (
     https_required_error,
 )
 from tests.unit.core.remotes.fakes import (
-    FakeResponse,
     HTTPS_REQUIRED,
+    FakeResponse,
     http_answer,
 )
-
 
 # ================================================================================
 # detail_from_response

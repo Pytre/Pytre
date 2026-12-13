@@ -17,7 +17,6 @@ from Pytre_Core.about import REPO, AppStage, AppVersion
 from Pytre_Core.credentials import secret_key_available
 from Pytre_Core.utils import log as _log
 
-
 CHECKSUMS_ASSET: str = "SHA256SUMS.txt"  # published with every release by the build workflow
 NEW_SUFFIX: str = ".new"  # downloaded executable, next to the running one until swapped
 OLD_SUFFIX: str = ".old"  # previous executable, deleted on next start

@@ -9,7 +9,7 @@ focus on the route's own business logic without repeating the login dance in eve
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import jwt
@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from Pytre_Core.context import AppContext
 from Pytre_Core.oidc_client import OidcDiscoveryError
 from Pytre_Core.remote_protocol import SsoErrorCode
-from Pytre_Core.users import AuthType, Users, User, hash_password
+from Pytre_Core.users import AuthType, User, Users, hash_password
 from Pytre_Server.app import create_app
 from Pytre_Server.audit import shorten
 from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType, create_token, decode_token
@@ -312,7 +312,7 @@ def test_password_change_still_revokes_session_after_a_reissue(isolated_admin_cl
 
 def test_inactive_session_past_the_timeout_is_rejected(client):
     app_ctx = AppContext(master_key=TEST_DB_PASSWORD)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stale_claims = {
         "sub": TEST_USERNAME,
         "iat": now,
@@ -333,7 +333,7 @@ def test_expired_token_is_rejected_even_with_recent_activity(client):
     """Isolates that the native `exp` check (the absolute 8h cap) is what rejects this token, not
     the inactivity check - last_activity is set to right now, only iat/exp are already stale."""
     app_ctx = AppContext(master_key=TEST_DB_PASSWORD)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expired_claims = {
         "sub": TEST_USERNAME,
         "iat": now - timedelta(hours=9),
@@ -358,7 +358,7 @@ def test_rejected_session_ends_on_login_page_without_redirect_loop(client):
     server_cookie = next(cookie for cookie in client.cookies.jar if cookie.name == "admin_session")
 
     app_ctx = client.app.state.server.app_ctx
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stale_claims = {
         "sub": TEST_USERNAME,
         "iat": now,

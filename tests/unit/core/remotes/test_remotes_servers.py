@@ -19,12 +19,11 @@ from Pytre_Core.remotes import Remote, RemoteServer
 from Pytre_Core.user_prefs import DisplayFormat
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
-    status_error,
-    servers_payload,
     make_token,
     refused_over_plain_http,
+    servers_payload,
+    status_error,
 )
-
 
 # ================================================================================
 # Remote.refresh_servers

@@ -4,16 +4,16 @@ Tests for Pytre/logs_user.py
 Basic tests for user logging infrastructure.
 """
 
-import pytest
-import sqlite3
 import contextlib
-from pathlib import Path
+import sqlite3
 from datetime import datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
-from Pytre_Core.app_folders import get_config_folder
-from Pytre_Core.logs_user import UserLogs, LogRecord, LogStats, LATEST_VERSION, USER_DB_FILENAME
+import pytest
 
+from Pytre_Core.app_folders import get_config_folder
+from Pytre_Core.logs_user import LATEST_VERSION, USER_DB_FILENAME, LogRecord, LogStats, UserLogs
 
 # ================================================================================
 # Fixtures

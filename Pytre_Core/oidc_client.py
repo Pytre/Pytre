@@ -14,7 +14,6 @@ from dataclasses import dataclass
 import httpx2
 import jwt
 
-
 _DISCOVERY_CACHE_SECS = 60 * 60  # discovery documents change essentially never
 _JWKS_CACHE_SECS = 60 * 10  # signing keys rotate occasionally
 

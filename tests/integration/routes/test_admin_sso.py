@@ -6,6 +6,7 @@ database.
 
 import logging
 import re
+from datetime import UTC
 
 import pytest
 
@@ -386,7 +387,7 @@ def _create_provider(client, issuer: str, **overrides) -> str:
 
 def _link_user(client, username: str, issuer: str, sub: str) -> None:
     """Creates an OIDC user linked to `issuer`, through the server's own Users - no reload needed"""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from Pytre_Core.users import AuthType, OidcLink, User
 
@@ -394,7 +395,7 @@ def _link_user(client, username: str, issuer: str, sub: str) -> None:
     user.username = username
     user.auth_type = AuthType.OIDC
     user.oidc_link = OidcLink(
-        issuer=issuer, sub=sub, refresh_token=f"rt-{sub}", last_verified=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        issuer=issuer, sub=sub, refresh_token=f"rt-{sub}", last_verified=datetime(2026, 1, 1, tzinfo=UTC)
     )
     user.save()
 

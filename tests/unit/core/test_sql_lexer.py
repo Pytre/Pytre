@@ -5,8 +5,8 @@ Basic tokenization tests for SQL lexer.
 """
 
 import pytest
-from Pytre_Core.sql_query.sql_lexer import SqlLexer, Token, TokenType
 
+from Pytre_Core.sql_query.sql_lexer import SqlLexer, Token, TokenType
 
 # ================================================================================
 # Token Class Tests

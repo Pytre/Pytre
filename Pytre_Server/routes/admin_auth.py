@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 import jwt
@@ -12,7 +12,6 @@ from Pytre_Core.context import UserContext
 from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.users import AuthType, User, hash_password
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.audit import audit, shorten, sign_in_failure
 from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType, create_token, decode_token
 from Pytre_Server.oidc import OidcLoginError, handle_callback, start_login
@@ -25,7 +24,6 @@ from Pytre_Server.server_state import (
     get_server_state,
 )
 from Pytre_Server.templating import templates
-
 
 COOKIE_NAME = "admin_session"
 
@@ -146,9 +144,9 @@ def touch_admin_session(token: str, key: str) -> tuple[str, int]:
     seconds remaining until its (unchanged) `exp`, so the cookie's max_age stays consistent with
     the real server-side expiration."""
     payload = decode_token(token, key, TokenType.ADMIN)
-    payload["last_activity"] = datetime.now(timezone.utc).timestamp()
+    payload["last_activity"] = datetime.now(UTC).timestamp()
     new_token = jwt.encode(payload, key, algorithm=JWT_ALGORITHM)
-    remaining = int(payload["exp"] - datetime.now(timezone.utc).timestamp())
+    remaining = int(payload["exp"] - datetime.now(UTC).timestamp())
     return new_token, remaining
 
 
@@ -168,8 +166,8 @@ def require_admin_session(request: Request, state: ServerState = Depends(get_ser
         raise AdminAuthRequired(_next_path_for(request))
 
     username = payload["sub"]
-    issued_at = datetime.fromtimestamp(payload["iat"], tz=timezone.utc)
-    last_activity = datetime.fromtimestamp(payload.get("last_activity", payload["iat"]), tz=timezone.utc)
+    issued_at = datetime.fromtimestamp(payload["iat"], tz=UTC)
+    last_activity = datetime.fromtimestamp(payload.get("last_activity", payload["iat"]), tz=UTC)
     inactivity_max = TokenType.ADMIN.session_timeout
 
     user = UserContext(state.app_ctx.users, username=username).user
@@ -178,7 +176,7 @@ def require_admin_session(request: Request, state: ServerState = Depends(get_ser
         or not user.admin
         or user.auth_type is AuthType.NONE
         or (user.password_changed_at is not None and issued_at < user.password_changed_at)
-        or (inactivity_max is not None and (datetime.now(timezone.utc) - last_activity > inactivity_max))
+        or (inactivity_max is not None and (datetime.now(UTC) - last_activity > inactivity_max))
     ):
         reason = ""
         if not user.exists:

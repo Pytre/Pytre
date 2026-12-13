@@ -18,12 +18,12 @@ import Pytre_Core.local_channel as local_channel_module
 from Pytre_Core.local_channel import LocalChannelServer, request_local_session
 from Pytre_Core.local_channel_protocol import (
     MAX_MESSAGE_BYTES,
-    SignInErrorCode,
     LocalChannelError,
     LocalChannelUnavailableError,
-    SessionTokens,
     LocalSignInError,
     LocalSignInRefusedError,
+    SessionTokens,
+    SignInErrorCode,
     channel_name,
 )
 from Pytre_Core.users import Users

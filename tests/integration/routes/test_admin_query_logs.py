@@ -11,7 +11,7 @@ import contextlib
 import re
 import shutil
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,7 +33,7 @@ from tests.integration.conftest import (
 
 pytestmark = pytest.mark.integration
 
-LAST_RUN = datetime(2026, 11, 7, 9, 0, tzinfo=timezone.utc)
+LAST_RUN = datetime(2026, 11, 7, 9, 0, tzinfo=UTC)
 
 
 def _enable_query_logs(monkeypatch, tmp_path):

@@ -3,7 +3,7 @@ Tests for Pytre_Server/auth_token.py
 """
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -59,8 +59,8 @@ def test_decode_token_rejects_expired_token():
     secret = secrets.token_urlsafe(32)
     expired_claims = {
         "sub": "alice",
-        "iat": datetime.now(timezone.utc) - timedelta(minutes=40),
-        "exp": datetime.now(timezone.utc) - timedelta(minutes=10),
+        "iat": datetime.now(UTC) - timedelta(minutes=40),
+        "exp": datetime.now(UTC) - timedelta(minutes=10),
         "type": TokenType.ACCESS.claim,
         "sid": "session-1",
     }
@@ -195,7 +195,7 @@ def test_an_admin_token_carries_no_session_claim():
 def test_a_token_without_session_is_refused():
     """A token issued before the sessions, e.g. kept by a client: refused, its client signs in again"""
     secret = secrets.token_urlsafe(32)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     claims = {"sub": "alice", "iat": now, "exp": now + timedelta(minutes=5), "type": TokenType.ACCESS.claim}
     token = jwt.encode(claims, secret, algorithm=JWT_ALGORITHM)
 
@@ -216,7 +216,7 @@ def test_a_job_token_is_neither_an_access_nor_a_refresh_token(expected_type):
 @pytest.mark.unit
 def test_the_end_of_its_session_caps_the_lifetime_of_a_token():
     secret = secrets.token_urlsafe(32)
-    ends = datetime.now(timezone.utc) + timedelta(minutes=5)
+    ends = datetime.now(UTC) + timedelta(minutes=5)
 
     token = create_token("alice", secret, TokenType.ACCESS, sid="session-1", ends=ends)
     claims = decode_token(token, secret, TokenType.ACCESS)
@@ -227,7 +227,7 @@ def test_the_end_of_its_session_caps_the_lifetime_of_a_token():
 @pytest.mark.unit
 def test_a_far_end_of_its_session_doesnt_extend_a_token():
     secret = secrets.token_urlsafe(32)
-    ends = datetime.now(timezone.utc) + timedelta(days=30)
+    ends = datetime.now(UTC) + timedelta(days=30)
 
     token = create_token("alice", secret, TokenType.ACCESS, sid="session-1", ends=ends)
     claims = decode_token(token, secret, TokenType.ACCESS)

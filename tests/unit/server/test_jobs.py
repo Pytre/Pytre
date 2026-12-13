@@ -8,7 +8,7 @@ import threading
 import time
 from compression import zstd
 from contextlib import AbstractAsyncContextManager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
@@ -104,7 +104,7 @@ def _log_entry(user_id: str = "u1") -> ExecutionLogEntry:
         user_id=user_id,
         user_display_name="User One",
         query_id="Q1",
-        start=datetime.now(timezone.utc),
+        start=datetime.now(UTC),
         parameters={"@p": "1"},
     )
 

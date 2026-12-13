@@ -6,7 +6,7 @@ from typing import Any, cast
 
 from fastapi.templating import Jinja2Templates
 
-from Pytre_Core.about import full_version, HOMEPAGE_LINK
+from Pytre_Core.about import HOMEPAGE_LINK, full_version
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 

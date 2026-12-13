@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
-from tkinter import ttk, font
-
+from tkinter import font, ttk
 
 THEME_ON: bool = False
 

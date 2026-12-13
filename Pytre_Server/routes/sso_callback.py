@@ -11,7 +11,6 @@ from Pytre_Server.oidc import CALLBACK_PATH
 from Pytre_Server.routes import admin_auth, client_sso
 from Pytre_Server.server_state import ServerState, SsoFlow, get_server_state
 
-
 router = APIRouter()
 
 

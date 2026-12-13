@@ -9,11 +9,10 @@ and lost on restart.
 import ipaddress
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from Pytre_Server.audit import audit, shorten
 from Pytre_Server.auth_token import TokenType
-
 
 THROTTLE_WINDOW = timedelta(minutes=15)  # rolling: a key is released once enough of its failures get older
 
@@ -147,7 +146,7 @@ class _FailureCounter:
         """Records a failed login from `key`. Beyond `max_tracked` keys, the one whose latest failure is the oldest
         is forgotten. A count it throttles is logged to the audit log, once."""
         attempts = self._recent_failed(key)
-        attempts.append(datetime.now(timezone.utc))
+        attempts.append(datetime.now(UTC))
 
         self.failed_login.pop(key, None)  # re-inserted last: the dict stays ordered by last failure
         self.failed_login[key] = attempts
@@ -162,7 +161,7 @@ class _FailureCounter:
     def _recent_failed(self, key: str) -> list[datetime]:
         """Failed attempts for `key` still inside the rolling window. Also prunes the stored list as a side effect,
         removing it when none is left without changing its place in the dict order."""
-        cutoff = datetime.now(timezone.utc) - self.window
+        cutoff = datetime.now(UTC) - self.window
 
         recent = [a for a in self.failed_login.get(key, []) if a > cutoff]
         if recent:
@@ -191,11 +190,11 @@ class _KnownAddresses:
     def is_known(self, user_key: str, ip_key: str) -> bool:
         """True if `user_key` was proved legitimate from `ip_key` within `lifetime`."""
         last_proof = self.addresses.get(user_key, {}).get(ip_key)
-        return last_proof is not None and datetime.now(timezone.utc) - last_proof < self.lifetime
+        return last_proof is not None and datetime.now(UTC) - last_proof < self.lifetime
 
     def remember(self, user_key: str, ip_key: str) -> None:
         """Records that `user_key` was just proved legitimate from `ip_key`."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         user_addresses = self.addresses.pop(user_key, {})  # re-inserted last: both dicts stay ordered by last proof
         user_addresses.pop(ip_key, None)

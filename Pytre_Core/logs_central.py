@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 import hashlib
 import json
 import logging
@@ -10,19 +9,17 @@ import time
 import uuid
 from collections.abc import Iterable
 from contextlib import closing
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
-from os import getpid, fsync
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from os import fsync, getpid
 from pathlib import Path
-from queue import Queue, Empty
+from queue import Empty, Queue
 from socket import gethostname
-from threading import Thread, Event
-
+from threading import Event, Thread
 
 from Pytre_Core.app_folders import get_config_folder
 from Pytre_Core.logs_base import BaseLogs
 from Pytre_Core.utils import log as _log, setup_standalone_logging
-
 
 CENTRAL_DB: Path | str = "Pytre_Central_Logs.db"  # default filename for central logs database
 SERVER_DB: str = "Pytre_Server_Logs.db"  # default filename for server logs database
@@ -534,7 +531,7 @@ class ClientDriven(CentralLogs):
 
         for file in exported_files:
             try:
-                with open(file, "r") as f:
+                with open(file) as f:
                     rows = json.load(f)
                 rows_values.extend(rows)
                 processed_files.append(Path(file))
@@ -596,8 +593,8 @@ class ClientDriven(CentralLogs):
                 self.sync_unlocked_file.rename(self.sync_locked_file)
                 lock_data: dict = {
                     "status": "locked",
-                    "acquired": datetime.now(timezone.utc).isoformat(),
-                    "last_heartbeat": datetime.now(timezone.utc).isoformat(),
+                    "acquired": datetime.now(UTC).isoformat(),
+                    "last_heartbeat": datetime.now(UTC).isoformat(),
                     "user": self.user_id,
                     "hostname": gethostname(),
                     "pid": getpid(),
@@ -607,7 +604,7 @@ class ClientDriven(CentralLogs):
                     return False
 
                 # Check if lock file contains expected content
-                with open(self.sync_locked_file, "r") as f:
+                with open(self.sync_locked_file) as f:
                     content: dict = json.load(f)
                     if not content == lock_data:
                         log("Lock verification failed! Another process may have taken it")
@@ -634,7 +631,7 @@ class ClientDriven(CentralLogs):
             return True
 
         try:
-            with open(self.sync_locked_file, "r") as f:
+            with open(self.sync_locked_file) as f:
                 data: dict = json.load(f)
 
             stamp = data.get("last_heartbeat") or data.get("acquired") or "1901-01-01T00:00:00+00:00"
@@ -642,7 +639,7 @@ class ClientDriven(CentralLogs):
             if last_heartbeat.tzinfo is None:  # written by an earlier version, in local time
                 last_heartbeat = last_heartbeat.astimezone()
 
-            time_since_heartbeat = (datetime.now(timezone.utc) - last_heartbeat).total_seconds()
+            time_since_heartbeat = (datetime.now(UTC) - last_heartbeat).total_seconds()
             if time_since_heartbeat > self.sync_lock_timeout:
                 log(f"Breaking stale lock (last heartbeat {time_since_heartbeat:.2f} secs ago)")
                 self.sync_locked_file.rename(self.sync_unlocked_file)
@@ -689,7 +686,7 @@ class ClientDriven(CentralLogs):
         if not not_exists_ok and not self.sync_unlocked_file.exists():
             return
 
-        timestamp = datetime.now(timezone.utc).isoformat()
+        timestamp = datetime.now(UTC).isoformat()
         unlocked_data = {"status": "unlocked", "created": timestamp, "user": self.user_id}
         if not self.write_atomic(self.sync_unlocked_file, unlocked_data):
             log("Failed to set unlocked data")
@@ -723,7 +720,7 @@ class ClientDriven(CentralLogs):
         try:
             with open(self.sync_locked_file, "r+") as f:
                 lock_data = json.load(f)
-                lock_data["last_heartbeat"] = datetime.now(timezone.utc).isoformat()
+                lock_data["last_heartbeat"] = datetime.now(UTC).isoformat()
 
                 # Reset file pointer to beginning before writing
                 f.seek(0)
@@ -820,7 +817,7 @@ class ClientDriven(CentralLogs):
         content = {
             "active_folder_index": folder_index,
             "active_folder_name": folder_name,
-            "updated": datetime.now(timezone.utc).isoformat(),
+            "updated": datetime.now(UTC).isoformat(),
         }
         if not self.write_atomic(self.queue_ctrl_file, content):
             log(f"Error updating active export folder to {folder_name}", logging.ERROR)
@@ -831,7 +828,7 @@ class ClientDriven(CentralLogs):
     def get_active_export_folder(self) -> tuple[int, Path]:
         try:
             if self.queue_ctrl_file.exists():
-                with open(self.queue_ctrl_file, "r") as f:
+                with open(self.queue_ctrl_file) as f:
                     data: dict = json.load(f)
                     folder_index = data.get("active_folder_index", 0)
                     return folder_index, self.export_folders[folder_index]
@@ -1004,7 +1001,7 @@ class ServerDriven(CentralLogs):
 
         entries: list[dict] = []
         try:
-            with open(self.pending_file, "r", encoding=encoding) as f:
+            with open(self.pending_file, encoding=encoding) as f:
                 for line_nb, line in enumerate(f, start=1):
                     line = line.strip()
                     if not line:

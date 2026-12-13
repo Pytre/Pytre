@@ -3,7 +3,7 @@ import webbrowser
 from collections.abc import Callable
 from queue import Queue
 from threading import Thread
-from tkinter import Event, ttk, messagebox
+from tkinter import Event, messagebox, ttk
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme

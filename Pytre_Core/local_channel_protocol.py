@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
-
 PROTOCOL_VERSION: int = 1
 MAX_MESSAGE_BYTES: int = 64 * 1024  # bytes of a request or an answer
 IO_TIMEOUT_SECS: float = 5.0  # secs the server waits on a client: a stalled one can't hold the channel

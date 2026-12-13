@@ -1,6 +1,6 @@
 import logging
 import tkinter as tk
-from queue import Queue, Empty as QueueIsEmpty
+from queue import Empty as QueueIsEmpty, Queue
 
 from Pytre_Core.utils import log as _log
 

@@ -1,7 +1,7 @@
 import math
 import tkinter as tk
-from tkinter import Event
 from datetime import datetime, timedelta
+from tkinter import Event
 from typing import cast
 
 from Pytre_Client.app_theme import ThemeColors
@@ -9,7 +9,7 @@ from Pytre_Client.app_theme import ThemeColors
 
 class MsgOverlay:
     @classmethod
-    def display(cls, parent: tk.Toplevel, message: str = "", wait_ms: int = 0) -> "MsgOverlay":
+    def display(cls, parent: tk.Toplevel, message: str = "", wait_ms: int = 0) -> MsgOverlay:
         """wait_ms : show overlay only after the specified number of ms have elapsed"""
         overlay = MsgOverlay(parent)
         overlay.show(message, wait_ms)

@@ -5,9 +5,9 @@ from pathlib import Path
 
 from Pytre_Core.app_folders import get_cache_folder
 from Pytre_Core.remotes import RemoteServer
-from Pytre_Core.user_prefs import UserPrefs
-from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
+from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
+from Pytre_Core.user_prefs import UserPrefs
 
 REPLACE_PARAM_PATTERN = re.compile(r"(?<![\d\w#_\$@])(@[\d\w#_\$@]+)")  # for cmd_builder
 

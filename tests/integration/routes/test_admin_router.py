@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from Pytre_Core.about import full_version, HOMEPAGE_LINK
+from Pytre_Core.about import HOMEPAGE_LINK, full_version
 
 pytestmark = pytest.mark.integration
 

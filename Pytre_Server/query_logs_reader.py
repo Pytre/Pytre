@@ -10,7 +10,6 @@ from contextlib import closing
 from datetime import datetime
 from enum import StrEnum
 
-
 READ_TIMEOUT_SECS = 2
 
 

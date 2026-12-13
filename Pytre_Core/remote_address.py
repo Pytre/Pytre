@@ -4,21 +4,20 @@ its form in the remotes files.
 """
 
 import ipaddress
-import jwt
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Self
 from urllib.parse import urlparse
 from uuid import uuid4
 
 import httpx2
+import jwt
 
 from Pytre_Core.keyring import KeyringCatalog
 from Pytre_Core.users import AuthType
 from Pytre_Core.utils import log as _log
-
 
 MANAGED_FIELDS = ("url", "port", "description", "auth_method", "allow_unsecure_channel")  # the file's, kept in sync
 
@@ -43,7 +42,7 @@ class RemoteClock:
 
     def now(self) -> datetime:
         """The server's time now, this computer's until an offset is known"""
-        return datetime.now(timezone.utc) + (self.offset or timedelta(0))
+        return datetime.now(UTC) + (self.offset or timedelta(0))
 
     def note(self, response: httpx2.Response, remote_id: str) -> None:
         """Keeps the offset read in `response`, the last one known if it has none. Logs a wide offset when it
@@ -75,7 +74,7 @@ class RemoteClock:
         if server_now.tzinfo is None:
             return None
 
-        return server_now - datetime.now(timezone.utc)
+        return server_now - datetime.now(UTC)
 
 
 class RemoteAddress:
@@ -201,7 +200,7 @@ class RemoteAddress:
         exp = decoded.get("exp")
         if not isinstance(exp, (int, float)):
             return False
-        exp = datetime.fromtimestamp(exp, tz=timezone.utc)
+        exp = datetime.fromtimestamp(exp, tz=UTC)
 
         return self.clock.now() < exp - (min_remaining or timedelta(seconds=5))
 

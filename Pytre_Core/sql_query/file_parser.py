@@ -23,7 +23,7 @@ class FileParser:
         decoded: bool = False
         for encoding in encodings:
             try:
-                with open(self.filename, mode="r", encoding=encoding) as f:
+                with open(self.filename, encoding=encoding) as f:
                     file_content = f.read()
                 decoded = True
                 break

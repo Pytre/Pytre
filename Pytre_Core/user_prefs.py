@@ -12,9 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from Pytre_Core.about import AppStage, AppVersion
-from Pytre_Core.app_folders import get_config_folder, SETTINGS_FILENAME
+from Pytre_Core.app_folders import SETTINGS_FILENAME, get_config_folder
 from Pytre_Core.utils import log as _log, setup_standalone_logging
-
 
 DEFAULT_DATE_FORMAT: str = "%d/%m/%Y"
 DEFAULT_DECIMAL_SEPARATOR: str = ","
@@ -279,9 +278,9 @@ class UserPrefs:
 
         if self.file.exists():
             try:
-                with open(self.file, mode="r", encoding="utf-8") as f:
+                with open(self.file, encoding="utf-8") as f:
                     json_dict: dict = {k.lower(): v for k, v in json.load(f).items()}  # force key to lower case
-            except (json.JSONDecodeError, IOError) as e:
+            except (OSError, json.JSONDecodeError) as e:
                 log(f"Erreur lors du chargement des préférences utilisateur : {e}", logging.WARNING)
 
         for enum in PrefEnum:

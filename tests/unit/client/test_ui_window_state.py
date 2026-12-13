@@ -8,11 +8,11 @@ attribute -zoomed, its state staying normal), with the screen of the window give
 
 import logging
 import sys
+import tkinter as tk
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
-import tkinter as tk
 
 import Pytre_Client.ui_window_state as ui_window_state
 from Pytre_Client.ui_window_state import (

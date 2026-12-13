@@ -15,14 +15,13 @@ from typing import Any
 
 from Pytre_Core.logs_central import ExecutionLogEntry, ServerDriven
 from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_WAIT_SECS, Batch, JobKey, JobStatus, error_payload
-from Pytre_Core.utils import log as _log
 from Pytre_Core.sql_query.query_drivers_server import (
     AsyncSqlConnectionError,
     AsyncSqlDriver,
     AsyncSqlExecutionError,
     AsyncSqlResult,
 )
-
+from Pytre_Core.utils import log as _log
 
 try:
     from compression import zstd

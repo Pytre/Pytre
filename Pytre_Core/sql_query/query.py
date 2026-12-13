@@ -3,12 +3,11 @@ from typing import Self
 
 from Pytre_Core.context import AppContext, UserContext
 from Pytre_Core.remotes import RemoteServer
-from Pytre_Core.user_prefs import DisplayFormat
-
-from Pytre_Core.sql_query.file_parser import FileParser
-from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
 from Pytre_Core.sql_query.cmd_builder import CmdBuilder
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
+from Pytre_Core.sql_query.file_parser import FileParser
+from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
+from Pytre_Core.user_prefs import DisplayFormat
 
 
 class Query:

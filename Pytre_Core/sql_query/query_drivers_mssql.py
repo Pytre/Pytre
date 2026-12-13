@@ -5,7 +5,6 @@ import pymssql
 
 from Pytre_Core.servers import Server
 
-
 # Standard recommended set for connection properties plus an explicit DATEFORMAT
 CONN_PROPERTIES = """
         SET ARITHABORT ON;

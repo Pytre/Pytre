@@ -3,7 +3,7 @@ for its status and for its batches, no response lasting more than about JOB_WAIT
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response, status
@@ -12,7 +12,6 @@ from starlette.types import Receive, Scope, Send
 from Pytre_Core.logs_central import ExecutionLogEntry
 from Pytre_Core.remote_protocol import JobKey, JobStatus
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.jobs import BATCH_ENCODING, Job, JobAnswer, JobNotFound, JobSequenceError
 from Pytre_Server.routes.client_auth import job_token, require_access_claims, require_job_token
 from Pytre_Server.routes.client_execution import ExecuteRequest, prepare_execution
@@ -92,7 +91,7 @@ async def create_job(
         user_id=username,
         user_display_name=prepared.user_ctx.user.display_name,
         query_id=request.query_id,
-        start=datetime.now(timezone.utc),
+        start=datetime.now(UTC),
         parameters=request.display_parameters,
     )
 

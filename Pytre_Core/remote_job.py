@@ -5,25 +5,25 @@ requests, and the cursor over its rows.
 
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
 from collections.abc import Callable, Generator
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Self
 
 import httpx2
 
 from Pytre_Core.remote_http import (
-    detail_from_response,
-    https_required_error,
+    REQUEST_TIMEOUT,
     RemoteAuthError,
     RemoteError,
     RemoteExecutionError,
     RemoteHTTPStatusError,
     RemoteRequestError,
     RemoteStopped,
-    REQUEST_TIMEOUT,
+    detail_from_response,
+    https_required_error,
 )
-from Pytre_Core.remote_protocol import Batch, JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, JobKey, JobStatus
+from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, Batch, JobKey, JobStatus
 from Pytre_Core.utils import log as _log
 
 if TYPE_CHECKING:

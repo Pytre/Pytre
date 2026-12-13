@@ -22,10 +22,9 @@ from Pytre_Core.utils import log as _log
 from Pytre_Server.audit import AuditedRecords, audit, shorten
 from Pytre_Server.query_logs_reader import QueryLogsUnavailable, last_run_by_user, start_to_timestamp
 from Pytre_Server.routes.admin_auth import is_loopback, require_admin_session
-from Pytre_Server.sessions import RevokeReason, Session
 from Pytre_Server.server_state import ServerState, client_host, get_server_state
+from Pytre_Server.sessions import RevokeReason, Session
 from Pytre_Server.templating import templates
-
 
 USERS_AUDIT = AuditedRecords(
     "user",

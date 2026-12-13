@@ -6,37 +6,36 @@ REGRESSION TESTS:
 - Optimized list search with generators (csv_import)
 """
 
-import pytest
 import csv
 import json
 import logging
 import shutil
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Self
 from unittest.mock import Mock, call, patch
 from uuid import UUID
 
+import pytest
 from pykeepass.entry import Entry
 from pykeepass.group import Group
 
 import Pytre_Core.kee as kee_module
 from Pytre_Core.kee import Kee
-
-from Pytre_Core.utils import secret_fingerprint
 from Pytre_Core.users import (
     AuthType,
     OidcLink,
-    Users,
     User,
-    _CsvStatus,
     UserField,
+    Users,
+    _CsvStatus,
     get_dummy_hash,
     hash_password,
     load_oidc_link,
     verify_password,
 )
+from Pytre_Core.utils import secret_fingerprint
 
 
 def _make_user_entry(uuid_str: str, username: str, tags: list[str]) -> Mock:
@@ -621,6 +620,7 @@ def test_user_load_from_entry_keeps_a_legacy_login_message_as_custom_attribute(m
     """Databases written before the login message was removed still hold a "msg_login" property -
     it is now handled like any other custom attribute (removable with the custom attributes tools)"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.users import User
 
     entry = Mock(spec=Entry)
@@ -912,6 +912,7 @@ def test_find_user_by_uuid_raises_if_db_not_opened(mock_kee):
 def test_find_user_by_uuid_returns_user(mock_kee):
     """find_user_by_uuid should return a User built from the matching entry"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.users import User
 
     entry = Mock(spec=Entry)
@@ -1104,6 +1105,7 @@ def test_create_from_remote_infos_without_users_database():
 def test_user_load_from_entry_sets_std_attribs(mock_kee):
     """User._load_from_entry should set standard attributes and mark the user authorized"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.users import User
 
     entry = Mock(spec=Entry)
@@ -1134,6 +1136,7 @@ def test_user_load_from_entry_sets_std_attribs(mock_kee):
 def test_user_load_finds_entry_via_users(mock_kee):
     """User.load should look up the entry through Users.find_entry_by_username"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.users import User
 
     entry = Mock(spec=Entry)
@@ -1230,7 +1233,7 @@ def test_password_changed_at_cannot_be_set_directly(mock_kee):
     user = User(users, detect_user=False)
 
     with pytest.raises(AttributeError):
-        setattr(user, "password_changed_at", datetime.now(timezone.utc))
+        setattr(user, "password_changed_at", datetime.now(UTC))
 
 
 @pytest.mark.unit
@@ -1571,6 +1574,7 @@ def test_user_delete_raises_if_not_found(mock_kee):
 def test_user_delete_removes_entry(mock_kee):
     """delete should find the entry by uuid and delete it"""
     from pykeepass.entry import Entry
+
     from Pytre_Core.users import User
 
     users = Users(mock_kee)
@@ -2681,7 +2685,7 @@ def _save_linked_user(users: Users, username: str, issuer: str, sub: str) -> Non
     user.username = username
     user.auth_type = AuthType.OIDC
     user.oidc_link = OidcLink(
-        issuer=issuer, sub=sub, refresh_token=f"rt-{sub}", last_verified=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        issuer=issuer, sub=sub, refresh_token=f"rt-{sub}", last_verified=datetime(2026, 1, 1, tzinfo=UTC)
     )
     user.save()
 

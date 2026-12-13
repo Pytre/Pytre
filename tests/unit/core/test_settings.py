@@ -6,20 +6,19 @@ REGRESSION TESTS:
 - Kee initialized in __init__ (not at class level)
 """
 
-import pytest
 import json
 import logging
 import shutil
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
 from pykeepass.entry import Entry
 
 import Pytre_Core.kee as kee_module
 from Pytre_Core.app_folders import get_install_folder
 from Pytre_Core.kee import Kee
-from Pytre_Core.settings import Settings, DEFAULT_QUERIES_FOLDER, DEFAULT_LOGS_FOLDER
-
+from Pytre_Core.settings import DEFAULT_LOGS_FOLDER, DEFAULT_QUERIES_FOLDER, Settings
 
 # ================================================================================
 # Fixtures

@@ -18,10 +18,9 @@ from Pytre_Core.remotes import Remote, Remotes
 from Pytre_Core.users import AuthType, Users
 from tests.unit.core.remotes.fakes import (
     make_token,
-    write_remotes_file,
     read_remotes_file,
+    write_remotes_file,
 )
-
 
 # ================================================================================
 # Remotes deployed by the administrator

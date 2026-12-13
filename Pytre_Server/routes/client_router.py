@@ -7,7 +7,6 @@ from Pytre_Server.routes.client_catalog import router as client_catalog_router
 from Pytre_Server.routes.client_jobs import router as client_jobs_router
 from Pytre_Server.routes.client_sso import router as client_sso_router
 
-
 router = APIRouter()
 router.include_router(client_auth_router)
 router.include_router(client_catalog_router)

@@ -12,8 +12,8 @@ import pytest
 from Pytre_Server.sessions import RevokeReason, Session
 from tests.conftest import audit_fields, audit_records
 from tests.integration.conftest import TEST_USERNAME
-from tests.resources.build_test_keepass import TEST_USER_TITLE
 from tests.integration.routes.conftest import start_session
+from tests.resources.build_test_keepass import TEST_USER_TITLE
 
 pytestmark = pytest.mark.integration
 

@@ -2,30 +2,29 @@
 Tests for Pytre/sql_query/loader.py
 """
 
-import pytest
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock
 
+import pytest
+
+import Pytre_Core.sql_query.loader as loader
 from Pytre_Core.context import UserContext
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remote_http import RemoteRequestError
-from Pytre_Core.remotes import Remote
-from Pytre_Core.remotes import RemoteServer
-from Pytre_Core.user_prefs import DisplayFormat
-from Pytre_Core.sql_query.query import Query
-import Pytre_Core.sql_query.loader as loader
+from Pytre_Core.remotes import Remote, RemoteServer
 from Pytre_Core.sql_query.loader import (
     _is_query_authorized,
-    load_local_queries,
-    load_remote_queries,
-    filter_queries,
-    orphan_queries,
-    load_files,
     build_queries_from_parsers,
     build_queries_from_remote,
+    filter_queries,
+    load_files,
+    load_local_queries,
+    load_remote_queries,
+    orphan_queries,
 )
-
+from Pytre_Core.sql_query.query import Query
+from Pytre_Core.user_prefs import DisplayFormat
 
 # ================================================================================
 # Fixtures

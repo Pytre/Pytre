@@ -175,7 +175,7 @@ class Settings:
                 raise ValueError(f"Unable to detect encoding for: {file_src}")
 
             json_dict: dict = {}
-            with open(file_src, mode="r", encoding=encoding) as f:
+            with open(file_src, encoding=encoding) as f:
                 json_dict = json.load(f)
 
             min_application = json_dict.get("application", "0.0.0")

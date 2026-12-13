@@ -1,5 +1,5 @@
-from tkinter import messagebox, filedialog
 from pathlib import Path
+from tkinter import filedialog, messagebox
 
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 

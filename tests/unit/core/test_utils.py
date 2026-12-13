@@ -5,13 +5,13 @@ REGRESSION TESTS:
 - Path validation to prevent subprocess injection (CRITICAL SECURITY FIX)
 """
 
-import pytest
 import os
 from pathlib import Path
 from unittest.mock import patch
 
-from Pytre_Core.utils import secret_fingerprint, validate_path, startfile, showfile
+import pytest
 
+from Pytre_Core.utils import secret_fingerprint, showfile, startfile, validate_path
 
 # ================================================================================
 # REGRESSION TESTS - Path Validation Security
@@ -305,8 +305,9 @@ def test_get_file_manager_unsupported_os():
 @pytest.mark.unit
 def test_linux_file_manager_handles_xdg_failure():
     """_linux_file_manager should return empty string if xdg-mime fails"""
-    from Pytre_Core.utils import _linux_file_manager
     from subprocess import CalledProcessError
+
+    from Pytre_Core.utils import _linux_file_manager
 
     with patch("subprocess.run", side_effect=CalledProcessError(1, "xdg-mime")):
         result = _linux_file_manager()

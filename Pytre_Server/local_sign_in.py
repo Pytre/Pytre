@@ -13,14 +13,12 @@ from fastapi import FastAPI
 
 from Pytre_Core.context import UserContext
 from Pytre_Core.local_channel import LocalChannelServer
-from Pytre_Core.local_channel_protocol import ANSWER_TIMEOUT_SECS, SignInErrorCode, SessionTokens
+from Pytre_Core.local_channel_protocol import ANSWER_TIMEOUT_SECS, SessionTokens, SignInErrorCode
 from Pytre_Core.users import AuthType, User
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.audit import audit, shorten
 from Pytre_Server.routes.client_auth import session_tokens
 from Pytre_Server.server_state import ServerState
-
 
 LOCAL_ADDRESS: str = "127.0.0.1"  # address of the sessions opened through the channel
 STOP_TIMEOUT: float = 5.0  # secs the server waits for the channel thread as it stops

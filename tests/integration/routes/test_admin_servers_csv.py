@@ -206,7 +206,7 @@ def test_servers_list_tells_a_remote_export_has_no_password(admin_client):
 
 def test_import_is_audited_for_each_server_it_created_or_updated_then_summed_up(isolated_admin_client, caplog):
     content = _export_with(isolated_admin_client, TEST_SQL_SERVER["id"], Description="Renamed")
-    content += "imported_server;Imported;mssql;sa;pwd;UTF-8;master;127.0.0.1;1433;;60;300;30;false;\n".encode()
+    content += b"imported_server;Imported;mssql;sa;pwd;UTF-8;master;127.0.0.1;1433;;60;300;30;false;\n"
     caplog.clear()
 
     with caplog.at_level(logging.INFO):

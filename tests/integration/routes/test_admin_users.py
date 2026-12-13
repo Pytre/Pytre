@@ -5,6 +5,7 @@ create, edit, delete. Uses `isolated_admin_client` for anything that writes to t
 
 import logging
 import re
+from datetime import UTC
 
 import pytest
 
@@ -497,13 +498,11 @@ def _reloaded_user(user_uuid: str):
 
 
 def _verified_link(issuer: str, sub: str = "sub-abc"):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from Pytre_Core.users import OidcLink
 
-    return OidcLink(
-        issuer=issuer, sub=sub, refresh_token="rt-abc", last_verified=datetime(2026, 1, 1, tzinfo=timezone.utc)
-    )
+    return OidcLink(issuer=issuer, sub=sub, refresh_token="rt-abc", last_verified=datetime(2026, 1, 1, tzinfo=UTC))
 
 
 def test_edit_user_picking_a_provider_reserves_the_account_to_it(isolated_admin_client):

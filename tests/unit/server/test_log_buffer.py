@@ -3,14 +3,13 @@ Tests for Pytre_Server/log_buffer.py
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 from Pytre_Server.log_buffer import SEPARATOR_MESSAGE, LogBufferHandler, LogEntry, setup_log_buffer
 from Pytre_Server.logs import CONTINUE_INDENT, setup_file_logging
-
 
 pytestmark = pytest.mark.usefixtures("pristine_pytre_logger")  # see tests/conftest.py
 
@@ -160,7 +159,7 @@ def test_parse_line_reads_every_field_and_respects_the_utc_offset():
 
     assert entry is not None
     assert entry.seq == 7
-    assert entry.timestamp == datetime(2026, 10, 31, 9, 13, 20, 739000, tzinfo=timezone.utc).timestamp()
+    assert entry.timestamp == datetime(2026, 10, 31, 9, 13, 20, 739000, tzinfo=UTC).timestamp()
     assert entry.level == logging.WARNING
     assert entry.level_name == "WARNING"
     assert entry.logger_name == "Pytre.foo"
@@ -174,7 +173,7 @@ def test_parse_line_reads_a_date_with_a_space_and_an_offset_without_colon():
     entry = LogEntry.parse_line("2026-10-31 10:13:20+0100 - WARNING - Pytre.foo - hello", seq=1)
 
     assert entry is not None
-    assert entry.timestamp == datetime(2026, 10, 31, 9, 13, 20, tzinfo=timezone.utc).timestamp()
+    assert entry.timestamp == datetime(2026, 10, 31, 9, 13, 20, tzinfo=UTC).timestamp()
     assert entry.message == "hello"
 
 

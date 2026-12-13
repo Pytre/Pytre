@@ -1,5 +1,6 @@
+from datetime import date, datetime
 from pathlib import Path
-from datetime import datetime, date
+
 from dateutil.relativedelta import relativedelta
 
 

@@ -8,11 +8,11 @@ import os
 import secrets
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
+from pathlib import Path
 from typing import Any, ClassVar
 from uuid import UUID
-from pathlib import Path
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHash, VerifyMismatchError
@@ -21,7 +21,6 @@ from pykeepass.group import Group
 
 from Pytre_Core.kee import Kee
 from Pytre_Core.utils import detect_encoding, log as _log, secret_fingerprint, setup_standalone_logging
-
 
 _HASHER = PasswordHasher()
 _DUMMY_HASH = _HASHER.hash(secrets.token_urlsafe(32))
@@ -343,7 +342,7 @@ class Users:
             raise ValueError(f"Unable to detect encoding for: {filepath}")
 
         # process import file
-        with open(filepath, mode="r", encoding=encoding) as csv_file:
+        with open(filepath, encoding=encoding) as csv_file:
             csv_reader = csv.DictReader(csv_file, delimiter=delimiter, quotechar=quotechar)
 
             # csv fieldnames standardization
@@ -802,7 +801,7 @@ class User:
 
         self._pwd_hash = password_hash
 
-        changed_at = datetime.now(timezone.utc)
+        changed_at = datetime.now(UTC)
         self._pwd_changed_at = changed_at.replace(microsecond=0)  # match JWT "iat" encoding as integer epoch second
 
     @property

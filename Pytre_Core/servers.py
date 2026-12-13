@@ -13,7 +13,6 @@ from pykeepass.group import Group
 from Pytre_Core.kee import Kee
 from Pytre_Core.utils import detect_encoding, log as _log, secret_fingerprint
 
-
 DEFAULT_PORT = "1433"  # port, as a string not an int, of a server that has none
 DEFAULT_MAX_CONCURRENCY = 30  # see Server.max_concurrency
 
@@ -211,7 +210,7 @@ class Servers:
             raise ValueError(f"Unable to detect encoding for: {filepath}")
 
         # process import file
-        with open(filepath, mode="r", encoding=encoding) as csv_file:
+        with open(filepath, encoding=encoding) as csv_file:
             csv_reader = csv.DictReader(csv_file, delimiter=delimiter, quotechar=quotechar)
 
             # csv fieldnames standardization

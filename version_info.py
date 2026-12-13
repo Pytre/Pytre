@@ -10,7 +10,7 @@ from PyInstaller.utils.win32.versioninfo import (
     VSVersionInfo,
 )
 
-from Pytre_Core.about import APP_NAME, AppVersion, AUTHOR, COPYRIGHT_YEAR, LICENSE_NAME
+from Pytre_Core.about import APP_NAME, AUTHOR, COPYRIGHT_YEAR, LICENSE_NAME, AppVersion
 
 VS_FF_PRERELEASE = 0x2
 

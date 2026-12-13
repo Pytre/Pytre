@@ -4,12 +4,12 @@ Tests for Pytre/sql_query/converter.py
 Tests for SQL type conversions (to_cmd, to_display, from_result)
 """
 
-import pytest
 from datetime import date, datetime
 from decimal import Decimal
 
-from Pytre_Core.sql_query.converter import SqlTypeConverter
+import pytest
 
+from Pytre_Core.sql_query.converter import SqlTypeConverter
 
 # ================================================================================
 # Fixtures

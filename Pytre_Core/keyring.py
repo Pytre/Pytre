@@ -1,8 +1,9 @@
+import logging
+from enum import Enum
+
 import keyring
 import keyring.errors
-import logging
 from cryptography.fernet import Fernet
-from enum import Enum
 
 from Pytre_Core.utils import log as _log
 

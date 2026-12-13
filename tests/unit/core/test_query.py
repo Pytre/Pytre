@@ -2,17 +2,17 @@
 Tests for Pytre/sql_query/query.py
 """
 
-import pytest
 from typing import cast
 from unittest.mock import Mock
 
-from Pytre_Core.context import AppContext, AppMode, UserContext
-from Pytre_Core.remotes import Remote, RemoteServer
-from Pytre_Core.user_prefs import DisplayFormat
-from Pytre_Core.sql_query.query import Query
-from Pytre_Core.remote_address import RemoteAddress
-from Pytre_Core.sql_query.execute_config import RemoteExecuteCfg
+import pytest
 
+from Pytre_Core.context import AppContext, AppMode, UserContext
+from Pytre_Core.remote_address import RemoteAddress
+from Pytre_Core.remotes import Remote, RemoteServer
+from Pytre_Core.sql_query.execute_config import RemoteExecuteCfg
+from Pytre_Core.sql_query.query import Query
+from Pytre_Core.user_prefs import DisplayFormat
 
 # ================================================================================
 # Fixtures

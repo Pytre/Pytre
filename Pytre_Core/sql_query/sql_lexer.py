@@ -228,7 +228,7 @@ if __name__ == "__main__":
             break
 
     if filename:
-        with open(filename, "r", encoding="utf-8") as file:
+        with open(filename, encoding="utf-8") as file:
             sql_text = "\n".join(file.readlines())
 
         my_lexer = SqlLexer(sql_text)

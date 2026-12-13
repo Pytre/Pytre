@@ -4,13 +4,12 @@ Tests for Pytre_Core/sql_query/query_drivers_client.py
 
 from unittest.mock import Mock, patch
 
-import pymssql
 import psycopg2
+import pymssql
 import pytest
 
 from Pytre_Core.servers import Server, ServerType
 from Pytre_Core.sql_query.query_drivers_client import APP_ID, ServerConnectionError, get_connection
-
 
 # ================================================================================
 # get_connection / _conn_mssql / _conn_postgre

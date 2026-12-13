@@ -16,19 +16,19 @@ from contextlib import contextmanager
 from typing import cast
 from urllib.parse import parse_qs, urlparse
 
-from fastapi import FastAPI
 import httpx2
 import jwt
 import pytest
 from authlib.integrations.httpx_client import AsyncOAuth2Client
-from fastapi.testclient import TestClient
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
 from Pytre_Core.oidc_providers import OidcProvider
 from Pytre_Core.users import AuthType, User
-from Pytre_Server.server_state import PASSWORD_MAX_CONCURRENT_CHECKS, ServerResources
 from Pytre_Server.routes.client_auth import session_tokens
+from Pytre_Server.server_state import PASSWORD_MAX_CONCURRENT_CHECKS, ServerResources
 from Pytre_Server.sessions import RevokeReason, Session
 from tests.integration.conftest import TEST_BASE_URL
 

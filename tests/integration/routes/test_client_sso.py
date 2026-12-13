@@ -11,9 +11,8 @@ short-lived one-time code, which the client then exchanges via POST /login/sso/t
 """
 
 import logging
-from urllib.parse import parse_qs, unquote, urlparse
-
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, unquote, urlparse
 
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 

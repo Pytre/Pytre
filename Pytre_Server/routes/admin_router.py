@@ -3,8 +3,6 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from Pytre_Core.about import AppImage
 from Pytre_Core.app_folders import get_resources_folder
-
-from Pytre_Server.templating import templates
 from Pytre_Server.routes.admin_auth import require_admin_session, router as admin_auth_router
 from Pytre_Server.routes.admin_logs import router as admin_logs_router
 from Pytre_Server.routes.admin_master_key import router as admin_master_key_router
@@ -15,7 +13,7 @@ from Pytre_Server.routes.admin_sessions import router as admin_sessions_router
 from Pytre_Server.routes.admin_settings import router as admin_settings_router
 from Pytre_Server.routes.admin_sso import router as admin_sso_router
 from Pytre_Server.routes.admin_users import router as admin_users_router
-
+from Pytre_Server.templating import templates
 
 # define a protected router : depends on require_admin_session
 protected_router = APIRouter(dependencies=[Depends(require_admin_session)])

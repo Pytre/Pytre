@@ -5,19 +5,19 @@ REGRESSION TESTS:
 - Binary file mode for encryption/decryption (CRITICAL SECURITY FIX)
 """
 
-import pytest
 from pathlib import Path
+
+import pytest
 from cryptography.fernet import Fernet, InvalidToken
 
 from Pytre_Core.credentials import (
     create_key_and_export,
-    retrieve_key,
     crypt_to_file,
-    decrypt_from_file,
     crypted_file_pwd_change,
     crypted_file_pwd_get,
+    decrypt_from_file,
+    retrieve_key,
 )
-
 
 # ================================================================================
 # REGRESSION TESTS - Binary File Mode

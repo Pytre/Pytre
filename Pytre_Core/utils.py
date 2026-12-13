@@ -7,7 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 LOGGER_ROOT_NAME = "Pytre"
 
 _FINGERPRINT_KEY = secrets.token_bytes(32)  # drawn at startup: a fingerprint can't be checked outside this process
@@ -146,7 +145,7 @@ def _linux_file_manager() -> str:
     if not desktop_file:
         return ""
 
-    with open(desktop_file, "r", encoding="utf-8") as f:
+    with open(desktop_file, encoding="utf-8") as f:
         line: str
         for line in f:
             if line.startswith("Exec="):
@@ -171,7 +170,7 @@ def detect_encoding(filepath: str | Path, encoding: str | None = None, sample_si
     # Test encoding on file sample
     for tested_encoding in encodings:
         try:
-            with open(filepath, "r", encoding=tested_encoding, newline="") as f:
+            with open(filepath, encoding=tested_encoding, newline="") as f:
                 f.read(sample_size_mb * 1024 * 1024)
             return tested_encoding
         except UnicodeDecodeError:

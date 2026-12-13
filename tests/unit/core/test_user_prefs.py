@@ -8,9 +8,9 @@ REGRESSION TESTS:
 import dataclasses
 import json
 import logging
+from pathlib import Path
 
 import pytest
-from pathlib import Path
 
 from Pytre_Core.about import AppStage, AppVersion
 from Pytre_Core.app_folders import get_config_folder
@@ -21,9 +21,9 @@ from Pytre_Core.user_prefs import (
     DEFAULT_CSV_QUOTECHAR,
     DEFAULT_DATE_FORMAT,
     DEFAULT_DECIMAL_SEPARATOR,
+    SETTINGS_FILENAME,
     CsvFormat,
     DisplayFormat,
-    SETTINGS_FILENAME,
     PrefEnum,
     UserPrefs,
     WindowState,
@@ -196,7 +196,7 @@ def test_save_creates_json_file(tmp_path, monkeypatch):
     assert test_file.exists()
 
     # Read and verify content
-    with open(test_file, "r", encoding="utf-8") as f:
+    with open(test_file, encoding="utf-8") as f:
         data = json.load(f)
 
     assert data["last_server"] == "MY_SERVER"
@@ -281,7 +281,7 @@ def test_set_with_save_true_saves_to_file(tmp_path, monkeypatch):
     assert test_file.exists()
 
     # Verify content
-    with open(test_file, "r", encoding="utf-8") as f:
+    with open(test_file, encoding="utf-8") as f:
         data = json.load(f)
 
     assert data["last_server"] == "AUTO_SAVED"

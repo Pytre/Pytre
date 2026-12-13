@@ -1,11 +1,12 @@
 import re
 from collections.abc import Callable
 from datetime import datetime
+
 from dateutil.relativedelta import relativedelta
 
+from Pytre_Core.sql_query.converter import SqlTypeConverter
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import User
-from Pytre_Core.sql_query.converter import SqlTypeConverter
 
 # Patterns for parsing SQL parameters when SqlParam is initializated
 VAR_NAME_PATTERN = re.compile(r"^@!?[\d\w#_\$@]+")

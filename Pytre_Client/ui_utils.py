@@ -1,7 +1,7 @@
 import sys
 import tkinter as tk
 from collections.abc import Callable, Sequence
-from tkinter import ttk, font
+from tkinter import font, ttk
 
 
 def ui_center(tk_window: tk.Tk | tk.Toplevel, tk_parent: tk.Tk | tk.Toplevel | None = None) -> None:

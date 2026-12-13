@@ -5,17 +5,17 @@ Basic tests for central logging infrastructure.
 Full integration tests skipped due to SQLite/threading complexity.
 """
 
-import pytest
+import contextlib
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+import sqlite3
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
-import sqlite3
-import contextlib
 
-from Pytre_Core.logs_central import CentralLogs, CENTRAL_DB, LATEST_VERSION, SERVER_DB, ExecutionLogEntry, ServerDriven
+import pytest
 
+from Pytre_Core.logs_central import CENTRAL_DB, LATEST_VERSION, SERVER_DB, CentralLogs, ExecutionLogEntry, ServerDriven
 
 # ================================================================================
 # Fixtures
@@ -735,7 +735,7 @@ def test_stop_sync_returns_true_if_no_thread_running(central_logs):
 @pytest.mark.unit
 def test_stop_sync_joins_running_thread(central_logs):
     """stop_sync should set the stop_event and join the running thread"""
-    from threading import Thread, Event
+    from threading import Event, Thread
 
     done = Event()
 
@@ -771,7 +771,7 @@ def test_stop_calls_on_stopped_when_no_thread_was_running(central_logs, monkeypa
 def test_stop_calls_on_stopped_exactly_once_after_successfully_joining_a_running_thread(central_logs, monkeypatch):
     """Regression: _on_stopped() must fire once the running thread is confirmed joined, not
     only when it was already idle - and it must never fire twice."""
-    from threading import Thread, Event
+    from threading import Event, Thread
 
     done = Event()
 
@@ -794,7 +794,7 @@ def test_stop_calls_on_stopped_exactly_once_after_successfully_joining_a_running
 def test_stop_does_not_call_on_stopped_if_the_thread_fails_to_join(central_logs, monkeypatch):
     """A thread still alive after the join timeout isn't confirmed stopped - _on_stopped()
     must not run, since the subclass cleanup (e.g. temp files) may still be in use."""
-    from threading import Thread, Event
+    from threading import Event, Thread
 
     block = Event()
 
@@ -1083,8 +1083,8 @@ def _write_lock(client_driven, **times: str) -> None:
 @pytest.mark.parametrize(
     ("age", "zone", "broken"),
     [
-        (timedelta(seconds=10), timezone.utc, False),
-        (timedelta(hours=1), timezone.utc, True),
+        (timedelta(seconds=10), UTC, False),
+        (timedelta(hours=1), UTC, True),
         (timedelta(seconds=10), timezone(timedelta(hours=5)), False),
         (timedelta(hours=1), timezone(timedelta(hours=-5)), True),
     ],
@@ -1092,7 +1092,7 @@ def _write_lock(client_driven, **times: str) -> None:
 )
 def test_break_stale_lock_compares_times_written_with_a_time_zone(client_driven, age, zone, broken):
     """Moments are compared, whatever the time zone they were written in: a computer elsewhere shares the lock"""
-    heartbeat = (datetime.now(timezone.utc) - age).astimezone(zone).isoformat()
+    heartbeat = (datetime.now(UTC) - age).astimezone(zone).isoformat()
     _write_lock(client_driven, acquired=heartbeat, last_heartbeat=heartbeat)
 
     assert client_driven.break_stale_lock() is True
@@ -1114,7 +1114,7 @@ def test_break_stale_lock_breaks_a_lock_without_any_time(client_driven, times):
 
 @pytest.mark.unit
 def test_break_stale_lock_falls_back_to_the_acquisition_time_without_heartbeat(client_driven):
-    _write_lock(client_driven, last_heartbeat="", acquired=datetime.now(timezone.utc).isoformat())
+    _write_lock(client_driven, last_heartbeat="", acquired=datetime.now(UTC).isoformat())
 
     assert client_driven.break_stale_lock() is True
 

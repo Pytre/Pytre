@@ -13,7 +13,7 @@ behavior a mock would only echo.
 
 import logging
 import shutil
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import ANY, AsyncMock, Mock
 
@@ -112,7 +112,7 @@ def _resources(**kwargs) -> ServerResources:
 
 
 class _FakeOAuth2Client:
-    def __init__(self, factory: "_FakeOAuth2ClientFactory") -> None:
+    def __init__(self, factory: _FakeOAuth2ClientFactory) -> None:
         self._factory = factory
         self.aclose_called = False
         self.fetch_token_kwargs: dict | None = None
@@ -664,7 +664,7 @@ def test_link_user_links_the_subject_on_first_login(users):
 
 def test_link_user_captures_the_refresh_token_and_verification_time_on_first_login(users):
     _oidc_user(users, "sso_user")
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
 
     linked = link_user(
         users, _provider(), {"sub": "sub-123", "preferred_username": "sso_user"}, refresh_token="rt-abc"
@@ -915,7 +915,7 @@ async def test_verify_still_active_is_a_noop_when_last_verified_is_recent(users,
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(minutes=5),
+            last_verified=datetime.now(UTC) - timedelta(minutes=5),
         ),
     )
 
@@ -933,7 +933,7 @@ async def test_verify_still_active_calls_the_idp_when_overdue(users, oauth_clien
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
 
@@ -958,7 +958,7 @@ async def test_verify_still_active_calls_the_idp_when_never_verified(users, oaut
 async def test_verify_still_active_rotates_refresh_token_and_bumps_last_verified_on_success(
     users, oauth_client_factory
 ):
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     user = _oidc_user(
         users,
         oidc_link=OidcLink(issuer=ISSUER, sub="sub-1", refresh_token="old-rt", last_verified=original_last_verified),
@@ -983,7 +983,7 @@ async def test_verify_still_active_keeps_old_refresh_token_if_idp_omits_one(user
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="old-rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
     oauth_client_factory.result = {}  # no refresh_token key at all, mirrors a real IdP that didn't rotate it
@@ -998,7 +998,7 @@ async def test_verify_still_active_keeps_old_refresh_token_if_idp_omits_one(user
 
 @pytest.mark.anyio
 async def test_verify_still_active_raises_on_invalid_grant_and_does_not_touch_the_link(users, oauth_client_factory):
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     user = _oidc_user(
         users,
         oidc_link=OidcLink(issuer=ISSUER, sub="sub-1", refresh_token="old-rt", last_verified=original_last_verified),
@@ -1016,7 +1016,7 @@ async def test_verify_still_active_raises_on_invalid_grant_and_does_not_touch_th
 
 @pytest.mark.anyio
 async def test_verify_still_active_tolerates_a_network_error_within_the_grace_window(users, oauth_client_factory):
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     user = _oidc_user(
         users,
         oidc_link=OidcLink(issuer=ISSUER, sub="sub-1", refresh_token="rt", last_verified=original_last_verified),
@@ -1039,7 +1039,7 @@ async def test_verify_still_active_rejects_a_network_error_beyond_the_grace_wind
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=25),
+            last_verified=datetime.now(UTC) - timedelta(hours=25),
         ),
     )
     oauth_client_factory.exc = httpx2.ConnectTimeout("boom")
@@ -1080,7 +1080,7 @@ async def test_verify_still_active_rejects_when_provider_is_missing(users, oauth
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
 
@@ -1100,7 +1100,7 @@ async def test_verify_still_active_rejects_when_provider_is_disabled(users, oaut
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=2),
+            last_verified=datetime.now(UTC) - timedelta(hours=2),
         ),
     )
 
@@ -1112,7 +1112,7 @@ async def test_verify_still_active_rejects_when_provider_is_disabled(users, oaut
 
 @pytest.mark.anyio
 async def test_verify_still_active_tolerates_a_discovery_failure_within_the_grace_window(users):
-    original_last_verified = datetime.now(timezone.utc) - timedelta(hours=2)
+    original_last_verified = datetime.now(UTC) - timedelta(hours=2)
     user = _oidc_user(
         users,
         oidc_link=OidcLink(issuer=ISSUER, sub="sub-1", refresh_token="rt", last_verified=original_last_verified),
@@ -1135,7 +1135,7 @@ async def test_verify_still_active_rejects_a_discovery_failure_beyond_the_grace_
             issuer=ISSUER,
             sub="sub-1",
             refresh_token="rt",
-            last_verified=datetime.now(timezone.utc) - timedelta(hours=25),
+            last_verified=datetime.now(UTC) - timedelta(hours=25),
         ),
     )
     resources = _resources(discover_exc=OidcDiscoveryError("unreachable"))

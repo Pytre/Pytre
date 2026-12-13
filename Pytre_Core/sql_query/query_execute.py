@@ -1,23 +1,22 @@
 import csv
 from datetime import datetime
-from pathlib import Path
-from multiprocessing import Queue, Event as proc_get_event
+from multiprocessing import Event as proc_get_event, Queue
 from multiprocessing.synchronize import Event as ProcEvent
+from pathlib import Path
 from typing import Any
 
-from Pytre_Core import users, logs_user
+from Pytre_Core import logs_user, users
 from Pytre_Core.context import AppContext, UserContext
 from Pytre_Core.remote_http import RemoteError, RemoteRequestError, RemoteStopped
 from Pytre_Core.remote_job import RemoteCursor
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.servers import Server
+from Pytre_Core.sql_query.converter import SqlTypeConverter
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
-from Pytre_Core.sql_query.converter import SqlTypeConverter
 from Pytre_Core.sql_query.log_utils import _STANDALONE_BROADCAST_LOGGER
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.query_drivers_client import ServerConnectionError, LocalCursor, DriverErrors, get_connection
-
+from Pytre_Core.sql_query.query_drivers_client import DriverErrors, LocalCursor, ServerConnectionError, get_connection
 
 Cursor = RemoteCursor | LocalCursor
 
@@ -97,10 +96,10 @@ class QueryExecute:
 
     def _broadcast_operational_error(self, err: ServerConnectionError):
         """Broadcasts an operational error"""
-        err_msg = str("=") * 50 + "\n" + str(err)
+        err_msg = "=" * 50 + "\n" + str(err)
         if not err_msg[-1] == "\n":
             err_msg += "\n"
-        err_msg += str("=") * 50
+        err_msg += "=" * 50
         self._broadcast(err_msg)
 
     # ------------------------------------------------------------------------------------------
@@ -254,12 +253,12 @@ class QueryExecute:
         # notify end result
         elapsed_time = (ending_date - starting_date).total_seconds()
         self._broadcast(
-            str("=") * 50
-            + "\nLigne(s) extraite(s) : {:,}".format(rows_count).replace(",", " ")
+            "=" * 50
+            + f"\nLigne(s) extraite(s) : {rows_count:,}".replace(",", " ")
             + f"\nDébut : {starting_date.strftime(self.print_date_format)}"
             + f"\nFin : {ending_date.strftime(self.print_date_format)}"
             + f"\nDurée : {int(elapsed_time) // 60:02d}:{int(elapsed_time) % 60:02d}"
-            + f"\n{str('=') * 50}"
+            + f"\n{'=' * 50}"
         )
 
     # ------------------------------------------------------------------------------------------
@@ -363,9 +362,7 @@ class QueryExecute:
 
                 # flush buffer if full
                 if (row_num + 1) % buffer_max_size == 0:
-                    self._broadcast(
-                        self._time_log() + " - Ecriture ligne : {:,}...".format(row_num + 1).replace(",", " ")
-                    )
+                    self._broadcast(self._time_log() + f" - Ecriture ligne : {row_num + 1:,}...".replace(",", " "))
                     csv_writer.writerows(buffer)
                     buffer.clear()
 

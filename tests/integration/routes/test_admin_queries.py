@@ -7,7 +7,7 @@ here writes .sql files), so `admin_client` (no per-test isolation needed) is use
 import logging
 import re
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -264,11 +264,11 @@ def test_query_edit_form_unknown_file_id_redirects_to_list_with_error(admin_clie
 
 
 def _future_ts(hours: int = 24) -> int:
-    return int((datetime.now(timezone.utc) + timedelta(hours=hours)).timestamp())
+    return int((datetime.now(UTC) + timedelta(hours=hours)).timestamp())
 
 
 def _past_ts(hours: int = 24) -> int:
-    return int((datetime.now(timezone.utc) - timedelta(hours=hours)).timestamp())
+    return int((datetime.now(UTC) - timedelta(hours=hours)).timestamp())
 
 
 def test_ignore_hash_set_then_reflected_in_list_and_form(admin_client):
@@ -300,7 +300,7 @@ def test_ignore_hash_set_persists_a_brand_new_exemption(admin_client):
     admin_client.post(f"/admin/queries/{TEST_QUERY_ID}/ignore-hash", data={"until_ts": str(until_ts)})
 
     stored = admin_client.app.state.server.resources.ignore_hash_until[TEST_QUERY_ID]
-    assert stored == datetime.fromtimestamp(until_ts, tz=timezone.utc)
+    assert stored == datetime.fromtimestamp(until_ts, tz=UTC)
 
 
 def test_ignore_hash_set_is_logged_with_the_admin_username(admin_client, caplog):
@@ -314,7 +314,7 @@ def test_ignore_hash_set_is_logged_with_the_admin_username(admin_client, caplog)
     assert record.message.startswith(
         f"Hash-check exemption for '{TEST_QUERY_ID}' set by admin '{TEST_USERNAME}' from {TESTCLIENT_HOST}: "
     )
-    until = datetime.fromtimestamp(until_ts, tz=timezone.utc).isoformat()
+    until = datetime.fromtimestamp(until_ts, tz=UTC).isoformat()
     assert audit_fields(record)["changes"] == {"ignore_hash_until": [None, until]}
     assert audit_fields(record)["target"] == TEST_QUERY_ID
 

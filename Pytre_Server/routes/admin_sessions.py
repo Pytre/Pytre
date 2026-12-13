@@ -17,7 +17,6 @@ from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.sessions import RevokeReason, Session
 from Pytre_Server.templating import templates
 
-
 router = APIRouter(prefix="/sessions")
 
 

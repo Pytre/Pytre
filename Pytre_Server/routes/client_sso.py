@@ -19,12 +19,10 @@ from pydantic import BaseModel
 
 from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.utils import log as _log
-
 from Pytre_Server.audit import audit
 from Pytre_Server.oidc import OidcLoginError, handle_callback, start_login
 from Pytre_Server.routes.client_auth import session_tokens
 from Pytre_Server.server_state import ServerState, SsoFlow, client_host, get_server_state
-
 
 router = APIRouter(prefix="/login/sso")
 

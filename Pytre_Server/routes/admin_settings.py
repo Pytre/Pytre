@@ -18,13 +18,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from Pytre_Core.settings import Settings
-
 from Pytre_Server.audit import audit, changes_between
 from Pytre_Server.oidc import CALLBACK_PATH
 from Pytre_Server.routes.admin_auth import is_loopback, require_local_connection
 from Pytre_Server.server_state import ServerState, client_host, get_server_state
 from Pytre_Server.templating import templates
-
 
 router = APIRouter(prefix="/settings")
 

@@ -19,13 +19,13 @@ from typing import Any
 
 from Pytre_Core.local_channel_protocol import (
     CLIENT_TIMEOUT_SECS,
-    SignInErrorCode,
     ChannelListener,
     ClientConnection,
     LocalChannelError,
     LocalChannelFatalError,
-    SessionTokens,
     LocalSignInError,
+    SessionTokens,
+    SignInErrorCode,
     channel_name,
     encode_message,
     is_supported_request,
@@ -52,9 +52,9 @@ def _unsupported_listener(name: str) -> ChannelListener:
 
 
 if sys.platform == "win32":
-    from Pytre_Core.local_channel_windows import exchange, WindowsListener as PlatformListener
+    from Pytre_Core.local_channel_windows import WindowsListener as PlatformListener, exchange
 elif sys.platform.startswith("linux"):
-    from Pytre_Core.local_channel_linux import exchange, LinuxListener as PlatformListener
+    from Pytre_Core.local_channel_linux import LinuxListener as PlatformListener, exchange
 else:  # not supported: the module still imports, the client and the server raise once used
     exchange = _unsupported_exchange
     PlatformListener = _unsupported_listener

@@ -13,7 +13,6 @@ from typing import Self
 from Pytre_Core.app_folders import get_install_folder
 from Pytre_Core.utils import detect_encoding, log as _log
 
-
 POLICY_FILE: str = "Pytre.policy.json"  # enterprise policy, next to the executable
 
 
@@ -53,7 +52,7 @@ class _Policy(IntEnum):
             if not encoding:
                 raise ValueError("unknown encoding")
 
-            with open(file_src, mode="r", encoding=encoding) as f:
+            with open(file_src, encoding=encoding) as f:
                 json_dict = json.load(f)
 
             if not isinstance(json_dict, dict):

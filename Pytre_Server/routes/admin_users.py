@@ -340,7 +340,7 @@ async def user_session_revoke(
         url = f"/admin/users/{user.uuid}/edit?error=Session+no+longer+active"
         return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
 
-    msg = f"Session {session.short_id} of {user.username!r} revoked"
+    msg = f"Session {session.short_id} of {user.username!r} revoked by admin {admin_username!r}"
     audit("user.session.revoke", client_host(request), msg, actor=admin_username, target=user.username)
 
     url = f"/admin/users/{user.uuid}/edit?msg=Session+revoked"
@@ -361,7 +361,7 @@ async def user_sessions_revoke(
 
     sids = await state.resources.sessions.revoke_user_sessions(user.username, RevokeReason.ADMIN)
 
-    msg = f"{len(sids)} session(s) of {user.username!r} revoked"
+    msg = f"{len(sids)} session(s) of {user.username!r} revoked by admin {admin_username!r}"
     audit("user.session.revoke_all", client_host(request), msg, actor=admin_username, target=user.username)
 
     url = f"/admin/users/{user.uuid}/edit?msg={len(sids)}+session(s)+revoked"

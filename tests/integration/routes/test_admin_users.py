@@ -957,6 +957,7 @@ def test_revoke_one_session_of_a_user(isolated_admin_client, caplog):
     assert _is_active(isolated_admin_client, kept.sid)
     [record] = [r for r in audit_records(caplog) if audit_fields(r)["event"] == "user.session.revoke"]
     assert audit_fields(record)["target"] == "carol"
+    assert record.getMessage().startswith(f"Session {lost.short_id} of 'carol' revoked by admin '{TEST_USERNAME}'")
 
 
 def test_revoking_a_session_of_another_user_is_refused(isolated_admin_client):
@@ -981,7 +982,9 @@ def test_revoke_every_session_of_a_user(isolated_admin_client, caplog):
     assert "2 session(s) revoked" in response.text
     assert not any(_is_active(isolated_admin_client, session.sid) for session in sessions)
     assert _is_active(isolated_admin_client, bob_session.sid)
-    assert "user.session.revoke_all" in [audit_fields(r)["event"] for r in audit_records(caplog)]
+    [record] = [r for r in audit_records(caplog) if audit_fields(r)["event"] == "user.session.revoke_all"]
+    assert audit_fields(record)["actor"] == TEST_USERNAME
+    assert record.getMessage().startswith(f"2 session(s) of 'carol' revoked by admin '{TEST_USERNAME}'")
 
 
 def test_delete_user_revokes_their_sessions(isolated_admin_client):

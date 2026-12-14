@@ -91,7 +91,7 @@ async def sessions_revoke(
         if not await registry.revoke_session(session.sid, RevokeReason.ADMIN):
             continue
         nb_revoked += 1
-        msg = f"Session {session.short_id} of {session.username!r} revoked"
+        msg = f"Session {session.short_id} of {session.username!r} revoked by admin {admin_username!r}"
         audit("user.session.revoke", client_host(request), msg, actor=admin_username, target=session.username)
 
     url = f"/admin/sessions?msg={nb_revoked}+session(s)+revoked"

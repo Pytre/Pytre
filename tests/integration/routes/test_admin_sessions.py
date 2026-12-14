@@ -151,6 +151,7 @@ def test_revoke_the_selected_sessions(isolated_admin_client, caplog):
     records = [r for r in audit_records(caplog) if audit_fields(r)["event"] == "user.session.revoke"]
     assert sorted(audit_fields(r)["target"] for r in records) == sorted([TEST_USERNAME, "bob"])
     assert all(audit_fields(r)["actor"] == TEST_USERNAME for r in records)
+    assert all(f"revoked by admin '{TEST_USERNAME}'" in r.getMessage() for r in records)
 
 
 def test_revoke_skips_a_session_already_revoked_or_unknown(isolated_admin_client, caplog):

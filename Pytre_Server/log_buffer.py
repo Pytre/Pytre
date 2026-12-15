@@ -195,7 +195,7 @@ def setup_log_buffer(
     ignored - the buffer keeps whatever size it was first created with in this process).
     Otherwise creates, attaches, and returns a new one, prefilled from `log_file` if there is one.
 
-    Must be idempotent: create_app() calls this unconditionally on every call, and tests build a
+    Must be idempotent: create_app() calls this when given no buffer, and tests build a
     fresh app per test function - a non-idempotent attach would leave one more handler on the shared,
     process-global logger per test, forever (handlers are never garbage collected once attached)."""
     logger = logging.getLogger(LOGGER_ROOT_NAME)

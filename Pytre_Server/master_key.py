@@ -18,7 +18,7 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 
 
 def _terminal_available() -> bool:
-    """Whether someone can answer in the terminal: not the case for a service, or with the input redirected"""
+    """Whether someone can answer in the terminal: not the case with the input redirected, e.g. by a wrapper"""
     return sys.stdin is not None and sys.stdin.isatty()
 
 
@@ -51,15 +51,15 @@ def clear_terminal(confirm: bool = True):
         subprocess.run(["clear"])
 
 
-def get_master_key_interactive() -> str | None:
-    """Return the master password if already stored. If not then prompts, using the terminal,
-    for a master password. Stores it and returns the chosen value or None if the admin cancelled, or if there's no
-    terminal to ask in (e.g. running as a service)."""
+def get_master_key_interactive(ask: bool = True) -> str | None:
+    """Return the master password if already stored. If not then prompts, using the terminal, for a master password.
+    Stores it and returns the chosen value or None if the admin cancelled, or if it can't ask: `ask` false,
+    for a Windows service whose console no one sees, or no terminal (input redirected)."""
     value: str | None = get_master_key()
     if value:
         return value
 
-    if not _terminal_available():
+    if not ask or not _terminal_available():
         _log_no_master_key_to_ask()
         return None
 

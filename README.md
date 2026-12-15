@@ -52,7 +52,7 @@ Windows builds are published on the [Releases](https://github.com/Pytre/Pytre/re
     - `Pytre_Client_<version>.zip`: the client as a folder, which starts faster
     - `Pytre_Client_<version>.msi`: the same folder as a Windows installer (stable releases only), with a policy file turning off updates and plain HTTP to remotes
 - server build
-    - `Pytre_Server_<version>.exe`: the server as a single portable executable (console application with no automatic updates)
+    - `Pytre_Server_<version>.exe`: the server as a single portable executable, run in a terminal or as a Windows service (see [Running as a service](docs/server.md#running-as-a-service)), with no automatic updates
 
 The executables and the zip need no installation: run the executable, or extract the zip in a folder you can write to and run `Pytre_Client.exe` inside it. The client executable and the zip update themselves, unless an [enterprise policy](docs/deployment.md#enterprise-policy) turns updates off. As they are not signed, Windows SmartScreen may show a warning on first launch (*More info > Run anyway*). The MSI is meant for managed deployments, see [Enterprise deployment](docs/deployment.md).
 

@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 import Pytre_Core.kee as kee_module
 from Pytre_Core.local_channel import LocalChannelServer, request_local_session
 from Pytre_Core.local_channel_protocol import LocalChannelError, LocalChannelUnavailableError, LocalSignInRefusedError
+from Pytre_Core.utils import LOGGER_ROOT_NAME
 from Pytre_Server.app import create_app
+from Pytre_Server.log_buffer import LogBufferHandler
 from tests.integration.conftest import TEST_DB_PASSWORD, TEST_DB_PATH
 
 channel_supported = pytest.mark.skipif(
@@ -42,6 +44,23 @@ def test_create_app_logs_the_settings_database_used(caplog):
     [told] = messages(caplog, f"Settings database used: {TEST_DB_PATH}")
     assert told.levelno == logging.INFO
     assert messages(caplog, "Server started") == []  # not started yet: see _lifespan()
+
+
+def test_create_app_uses_the_log_buffer_given(pristine_pytre_logger):
+    """The one set up by main() with the options, loaded from the log file: the web admin shows its logs"""
+    log_buffer = LogBufferHandler(max_bytes=10_000)
+
+    app = create_app(master_key=TEST_DB_PASSWORD, log_buffer=log_buffer)
+
+    assert app.state.server.resources.log_buffer is log_buffer
+    assert not any(isinstance(h, LogBufferHandler) for h in logging.getLogger(LOGGER_ROOT_NAME).handlers)
+
+
+def test_create_app_sets_up_a_log_buffer_without_one_given(pristine_pytre_logger):
+    app = create_app(master_key=TEST_DB_PASSWORD)
+
+    [log_buffer] = [h for h in logging.getLogger(LOGGER_ROOT_NAME).handlers if isinstance(h, LogBufferHandler)]
+    assert app.state.server.resources.log_buffer is log_buffer
 
 
 def test_server_started_is_logged_once_the_startup_is_done(caplog):

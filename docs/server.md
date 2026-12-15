@@ -10,12 +10,44 @@ The result batches are compressed in zstd for the clients that support it, with 
 
 ## Running as a service
 
-`Pytre_Server.exe` is a console application. To start it with the machine, on Windows run it through a service wrapper (e.g. NSSM or WinSW) or a task of the Task Scheduler started at system startup, with its password stored and no time limit. On Linux, use a systemd unit.
+On Windows, `Pytre_Server.exe` runs as a service with `--service`, see [On Windows](#on-windows). On Linux, use a systemd unit.
 
 - Run it under a dedicated account rather than SYSTEM. This account needs write access to the folder of the executable, which holds the settings database (`Pytre.db`) and the client sessions (`Pytre_Sessions.db`). It also needs read access to the queries folder, and write access to the folder of the query execution logs.
-- The master password is read from the system keyring of the account running the server. Store it as this account once, before the first start, e.g. on Windows: `runas /user:DOMAIN\Pytre "C:\Pytre\Pytre_Server.exe --set-master-key"`. A server started without a stored master password, and with no terminal to ask for it in, stops and writes the reason in its logs.
-- Give `--log-file` and `--audit-file` absolute paths: a relative path is relative to the working directory, which the service wrapper or the task chooses.
-- Run from the sources (`python -m Pytre_Server`), the server looks for its settings database in the working directory rather than next to an executable: set it in the service (`AppDirectory` with NSSM, *Start in* for a task, `WorkingDirectory=` with systemd), otherwise the server creates a new, empty settings database there. The settings database used is written in the logs at startup.
+- The master password is read from the system keyring of the account running the server. Store it as this account once, before the first start, e.g. on Windows: `runas /user:DOMAIN\Pytre "C:\Pytre\Pytre_Server.exe --set-master-key"`. A server started without a stored master password, and with no terminal to ask for it in, doesn't start and writes the reason in its logs.
+- Give `--log-file` and `--audit-file` absolute paths. A relative path is relative to the working directory: the folder of the executable for a Windows service, the one the task or the unit chooses otherwise. Without `--log-file`, a Windows service only writes its errors, to the Event Log.
+- Run from the sources (`python -m Pytre_Server`), the server looks for its settings database in the working directory rather than next to an executable: set it (*Start in* for a task, `WorkingDirectory=` with systemd), otherwise the server creates a new, empty settings database there. The settings database used is written in the logs at startup. `--service` is only for `Pytre_Server.exe`.
+
+### On Windows
+
+Store the master password as the account of the service (see above), then create the service in an administrator prompt. In PowerShell, type `sc.exe`: `sc` alone is another command there. Each `=` is followed by a space.
+
+```bat
+sc.exe create Pytre_Server binPath= "C:\Pytre\Pytre_Server.exe --service --port 8000 --log-file C:\Pytre\Logs\server.log" start= delayed-auto obj= DOMAIN\Pytre
+sc.exe description Pytre_Server "Pytre server: runs the queries of the clients, web administration at /admin"
+sc.exe failure Pytre_Server reset= 86400 actions= restart/60000
+sc.exe failureflag Pytre_Server 1
+```
+
+- `binPath` holds the options of the server after `--service`, see [Server options](#server-options).
+- `start= delayed-auto` starts it shortly after the machine, once the network and the domain are available.
+- Enter the password of the account in *Services* (`services.msc`), *Log On* tab, rather than with `password=` in the command, which would stay in the history of the prompt. *Services* also grants the account the right to log on as a service.
+- `sc.exe failure` and `sc.exe failureflag` restart the service a minute after it stopped by itself or didn't start. The count of failures is reset after a day.
+
+Then declare the source of its events once, in an administrator Windows PowerShell (`New-EventLog` isn't in PowerShell 7). Without it, the events are still written, but the Event Viewer shows an unrelated description for each one, such as *Incorrect function*, their message only in the *Details* tab:
+
+```powershell
+New-EventLog -LogName Application -Source Pytre_Server
+```
+
+Start it with `sc.exe start Pytre_Server` or from *Services*. Started from a terminal, `--service` stops with an error: only the service manager can start it.
+
+The service writes to the Application log, source `Pytre_Server`: its start (event 1), its stop (event 2) and every error (event 3), such as no stored master password or a port already in use. The other logs only go to `--log-file`. When it stopped on its own, `sc.exe query Pytre_Server` shows `WIN32_EXIT_CODE` `1066` and `SERVICE_EXIT_CODE` `1` if the server didn't start, `2` if it stopped after starting.
+
+A stop gives the requests in progress 10 seconds at most to finish, then stops the queries still running.
+
+To remove the service, stop it and run `sc.exe delete Pytre_Server`, then `Remove-EventLog -Source Pytre_Server`.
+
+Without `--service`, a task of the Task Scheduler started at system startup, with its password stored and no time limit, can run the server too.
 
 ## Network and reverse proxy
 
@@ -59,23 +91,48 @@ The web administration is served at `/admin`, by the same process and on the sam
 
 The same options apply to `Pytre_Server.exe` and `python -m Pytre_Server`, `--help` lists them.
 
+### Network and sign-in
+
 | Option | Default | Description |
 |---|---|---|
 | `--host` | `127.0.0.1` | Address to listen on, `0.0.0.0` for every interface. Keep the default when the reverse proxy runs on the server itself |
 | `--port` | `8000` | Port to listen on |
 | `--forwarded-allow-ips` | `127.0.0.1`, or `$FORWARDED_ALLOW_IPS` | Comma-separated addresses of the reverse proxies whose `X-Forwarded-*` headers are trusted. Never `*` unless the server can only be reached through the proxy |
 | `--local-sign-in` | off | Lets the clients running on the server's machine sign in to the accounts of type `Local`, without any password, see [Local sign-in](security.md#local-sign-in) |
+
+### Queries
+
+| Option | Default | Description |
+|---|---|---|
 | `--batch-size` | `5000` | Rows sent per batch of a query result |
 | `--max-concurrency-per-user` | `4` | Maximum number of requests running at once for each user |
+
+### Logs
+
+| Option | Default | Description |
+|---|---|---|
 | `--log-file` | none | File the logs are written to, also used to refill the web administration logs at startup |
 | `--log-max-mb` | `5` | Size of the log file before it rotates, in MB |
 | `--log-backups` | `1` | Number of rotated log files kept |
 | `--log-buffer-mb` | `5` | Size of the logs kept in memory for the web administration, in MB |
+
+### Audit
+
+| Option | Default | Description |
+|---|---|---|
 | `--audit-file` | none | File the audit events (sign-ins, administration changes) are written to, one JSON object per line. They are also in the logs |
 | `--audit-max-mb` | `10` | Size of the audit file before it rotates, in MB |
 | `--audit-backups` | `20` | Number of rotated audit files kept |
 
-Maintenance commands, run one at a time without starting the server:
+### Windows service
+
+| Option | Default | Description |
+|---|---|---|
+| `--service` | off | Runs as a Windows service, only when started by the service manager, see [Running as a service](#running-as-a-service) |
+
+### Maintenance commands
+
+Run one at a time, without starting the server:
 
 | Command | Description |
 |---|---|

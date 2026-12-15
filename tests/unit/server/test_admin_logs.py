@@ -9,6 +9,7 @@ HTTP-level tests (page rendering, auth gating, /before pagination) that don't ha
 
 import json
 import logging
+import threading
 from types import SimpleNamespace
 from typing import cast
 
@@ -62,7 +63,9 @@ async def _collect(gen) -> list[dict]:
 
 
 def _fake_state(log_buffer: LogBufferHandler) -> ServerState:
-    return cast(ServerState, SimpleNamespace(resources=SimpleNamespace(log_buffer=log_buffer)))
+    return cast(
+        ServerState, SimpleNamespace(resources=SimpleNamespace(log_buffer=log_buffer, stopping=threading.Event()))
+    )
 
 
 @pytest.mark.unit
@@ -75,7 +78,9 @@ async def test_stream_events_yields_entries_strictly_after_the_given_seq(monkeyp
     log_buffer.emit(_make_record("after-1"))
     log_buffer.emit(_make_record("after-2"))
 
-    events = await _collect(admin_logs._stream_events(log_buffer, _FakeDisconnectRequest(disconnect_after=1), after))
+    events = await _collect(
+        admin_logs._stream_events(log_buffer, threading.Event(), _FakeDisconnectRequest(disconnect_after=1), after)
+    )
 
     assert [e["message"] for e in events] == ["after-1", "after-2"]
 
@@ -88,10 +93,45 @@ async def test_stream_events_stops_once_client_disconnects():
     log_buffer = LogBufferHandler(max_bytes=10_000)
     request = _FakeDisconnectRequest(disconnect_after=1)
 
-    events = await _collect(admin_logs._stream_events(log_buffer, request, after=0))
+    events = await _collect(admin_logs._stream_events(log_buffer, threading.Event(), request, after=0))
 
     assert events == []
     assert request.calls == 2  # one "not yet" check, one "now disconnected" check
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_stream_events_ends_once_the_server_stops_having_sent_the_start_of_the_stop(monkeypatch):
+    """Still connected: the server would wait for the end of the stream before stopping. The stop starts while an
+    entry is being sent, as uvicorn does: the event set, then its message logged at once"""
+    monkeypatch.setattr(admin_logs, "POLL_INTERVAL_SECS", 0.01)
+    log_buffer = LogBufferHandler(max_bytes=10_000)
+    log_buffer.emit(_make_record("before the stop"))
+    stopping = threading.Event()
+    stream = admin_logs._stream_events(log_buffer, stopping, _FakeDisconnectRequest(), after=0)
+
+    first = _parse_event(await anext(stream))  # the stream waits there for the entry to be sent
+    log_buffer.emit(_make_record("Service stop requested"))
+    stopping.set()
+    log_buffer.emit(_make_record("Shutting down"))
+
+    assert first["message"] == "before the stop"
+    assert [e["message"] for e in await _collect(stream)] == ["Service stop requested", "Shutting down"]
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_stream_events_sends_what_is_logged_then_ends_once_the_server_stopped():
+    log_buffer = LogBufferHandler(max_bytes=10_000)
+    log_buffer.emit(_make_record("logged before"))
+    stopping = threading.Event()
+    stopping.set()
+    request = _FakeDisconnectRequest()
+
+    events = await _collect(admin_logs._stream_events(log_buffer, stopping, request, after=0))
+
+    assert [e["message"] for e in events] == ["logged before"]
+    assert request.calls == 1  # a single round
 
 
 @pytest.mark.unit
@@ -100,7 +140,9 @@ async def test_stream_events_stops_immediately_if_already_disconnected():
     log_buffer = LogBufferHandler(max_bytes=10_000)
     log_buffer.emit(_make_record("never sent"))
 
-    events = await _collect(admin_logs._stream_events(log_buffer, _FakeDisconnectRequest(disconnect_after=0), after=0))
+    events = await _collect(
+        admin_logs._stream_events(log_buffer, threading.Event(), _FakeDisconnectRequest(disconnect_after=0), after=0)
+    )
 
     assert events == []
 
@@ -108,7 +150,9 @@ async def test_stream_events_stops_immediately_if_already_disconnected():
 @pytest.mark.unit
 @pytest.mark.anyio
 async def test_stream_events_yields_nothing_when_log_buffer_is_none():
-    events = await _collect(admin_logs._stream_events(None, _FakeDisconnectRequest(disconnect_after=0), after=0))
+    events = await _collect(
+        admin_logs._stream_events(None, threading.Event(), _FakeDisconnectRequest(disconnect_after=0), after=0)
+    )
 
     assert events == []
 
@@ -121,7 +165,9 @@ async def test_stream_events_advances_cursor_so_each_entry_is_sent_only_once(mon
     log_buffer = LogBufferHandler(max_bytes=10_000)
     log_buffer.emit(_make_record("one"))
 
-    events = await _collect(admin_logs._stream_events(log_buffer, _FakeDisconnectRequest(disconnect_after=2), after=0))
+    events = await _collect(
+        admin_logs._stream_events(log_buffer, threading.Event(), _FakeDisconnectRequest(disconnect_after=2), after=0)
+    )
 
     assert [e["message"] for e in events] == ["one"]
 

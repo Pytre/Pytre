@@ -239,6 +239,28 @@ def test_resolve_interactive_without_a_terminal_stops_and_tells_how_to_store_it(
 
 
 @pytest.mark.unit
+def test_resolve_interactive_never_asks_when_told_not_to(fake_keyring, monkeypatch, caplog, terminal_available):
+    """A Windows service has a console no one sees: its input would wait forever"""
+    terminal_available.return_value = True
+    prompt = Mock()
+    monkeypatch.setattr("builtins.input", prompt)
+
+    with caplog.at_level(logging.ERROR):
+        result = get_master_key_interactive(ask=False)
+
+    assert result is None
+    assert not prompt.called
+    assert any("--set-master-key" in r.getMessage() for r in caplog.records if r.levelno == logging.ERROR)
+
+
+@pytest.mark.unit
+def test_resolve_interactive_returns_the_stored_value_even_when_told_not_to_ask(fake_keyring):
+    fake_keyring[(SERVICE, USERNAME)] = "s3cret"
+
+    assert get_master_key_interactive(ask=False) == "s3cret"
+
+
+@pytest.mark.unit
 def test_resolve_interactive_closed_input_stops_and_tells_how_to_store_it(
     fake_keyring, monkeypatch, caplog, mock_subprocess_run
 ):

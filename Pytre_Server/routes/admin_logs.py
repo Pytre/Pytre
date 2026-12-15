@@ -5,6 +5,7 @@ Gated by require_admin_session (see admin_router.py).
 """
 
 import asyncio
+import threading
 from collections.abc import AsyncGenerator
 from typing import Protocol
 
@@ -46,12 +47,15 @@ def logs_page(request: Request, state: ServerState = Depends(get_server_state)) 
 
 
 async def _stream_events(
-    log_buffer: LogBufferHandler | None, http_request: DisconnectAware, after: int
+    log_buffer: LogBufferHandler | None, stopping: threading.Event, http_request: DisconnectAware, after: int
 ) -> AsyncGenerator[str]:
     """SSE tail of new entries past `after`, oldest first - the client prepends each one in turn,
     which naturally keeps the newest-on-top order correct with no client-side sorting needed.
     Each event carries its seq as SSE `id`, sent back by the browser as Last-Event-ID when
     EventSource reconnects on its own - see logs_stream().
+
+    Ends when the browser disconnects, or once `stopping` is set, having sent the entries logged until then, the
+    start of the stop included: the server would otherwise wait for its end before stopping, see UvicornServer.
 
     A standalone function (not nested in the route) so it can be unit-tested directly with a fake
     DisconnectAware - Starlette's TestClient can't drive an HTTP request against a StreamingResponse
@@ -59,12 +63,19 @@ async def _stream_events(
     to the test), so this can't be exercised through a real HTTP round trip in tests."""
     last_seq = after
     while True:
+        stopping_now = stopping.is_set()  # checked before reading the entries: those logged until then are all sent
+
         if await http_request.is_disconnected():
             return
+
         if log_buffer is not None:
             for entry in log_buffer.entries_since(last_seq):
                 yield f"id: {entry.seq}\ndata: {entry.to_json()}\n\n"
                 last_seq = entry.seq
+
+        if stopping_now:
+            return
+
         await asyncio.sleep(POLL_INTERVAL_SECS)
 
 
@@ -79,8 +90,9 @@ async def logs_stream(
     EventSource requests that same URL again but sends the last received seq as Last-Event-ID -
     resuming from `after` instead would replay every entry already shown since the page loaded."""
     start = last_event_id if last_event_id is not None else after
+    resources = state.resources
     return StreamingResponse(
-        _stream_events(state.resources.log_buffer, request, start),
+        _stream_events(resources.log_buffer, resources.stopping, request, start),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

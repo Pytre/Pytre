@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -111,6 +112,7 @@ class ServerResources:
     execution_logs: ServerDriven | None = None
     log_buffer: LogBufferHandler | None = None
     ignore_hash_until: dict[str, datetime] = field(default_factory=dict)  # query_id -> until UTC datetime
+    stopping: threading.Event = field(default_factory=threading.Event, repr=False)  # set once the server stops
 
     oidc_client: OidcClient = field(default_factory=OidcClient)
     oidc_pending: dict[str, _OidcPendingLogin] = field(default_factory=dict, repr=False)

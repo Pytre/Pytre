@@ -2,7 +2,6 @@ import asyncio
 import logging
 import traceback
 from contextlib import asynccontextmanager
-from pathlib import Path
 from urllib.parse import quote_plus
 
 from fastapi import FastAPI, Request, Response, status
@@ -16,8 +15,7 @@ from Pytre_Core.utils import log as _log
 from Pytre_Server.https_required import https_required_middleware
 from Pytre_Server.jobs import ZSTD_AVAILABLE
 from Pytre_Server.local_sign_in import LocalSignIn
-from Pytre_Server.log_buffer import BUFFER_MAX_SIZE_MB, setup_log_buffer
-from Pytre_Server.logs import LOG_BACKUP_COUNT
+from Pytre_Server.log_buffer import LogBufferHandler, setup_log_buffer
 from Pytre_Server.query_catalog import QueryCatalog
 from Pytre_Server.routes.admin_auth import AdminAuthRequired, admin_auth_required_handler, admin_session_middleware
 from Pytre_Server.routes.admin_router import router as admin_router
@@ -100,15 +98,15 @@ def create_app(
     batch_size: int = 5000,
     max_concurrency_per_user: int = 4,
     local_sign_in_port: int | None = None,
-    log_buffer_mb: int = BUFFER_MAX_SIZE_MB,
-    log_backups: int = LOG_BACKUP_COUNT,
-    log_file: Path | str | None = None,
+    log_buffer: LogBufferHandler | None = None,
 ) -> FastAPI:
     """Build and configure the FastAPI app. With `local_sign_in_port`, the port the server listens on, the clients
-    of this machine can sign in to the accounts of type Local through the channel of that port, see LocalSignIn."""
+    of this machine can sign in to the accounts of type Local through the channel of that port, see LocalSignIn.
+    `log_buffer` holds the logs of the web admin: one of the default size, without the log file, if None."""
 
     # setup log_buffer
-    log_buffer = setup_log_buffer(max_mb=log_buffer_mb, backup_count=log_backups, log_file=log_file)
+    if log_buffer is None:
+        log_buffer = setup_log_buffer()
 
     # create app
     app = FastAPI(title="Pytre Server", lifespan=_lifespan)
@@ -174,9 +172,10 @@ if __name__ == "__main__":
 
     log_file = "./Pytre_Server.log"  # specify a file to allow file logging
     setup_file_logging(log_file)
+    log_buffer = setup_log_buffer(log_file=log_file)
 
     master_key = get_master_key_interactive()
     if master_key is None:
         print("Startup cancelled: no master password configured.")
     else:
-        uvicorn.run(create_app(master_key=master_key, log_file=log_file), host="0.0.0.0", port=8000)
+        uvicorn.run(create_app(master_key=master_key, log_buffer=log_buffer), host="0.0.0.0", port=8000)

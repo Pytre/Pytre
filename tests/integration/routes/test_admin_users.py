@@ -933,6 +933,14 @@ def test_edit_user_form_lists_the_active_sessions_of_the_user(isolated_admin_cli
     assert 'id="revoke-sessions-form"' in page
 
 
+def test_user_form_tells_that_every_type_can_sign_in_locally(admin_client):
+    """Not only a Local account: an admin could otherwise make an account Local just for that, losing its password"""
+    page = admin_client.get("/admin/users/new").text
+
+    assert "Basic and OIDC accounts can sign in that way too" in page
+    assert "--local-sign-in" in page
+
+
 def test_edit_user_form_without_session_says_so(isolated_admin_client):
     uuid = _create_user(isolated_admin_client, "carol")
 

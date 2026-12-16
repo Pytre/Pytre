@@ -15,8 +15,8 @@ import pytest
 from authlib.oauth2.rfc6749.errors import OAuth2Error
 
 import Pytre_Server.sessions as sessions_module
-from Pytre_Core.users import AuthType, OidcLink, User
-from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType
+from Pytre_Core.users import AuthType, OidcLink, User, hash_password
+from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType, decode_token, opened_locally
 from Pytre_Server.sessions import Session, SessionRegistry
 from tests.integration.conftest import TEST_USER_PASSWORD, TEST_USERNAME
 from tests.integration.routes.conftest import (
@@ -128,14 +128,16 @@ def test_refresh_log_names_unknown_user_not_a_generic_message(client, caplog):
 
 
 def test_old_refresh_token_is_rejected_after_password_change(isolated_client):
+    """Changed without going through the web administration, which also revokes the sessions: the tokens issued
+    before are refused by their date alone"""
     refresh_token = _login(isolated_client)["refresh_token"]
-    access_token = _login(isolated_client)["access_token"]
-    headers = {"Authorization": f"Bearer {access_token}"}
     # password_changed_at and the JWT "iat" claim are both second-precision - without this,
     # a login and a password change landing in the same wall-clock second are indistinguishable
     # in order, so the revocation check below could pass by pure timing luck.
     time.sleep(1)
-    isolated_client.post("/change-password", json={"new_password": "a-new-password"}, headers=headers)
+    user = User(isolated_client.app.state.server.app_ctx.users, username=TEST_USERNAME)
+    user.password_hash = hash_password("a-new-password")
+    user.save()
 
     response = isolated_client.post("/refresh", json={"refresh_token": refresh_token})
 
@@ -400,6 +402,45 @@ def test_refresh_rejects_immediately_when_oidc_user_has_no_oidc_link_at_all(isol
 
     assert response.status_code == 401
     assert fake_refresh_grant.calls == 0
+
+
+def test_local_session_of_an_oidc_account_without_link_is_renewed(isolated_client, fake_refresh_grant):
+    """Opened by the local sign-in: the system proved who the user is, the IdP isn't asked. Without that, the client
+    would open a new session through the channel at each renewal."""
+    app_ctx = isolated_client.app.state.server.app_ctx
+    make_oidc_user(app_ctx)  # never signed in through SSO: no link
+    local = client_from(isolated_client, "127.0.0.1")
+    _session, refresh_token, _access_token = start_session(local, SSO_USERNAME, local=True)
+
+    response = local.post("/refresh", json={"refresh_token": refresh_token})
+
+    assert response.status_code == 200
+    assert fake_refresh_grant.calls == 0
+    secret = app_ctx.settings.jwt_secret
+    renewed = decode_token(response.json()["refresh_token"], secret, TokenType.REFRESH)
+    assert opened_locally(renewed)
+    assert opened_locally(decode_token(response.json()["access_token"], secret, TokenType.ACCESS))
+
+
+def test_local_session_of_a_linked_oidc_account_isnt_reverified(
+    isolated_client, install_idp_transport, fake_refresh_grant
+):
+    """Even when a reverification is due: the session isn't pushed back either"""
+    app_ctx = isolated_client.app.state.server.app_ctx
+    make_oidc_provider(app_ctx)
+    overdue = datetime.now(UTC) - timedelta(hours=2)
+    make_oidc_user(
+        app_ctx,
+        oidc_link=OidcLink(issuer=SSO_ISSUER, sub="sub-123", refresh_token="idp-refresh-token", last_verified=overdue),
+    )
+    local = client_from(isolated_client, "127.0.0.1")
+    session, refresh_token, _access_token = start_session(local, SSO_USERNAME, local=True)
+
+    response = local.post("/refresh", json={"refresh_token": refresh_token})
+
+    assert response.status_code == 200
+    assert fake_refresh_grant.calls == 0
+    assert _expires(isolated_client) == session.expires
 
 
 def test_basic_user_refresh_is_unaffected_by_oidc_reverification(client, fake_refresh_grant):

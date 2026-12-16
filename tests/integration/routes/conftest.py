@@ -66,12 +66,13 @@ def lower_ip_threshold(client: TestClient) -> None:
 TESTCLIENT_HOST = "testclient"  # the client address of a request made by a TestClient, unless given another one
 
 
-def start_session(client: TestClient, username: str) -> tuple[Session, str, str]:
+def start_session(client: TestClient, username: str, local: bool = False) -> tuple[Session, str, str]:
     """A new session of `username` in the registry of `client`'s server, as a sign-in starts one, e.g. for a user
-    the test made or one that doesn't exist. Returns it with its refresh and access tokens."""
+    the test made or one that doesn't exist, the local sign-in with `local`. Returns it with its refresh and access
+    tokens."""
     state = client.app.state.server  # type: ignore  # create_app()'s
     session, jti = asyncio.run(state.resources.sessions.register_session(username, "testclient"))
-    refresh_token, access_token = session_tokens(state, session, jti)
+    refresh_token, access_token = session_tokens(state, session, jti, local=local)
     return session, refresh_token, access_token
 
 

@@ -32,7 +32,7 @@
 
             <div class="form-row">
                 <div class="form-col" id="auth-type-col" style="flex: 0 0 100px;">
-                    <label for="auth_type">Auth type</label>
+                    <label for="auth_type">Auth type{{ info_tip("Local: signs in only from a client on the server's machine, without any password. Basic and OIDC accounts can sign in that way too. The local sign-in requires the server to be started with --local-sign-in.") }}</label>
                     <select id="auth_type" name="auth_type">
                         {% for at in auth_types %}
                         <option value="{{ at.value }}" {% if user.auth_type == at %}selected{% endif %}>{{ at }}</option>

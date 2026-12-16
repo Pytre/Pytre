@@ -14,7 +14,7 @@ import pytest
 from pykeepass import PyKeePass
 
 from Pytre_Core.users import User, Users
-from tests.integration.conftest import TEST_USER_PASSWORD, TEST_USERNAME
+from tests.integration.conftest import TEST_USERNAME
 from tests.resources.build_test_keepass import QUERIES_FOLDER
 
 pytestmark = pytest.mark.integration
@@ -175,20 +175,6 @@ def test_get_failure_never_redirects_since_it_could_loop_on_itself(isolated_admi
 
     assert response.status_code == 503
     assert "/secret/path" not in response.text
-
-
-def test_change_password_failure_returns_503_without_the_file_path(isolated_client):
-    login = isolated_client.post("/login", json={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
-    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
-
-    with _writes_denied():
-        response = isolated_client.post("/change-password", json={"new_password": "a-new-password"}, headers=headers)
-
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Server storage error, see server logs"}
-
-    still_valid = isolated_client.post("/login", json={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
-    assert still_valid.status_code == 200
 
 
 # ------------------------------------------------------------------------------------------

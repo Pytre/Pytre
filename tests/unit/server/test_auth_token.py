@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 
-from Pytre_Server.auth_token import JWT_ALGORITHM, TokenType, create_token, decode_token
+from Pytre_Server.auth_token import JWT_ALGORITHM, LOCAL_CLAIM, TokenType, create_token, decode_token, opened_locally
 
 
 def _access_token(secret: str, username: str = "alice") -> str:
@@ -233,3 +233,46 @@ def test_a_far_end_of_its_session_doesnt_extend_a_token():
     claims = decode_token(token, secret, TokenType.ACCESS)
 
     assert claims["exp"] - claims["iat"] <= TokenType.ACCESS.lifetime.total_seconds()
+
+
+# ================================================================================
+# Sessions opened by the local sign-in
+# ================================================================================
+CLIENT_API_TOKENS = [
+    (TokenType.ACCESS, {"sid": "session-1"}),
+    (TokenType.REFRESH, {"sid": "session-1", "jti": "refresh-1"}),
+    (TokenType.JOB, {"sid": "session-1", "job": "job-1"}),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "token_type, claims", CLIENT_API_TOKENS, ids=lambda value: value.name if isinstance(value, TokenType) else ""
+)
+def test_a_token_of_a_session_opened_locally_tells_it(token_type, claims):
+    secret = secrets.token_urlsafe(32)
+
+    decoded = decode_token(create_token("alice", secret, token_type, local=True, **claims), secret, token_type)
+
+    assert decoded[LOCAL_CLAIM] is True
+    assert opened_locally(decoded)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "token_type, claims", CLIENT_API_TOKENS, ids=lambda value: value.name if isinstance(value, TokenType) else ""
+)
+def test_a_token_of_another_session_carries_no_local_claim(token_type, claims):
+    """Tokens issued before the claim existed read the same: sessions of a sign-in with a password or SSO"""
+    secret = secrets.token_urlsafe(32)
+
+    decoded = decode_token(create_token("alice", secret, token_type, **claims), secret, token_type)
+
+    assert LOCAL_CLAIM not in decoded
+    assert not opened_locally(decoded)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["true", 1, "yes"])
+def test_only_a_true_local_claim_tells_a_session_opened_locally(value):
+    assert not opened_locally({LOCAL_CLAIM: value})

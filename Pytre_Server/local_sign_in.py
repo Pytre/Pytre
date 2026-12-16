@@ -1,7 +1,8 @@
 """
 Local sign-in, server side (option --local-sign-in): the channel of Pytre_Core/local_channel.py, served in its own
-thread, gives a client running on this machine a session for its own account, named by the system. Only the accounts
-of type Local sign in this way.
+thread, gives a client running on this machine a session for its own account, named by the system. A Local account
+signs in this way, and so does a Basic or OIDC one named after a domain account, see _refusal_reason(): its session
+then stays on this machine, see auth_token.opened_locally().
 """
 
 import asyncio
@@ -21,6 +22,7 @@ from Pytre_Server.routes.client_auth import session_tokens
 from Pytre_Server.server_state import ServerState
 
 LOCAL_ADDRESS: str = "127.0.0.1"  # address of the sessions opened through the channel
+DOMAIN_SEPARATOR: str = "\\"  # in the name the system gives a domain account: corp.example.com\alice
 STOP_TIMEOUT: float = 5.0  # secs the server waits for the channel thread as it stops
 
 
@@ -76,9 +78,10 @@ class LocalSignIn:
         state: ServerState = self._app.state.server  # replaced as a whole by some reloads: read at each sign-in
         user = UserContext(state.app_ctx.users, username=account_name).user
 
-        if not user.exists or user.auth_type is not AuthType.LOCAL:
+        reason = _refusal_reason(user, account_name)
+        if reason is not None:
             attempted = shorten(account_name)
-            msg = f"Failed local sign-in for {attempted!r}: {_refusal_reason(user)}"
+            msg = f"Failed local sign-in for {attempted!r}: {reason}"
             audit("client.local_login.failed", LOCAL_ADDRESS, msg, target=attempted)
             return SignInErrorCode.REFUSED.to_answer(f"No account '{account_name}' can sign in locally on this server")
 
@@ -86,14 +89,18 @@ class LocalSignIn:
         msg = f"User {user.username!r} signed in locally"
         audit("client.local_login", LOCAL_ADDRESS, msg, actor=user.username, target=user.username)
 
-        refresh_token, access_token = session_tokens(state, session, jti)
+        refresh_token, access_token = session_tokens(state, session, jti, local=True)
         return SessionTokens(refresh_token, access_token).to_answer()
 
 
-def _refusal_reason(user: User) -> str:
-    """Why `user` can't sign in locally, for the logs"""
+def _refusal_reason(user: User, account_name: str) -> str | None:
+    """Why `user`, whose account the system names `account_name`, can't sign in locally, for the logs: None if it
+    can. Under a name of this machine, without a domain, only a Local account can: a Basic or OIDC account with a
+    plain name, e.g. admin, would otherwise be open to anyone with an account of that name on this machine."""
     if not user.exists:
         return "unknown account"
     if user.auth_type is AuthType.NONE:
         return "disabled account"
-    return f"{user.auth_type} account, not Local"
+    if user.auth_type is not AuthType.LOCAL and DOMAIN_SEPARATOR not in account_name:
+        return f"{user.auth_type} account without a domain, not Local"
+    return None

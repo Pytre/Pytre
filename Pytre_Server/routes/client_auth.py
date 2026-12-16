@@ -1,7 +1,6 @@
-"""Authentication of the client: sign-in by password, renewal of the tokens, change of password and the sign-in
-methods offered. Also the verification of the access token, a dependency of every other client route."""
+"""Authentication of the client: sign-in by password, renewal of the tokens and the sign-in methods offered. Also the
+verification of the access token, a dependency of every other client route."""
 
-import asyncio
 import logging
 from datetime import UTC, datetime
 
@@ -10,10 +9,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
 
 from Pytre_Core.context import UserContext
-from Pytre_Core.users import AuthType, hash_password
+from Pytre_Core.users import AuthType
 from Pytre_Core.utils import log as _log
 from Pytre_Server.audit import audit, shorten, sign_in_failure
-from Pytre_Server.auth_token import TokenType, create_token, decode_token
+from Pytre_Server.auth_token import TokenType, create_token, decode_token, opened_locally
 from Pytre_Server.oidc import OidcReverifyError, verify_still_active
 from Pytre_Server.routes.admin_auth import is_loopback
 from Pytre_Server.server_state import (
@@ -23,7 +22,7 @@ from Pytre_Server.server_state import (
     client_host,
     get_server_state,
 )
-from Pytre_Server.sessions import RevokeReason, Rotation, Session
+from Pytre_Server.sessions import Rotation, Session
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -59,31 +58,27 @@ class RefreshResponse(BaseModel):
     refresh_token: str
 
 
-class ChangePasswordRequest(BaseModel):
-    new_password: str
-
-
-class ChangePasswordResponse(BaseModel):
-    refresh_token: str
-    access_token: str
-
-
 # ------------------------------------------------------------------------------------------
 # Tokens: created for a session or a job, verified with their session
 # ------------------------------------------------------------------------------------------
-def session_tokens(state: ServerState, session: Session, jti: str) -> tuple[str, str]:
-    """Refresh and access tokens of `session`, its refresh token carrying `jti`: neither outlives the session"""
+def session_tokens(state: ServerState, session: Session, jti: str, local: bool = False) -> tuple[str, str]:
+    """Refresh and access tokens of `session`, its refresh token carrying `jti`, both telling with `local` that the
+    session was opened by the local sign-in: neither outlives the session"""
     key = state.app_ctx.settings.jwt_secret
-    refresh_token = create_token(session.username, key, TokenType.REFRESH, sid=session.sid, jti=jti, ends=session.ends)
-    access_token = create_token(session.username, key, TokenType.ACCESS, sid=session.sid, ends=session.ends)
+    refresh_token = create_token(
+        session.username, key, TokenType.REFRESH, sid=session.sid, jti=jti, ends=session.ends, local=local
+    )
+    access_token = create_token(
+        session.username, key, TokenType.ACCESS, sid=session.sid, ends=session.ends, local=local
+    )
     return refresh_token, access_token
 
 
 def payload_from_token(token: str, token_type: TokenType, state: ServerState, request: Request) -> dict:
     """Verifies the token and returns its claims. 401 on any failure: invalid/expired token, a session no longer
     active (revoked, ended), a token issued before the user's password was last changed (see User.password_hash
-    setter), or the token of a Local account sent from another machine than the server (`request`, see
-    is_loopback())."""
+    setter), or the token of a Local account or of a session opened by the local sign-in, sent from another machine
+    than the server (`request`, see is_loopback())."""
     http_error = status.HTTP_401_UNAUTHORIZED
     unauthorized = HTTPException(status_code=http_error, detail=f"Invalid or expired {token_type.claim.lower()} token")
 
@@ -106,6 +101,10 @@ def payload_from_token(token: str, token_type: TokenType, state: ServerState, re
         raise unauthorized
     if user.auth_type is AuthType.LOCAL and not is_loopback(request):
         msg = f"Rejected {token_type.claim.lower()} token for '{username}': Local account, sent from another machine"
+        log(msg, logging.WARNING)
+        raise unauthorized
+    if opened_locally(payload) and not is_loopback(request):
+        msg = f"Rejected {token_type.claim.lower()} token for '{username}': local session, sent from another machine"
         log(msg, logging.WARNING)
         raise unauthorized
     if user.password_changed_at is not None and issued_at < user.password_changed_at:
@@ -166,9 +165,11 @@ def require_job_token(
 
 def job_token(state: ServerState, access_claims: dict, job_id: str) -> str:
     """Token of the routes of the job `job_id`, started with the access token of `access_claims`: tied to the same
-    session, so revoking or ending the session cuts the job off too"""
+    session, so revoking or ending the session cuts the job off too. It's local if the access token is, see
+    opened_locally()."""
     key = state.app_ctx.settings.jwt_secret
-    return create_token(access_claims["sub"], key, TokenType.JOB, sid=access_claims["sid"], job=job_id)
+    local = opened_locally(access_claims)
+    return create_token(access_claims["sub"], key, TokenType.JOB, sid=access_claims["sid"], job=job_id, local=local)
 
 
 # ------------------------------------------------------------------------------------------
@@ -235,6 +236,7 @@ async def refresh(
     """Swaps a refresh token for a new one and an access token, see SessionRegistry.rotate_session(): a refresh token
     used once already revokes its session. For an OIDC user, the IdP periodically re-confirms the account is still
     active (throttled): each time it does, the session is pushed back, so that its length follows the IdP's policy.
+    Not for a session opened by the local sign-in, which the operating system proved: it keeps that mark.
     A valid refresh token keeps the client address known to the account, see LoginThrottle.remember_address()."""
 
     host = client_host(http_request)
@@ -242,8 +244,9 @@ async def refresh(
     username = payload["sub"]
 
     user = UserContext(state.app_ctx.users, username=username).user
+    local = opened_locally(payload)
     verified = False
-    if user.auth_type is AuthType.OIDC:
+    if user.auth_type is AuthType.OIDC and not local:
         try:
             verified = await verify_still_active(state.resources, state.app_ctx.oidc_providers, user)
         except OidcReverifyError as e:
@@ -263,34 +266,5 @@ async def refresh(
 
     state.resources.login_throttle.remember_address(username, host)
 
-    refresh_token, access_token = session_tokens(state, result.session, result.jti)
+    refresh_token, access_token = session_tokens(state, result.session, result.jti, local=local)
     return RefreshResponse(access_token=access_token, refresh_token=refresh_token)
-
-
-@router.post("/change-password")
-async def change_password(
-    request: ChangePasswordRequest,
-    http_request: Request,
-    username: str = Depends(require_access_token),
-    state: ServerState = Depends(get_server_state),
-) -> ChangePasswordResponse:
-    """Self-service password change. Returns a fresh token immediately: the one used
-    to authenticate this call becomes invalid after new password_hash is set."""
-
-    user = UserContext(state.app_ctx.users, username=username).user
-    if user.auth_type is not AuthType.BASIC:
-        http_error = status.HTTP_403_FORBIDDEN
-        raise HTTPException(status_code=http_error, detail=f"A {user.auth_type} account has no password to change")
-
-    user.password_hash = await asyncio.to_thread(hash_password, request.new_password)
-    await asyncio.to_thread(user.save)
-
-    host = client_host(http_request)
-    sessions = state.resources.sessions
-    session, jti = await sessions.register_session(username, host or "")
-    await sessions.revoke_user_sessions(username, RevokeReason.PASSWORD_CHANGED, keep=session.sid)
-
-    audit("client.password_change", host, f"User {username!r} changed their password", actor=username, target=username)
-
-    refresh_token, access_token = session_tokens(state, session, jti)
-    return ChangePasswordResponse(refresh_token=refresh_token, access_token=access_token)

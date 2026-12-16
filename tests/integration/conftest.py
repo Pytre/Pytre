@@ -56,7 +56,7 @@ def create_test_app(**kwargs) -> FastAPI:
 @pytest.fixture
 def client(monkeypatch):
     """TestClient wired to the dedicated test KeePass database. Read-only: a test that writes
-    to the database (e.g. /change-password) must use `isolated_client` instead, to avoid
+    to the database (e.g. a sign-in, which records its session) must use `isolated_client` instead, to avoid
     corrupting this committed fixture for other tests and future runs."""
     monkeypatch.setattr(kee_module, "KEE_FILE", TEST_DB_PATH)
     return TestClient(create_test_app(), base_url=TEST_BASE_URL)
@@ -120,7 +120,7 @@ def isolated_local_admin_client(monkeypatch, tmp_path) -> TestClient:
 @pytest.fixture
 def auth_headers(client) -> dict[str, str]:
     """Bearer token headers for TEST_USERNAME, obtained via a real /login call against
-    `client` - every protected route (/servers, /queries, /jobs, /change-password) needs
+    `client` - every protected route (/servers, /queries, /jobs) needs
     this instead of the old `username` query param/body field."""
     response = client.post("/login", json={"username": TEST_USERNAME, "password": TEST_USER_PASSWORD})
     token = response.json()["access_token"]

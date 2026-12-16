@@ -6,17 +6,17 @@ Users and SQL servers are managed from the web administration of the server (`/a
 
 | Field | Content |
 |---|---|
-| Id | The account name: what users sign in with through a server, or the account of their Windows session for a `Local` account and in hybrid mode |
+| Id | The account name: what users sign in with through a server, or the account of their Windows session to sign in locally and in hybrid mode |
 | Display name | Shown in the lists and the logs |
 | Admin | Sees every query on every server, skips the group checks, gets the hidden parameters as they are, and can open the administration |
-| Auth type | `Basic`: signs in with a password. `OIDC`: signs in through SSO, see [SSO](sso.md). `Local`: signs in without any password, from a client running on the server's machine, see [Local sign-in](security.md#local-sign-in). `None`: can't sign in to a server |
+| Auth type | `Basic`: signs in with a password. `OIDC`: signs in through SSO, see [SSO](sso.md). `Local`: signs in only without any password, from a client running on the server's machine, see [Local sign-in](security.md#local-sign-in); `Basic` and `OIDC` accounts can sign in that way too. `None`: can't sign in to a server |
 | Password | `Basic` accounts only. Left blank on an existing account, the current one is kept |
 | Groups | Which queries and servers the user is allowed, see [Who sees a query](queries.md#who-sees-a-query) |
 | Restrict queries to the selected groups | Leaves the user out of the `all` group: queries without groups are no longer open to them |
 | Custom attributes | Values of the attributes defined for every user, see below |
 
 - A new account through a CSV import, without an `auth` column, can't sign in to a server until its authentication type is set.
-- A `Local` account can't sign in to the web administration, which needs a password or SSO: an admin who works on the server's machine has to keep a `Basic` or `OIDC` account for it.
+- A `Local` account can't sign in to the web administration, which needs a password or SSO: an admin who works on the server's machine can use a `Basic` or `OIDC` account named after their Windows account, which can also be used to sign in locally with the client.
 - Deleting, disabling (`None`) or renaming an account, or changing its authentication type or password, ends its client sessions, see [Client sessions](security.md#client-sessions).
 - From the list, several users can be given or removed groups at once, or deleted.
 

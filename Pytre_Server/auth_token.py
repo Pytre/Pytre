@@ -6,6 +6,7 @@ import jwt
 from Pytre_Core.remote_protocol import JOB_MAX_DURATION
 
 JWT_ALGORITHM = "HS256"
+LOCAL_CLAIM: str = "local"  # true in the tokens of a session opened by the local sign-in
 
 
 class TokenType(Enum):
@@ -32,10 +33,18 @@ class TokenType(Enum):
 
 
 def create_token(
-    username: str, key: str, type: TokenType, sid: str = "", jti: str = "", job: str = "", ends: datetime | None = None
+    username: str,
+    key: str,
+    type: TokenType,
+    sid: str = "",
+    jti: str = "",
+    job: str = "",
+    ends: datetime | None = None,
+    local: bool = False,
 ) -> str:
     """A token of `type` for `username`, signed with `key`. A token of the client API carries its session `sid`, a
     refresh token its `jti` too, a job token the `job` it gives access to. `ends` caps its lifetime.
+    With `local`, it tells its session was opened by the local sign-in, see opened_locally().
     Raises ValueError if a session claim is missing."""
 
     claims = {"sid": sid, "jti": jti, "job": job}
@@ -47,8 +56,11 @@ def create_token(
     now = datetime.now(UTC)
     expires = now + type.lifetime if ends is None else min(now + type.lifetime, ends)
 
+    payload: dict[str, str | bool | datetime]
     payload = {"sub": username, "iat": now, "exp": expires, "type": type.claim}
     payload |= {name: claims[name] for name in type.session_claims}
+    if local:
+        payload[LOCAL_CLAIM] = True
 
     return jwt.encode(payload, key, algorithm=JWT_ALGORITHM)
 
@@ -67,6 +79,12 @@ def decode_token(token: str, key: str, expected_type: TokenType) -> dict:
         raise jwt.InvalidTokenError(f"Expected a {expected_type.claim} token, got {token_type}")
 
     return payload
+
+
+def opened_locally(payload: dict) -> bool:
+    """Whether the decoded token tells its session was opened by the local sign-in: the operating system proved who
+    the user is, without any password or identity provider"""
+    return payload.get(LOCAL_CLAIM) is True
 
 
 if __name__ == "__main__":

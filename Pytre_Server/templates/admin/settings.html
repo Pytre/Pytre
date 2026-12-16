@@ -18,8 +18,8 @@
         >
             <p class="error form-error" style="margin-top: 14px;">
                 <strong>Queries folder</strong> takes effect on the next reload click on the queries page.<br>
-                <strong>Logs are on</strong> and <strong>Logs folder</strong> takes effect on the next restart.
-                <br><strong>Public base URL</strong> and <strong>Allow plain HTTP</strong> takes effect at once.
+                <strong>Query execution logs</strong> and <strong>Query Logs folder</strong> take effect on the next restart.
+                <br><strong>Public base URL</strong> and <strong>Allow plain HTTP</strong> take effect at once.
             </p>
 
             <fieldset {% if not is_local %}disabled{% endif %} style="border: 0; padding: 0; margin: 0; min-width: 0;">
@@ -31,7 +31,7 @@
                 Query execution logs are <span id="logs-state-text">{{ "on" if values.logs_are_on else "off" }}</span>
             </label>
 
-            <label for="logs_folder">Logs folder</label>
+            <label for="logs_folder">Query Logs folder</label>
             <input type="text" id="logs_folder" name="logs_folder" value="{{ values.logs_folder }}" {% if not values.logs_are_on %}disabled{% endif %}>
 
             <label for="public_base_url">Public base URL (only required for SSO){{ info_tip("Address the browsers reach this server at, through the reverse proxy if any.") }}</label>

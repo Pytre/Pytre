@@ -38,6 +38,7 @@ class _FakeRunner:
         self.sent: list[tuple[str, Any]] = []
         self.created = 0
         self.killed = 0
+        self.shut_down = 0
 
     def input_task(self, server_id: str, query_data: Any) -> None:
         self.task_killed = False
@@ -51,6 +52,9 @@ class _FakeRunner:
     def kill_and_restart(self) -> None:
         self.killed += 1
         self.task_killed = True
+
+    def shutdown(self) -> None:
+        self.shut_down += 1
 
 
 class _FakeParent:
@@ -300,6 +304,21 @@ def test_a_stop_asked_kills_the_task_and_tells_it_on_its_own_line(env, before):
     assert env.output.text.endswith(" - Requête interrompue")
     assert not env.execution.is_running
     env.dialogs.messagebox.showwarning.assert_called_once()
+
+
+def test_closing_the_app_during_an_execution_lets_it_stop_cleanly(env):
+    """A remote execution then tells its server it stopped, instead of being cut off with the app"""
+    env.execution.start("SRV1", env.query)
+
+    env.execution.shutdown()
+
+    assert env.runner.shut_down == 1
+
+
+def test_closing_the_app_without_any_execution_waits_for_nothing(env):
+    env.execution.shutdown()
+
+    assert env.runner.shut_down == 0
 
 
 # ================================================================================

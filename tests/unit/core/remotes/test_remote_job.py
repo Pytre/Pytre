@@ -16,6 +16,7 @@ import pytest
 
 from Pytre_Core import remote_job as remote_job_module
 from Pytre_Core.remote_http import (
+    REQUEST_TIMEOUT,
     RemoteAuthError,
     RemoteExecutionError,
     RemoteHTTPStatusError,
@@ -366,6 +367,19 @@ def test_execute_deletes_the_job_when_its_rows_are_left_unread(remote_server, jo
 
     assert ("GET", "/jobs/j1/batches/2") not in jobs_server.calls
     assert jobs_server.calls[-1] == ("DELETE", "/jobs/j1")
+
+
+@pytest.mark.unit
+def test_the_job_is_deleted_with_a_short_timeout(remote_server, jobs_server):
+    """The server answers it at once, and the process may be ending: not the long one of the waiting requests"""
+    jobs_server.script("GET", "/jobs/j1/batches/1", _batch(1, [[1]], last=True, columns=["id"]))
+
+    with remote_server.execute("Q1", "hash1", DisplayFormat(), {}) as cursor:
+        list(cursor)
+
+    timeouts = {(request.method, request.url.path): request.extensions["timeout"] for request in jobs_server.requests}
+    assert timeouts[("DELETE", "/jobs/j1")]["read"] == REQUEST_TIMEOUT
+    assert timeouts[("GET", "/jobs/j1/batches/1")]["read"] == _JOB_READ_TIMEOUT
 
 
 @pytest.mark.unit

@@ -828,7 +828,12 @@ class App(tk.Toplevel):
         self.user_ctx.user_prefs.set(PrefEnum.LAST_SERVER, self.server_id, save=False)
         self.user_ctx.user_prefs.save()
 
+        # hide the console if it was open, before the wait below: it's destroyed with this window
         self.console_app.app_exit()
+
+        # hide the window, then wait a few seconds for a running execution to stop cleanly, and kill it if it couldn't
+        self.withdraw()
+        self.query_exec.shutdown()
 
         self.destroy()
         self.quit()

@@ -80,6 +80,9 @@ class QueryExecution:
         self.rows_number: int = 0
         self.output_file: Path | None = None  # file extracted by the last execution
 
+    # ------------------------------------------------------------------------------------------
+    # Called by the window: start, stop and state of the execution
+    # ------------------------------------------------------------------------------------------
     @property
     def is_running(self) -> bool:
         return self._running
@@ -103,6 +106,15 @@ class QueryExecution:
         execution process"""
         self._runner.stop_requested.set()
 
+    def shutdown(self) -> None:
+        """Ends the execution process as the app closes. An execution running is given a few seconds to stop cleanly,
+        e.g. to tell a remote server it stopped, see ExecutionRunner.shutdown(). Otherwise nothing is waited for."""
+        if self._running:
+            self._runner.shutdown()
+
+    # ------------------------------------------------------------------------------------------
+    # Sending the query to the execution process, after the sign-in a remote asks for
+    # ------------------------------------------------------------------------------------------
     def _send_query(self, server_id: str, query: Query, try_counter: int = 0) -> None:
         """Sends `query` to the execution process once it's ready: creates it if needed, then tries again every
         second, giving up after PROCESS_WAIT_TRIES tries. A stop asked meanwhile ends the wait, nothing is killed."""
@@ -197,6 +209,9 @@ class QueryExecution:
         self._unlock_ui()
         self._running = False
 
+    # ------------------------------------------------------------------------------------------
+    # Following the execution: timer and messages of the execution process
+    # ------------------------------------------------------------------------------------------
     def _timer(self, stop: bool = False, wait_in_sec: int = 0) -> None:
         """Shows the time elapsed since _start_time at the end of the output, once it lasted `wait_in_sec`, updated
         every second. A single timer at a time: each call replaces the previous one, `stop` ends it."""
@@ -277,6 +292,9 @@ class QueryExecution:
 
         return False
 
+    # ------------------------------------------------------------------------------------------
+    # End of the execution
+    # ------------------------------------------------------------------------------------------
     def _force_stop(self, kill_worker: bool = True) -> None:
         if kill_worker:
             self._runner.kill_and_restart()

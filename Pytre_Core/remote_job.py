@@ -128,12 +128,15 @@ class RemoteJob:
                 raise RemoteExecutionError(f"Unexpected batch {n} from {self._remote.id}") from e
 
     def _delete(self) -> None:
-        """Stops the job, or acknowledges its last batch. Never raises: the server abandons it anyway"""
+        """Stops the job, or acknowledges its last batch, with a short timeout: the server answers at once, and the
+        process may be ending. Never raises: the server abandons it anyway"""
         if self.id is None:
             return
 
         try:
-            response = self._request("DELETE", f"/jobs/{self.id}", retry=False, stoppable=False)
+            response = self._request(
+                "DELETE", f"/jobs/{self.id}", retry=False, stoppable=False, timeout=REQUEST_TIMEOUT
+            )
             if response.status_code not in (httpx2.codes.NO_CONTENT, httpx2.codes.NOT_FOUND):
                 log(f"Job {self.id} not deleted on {self._remote.id}: HTTP {response.status_code}", logging.DEBUG)
         except RemoteError as e:
@@ -157,12 +160,19 @@ class RemoteJob:
         return elapsed >= (JOB_MAX_DURATION - _JOB_DURATION_MARGIN).total_seconds()
 
     def _request(
-        self, method: str, route: str, body: dict | None = None, retry: bool = True, stoppable: bool = True
+        self,
+        method: str,
+        route: str,
+        body: dict | None = None,
+        retry: bool = True,
+        stoppable: bool = True,
+        timeout: float | None = None,
     ) -> httpx2.Response:
         """Authenticated request: a 401 means the session ended, raised as RemoteAuthError, or the execution lasted
         longer than JOB_MAX_DURATION, raised as RemoteExecutionError. When `retry`, a network error or a
         _JOB_RETRIED_STATUSES status is retried with a growing delay for _JOB_RETRY_SECS. Raises RemoteStopped when
-        `stoppable` and should_stop says so, RemoteRequestError once the retries are exhausted."""
+        `stoppable` and should_stop says so, RemoteRequestError once the retries are exhausted. `timeout`, if given,
+        replaces the client's for this request."""
 
         url = self._remote.address.build_url(route)
         deadline = time.monotonic() + _JOB_RETRY_SECS
@@ -175,7 +185,7 @@ class RemoteJob:
 
         while True:
             try:
-                response = self._send(method, url, body, stoppable)
+                response = self._send(method, url, body, stoppable, timeout)
             except httpx2.RequestError as e:
                 if not retry or time.monotonic() + delay > deadline:
                     msg = f"Connection to {self._remote.id} lost during the execution : {e}"
@@ -204,13 +214,19 @@ class RemoteJob:
             log(f"{self._remote.id} answered HTTP {status}, retried in {delay:g} s", logging.WARNING)
             delay = wait_before_retry(delay)
 
-    def _send(self, method: str, url: str, body: dict | None, stoppable: bool) -> httpx2.Response:
-        """Sends the request: when `stoppable` from the worker thread, should_stop checked meanwhile"""
+    def _send(
+        self, method: str, url: str, body: dict | None, stoppable: bool, timeout: float | None = None
+    ) -> httpx2.Response:
+        """Sends the request: when `stoppable` from the worker thread, should_stop checked meanwhile.
+        `timeout`, if given, replaces the client's for this request."""
         headers = self._auth_headers
+        request_timeout = httpx2.USE_CLIENT_DEFAULT if timeout is None else timeout
         if not stoppable:
-            return self._http_client.request(method, url, json=body, headers=headers)
+            return self._http_client.request(method, url, json=body, headers=headers, timeout=request_timeout)
 
-        future = self._worker.submit(self._http_client.request, method, url, json=body, headers=headers)
+        future = self._worker.submit(
+            self._http_client.request, method, url, json=body, headers=headers, timeout=request_timeout
+        )
         while True:
             done, _not_done = wait({future}, timeout=_STOP_CHECK_SECS)
             if done:

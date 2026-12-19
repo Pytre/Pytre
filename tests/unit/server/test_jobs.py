@@ -4,6 +4,7 @@ Tests for Pytre_Server/jobs.py: executions by jobs, read by batches, without Fas
 
 import asyncio
 import json
+import logging
 import threading
 import time
 from compression import zstd
@@ -484,6 +485,23 @@ async def test_closing_twice_frees_only_once():
 
 @pytest.mark.unit
 @pytest.mark.anyio
+async def test_the_progress_of_the_reading_is_known():
+    """What the server tells when the client stops or never acknowledges the end"""
+    started = await _ready(await _start(rows=[(1,), (2,), (3,)], batch_size=2))
+    job = started.job
+    assert (job.batches_sent, job.fully_read) == (0, False)
+
+    await _batch(job, 1)
+    assert (job.batches_sent, job.fully_read) == (1, False)
+
+    await _batch(job, 2)
+    assert (job.batches_sent, job.fully_read) == (2, True)
+
+    await job.close()
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
 async def test_a_job_is_abandoned_only_once_nothing_was_asked_for_since_abandon_secs():
     started = await _start()
     now = started.job.last_response_end
@@ -615,6 +633,29 @@ async def test_registry_cleans_up_the_abandoned_jobs_only():
     assert registry.get(asking.job.id, "u1") is asking.job
     await _background_closings_done()
     assert abandoned.freed
+
+    await registry.close_all()
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_tells_apart_a_job_fully_read_from_an_abandoned_one(caplog):
+    """Fully read: only the client's acknowledgment is missing, e.g. it closed right after, nothing was lost"""
+    registry = JobRegistry()
+    fully_read = await _create(registry, execute_delay=0)
+    assert (await _status(fully_read.job))[JobKey.STATUS] == JobStatus.READY
+    await _batch(fully_read.job, 1)  # its single batch, the last one
+    abandoned = await _create(registry)
+
+    with caplog.at_level(logging.INFO, logger="Pytre"):
+        removed = registry.cleanup_abandoned(now=time.monotonic() + JOB_ABANDON_SECS + 1)
+
+    assert removed == 2
+    levels = {r.getMessage().split()[1]: r.levelno for r in caplog.records if "Job " in r.getMessage()}
+    assert levels == {fully_read.job.id: logging.INFO, abandoned.job.id: logging.WARNING}
+    messages = {r.levelno: r.getMessage() for r in caplog.records if "Job " in r.getMessage()}
+    assert "fully read, end not acknowledged" in messages[logging.INFO]
+    assert "abandoned, nothing asked for" in messages[logging.WARNING]
 
     await registry.close_all()
 

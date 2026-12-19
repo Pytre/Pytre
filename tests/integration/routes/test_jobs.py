@@ -272,6 +272,51 @@ def test_the_token_of_a_job_is_refused_once_its_session_is_revoked(jobs_client, 
     assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 401
 
 
+def _stop_logs(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "stopped by" in r.getMessage()]
+
+
+def test_a_stop_while_executing_is_logged(jobs_client, headers, fake_execution, caplog):
+    fake_execution.delay = 5
+    job_id, job_headers = _create(jobs_client, headers)
+
+    with caplog.at_level(logging.INFO):
+        jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
+
+    assert _stop_logs(caplog) == [f"Job {job_id} stopped by '{TEST_USERNAME}' while executing"]
+
+
+@pytest.mark.parametrize(
+    "batches_read, told",
+    [(0, "before its first batch"), (2, "after batch 2")],
+    ids=["before_the_first_batch", "after_batch_2"],
+)
+def test_a_stop_while_reading_the_result_is_logged_with_the_batches_sent(
+    jobs_client, headers, fake_execution, caplog, batches_read, told
+):
+    """Otherwise the server would tell nothing: the stop would look like the end of a full reading"""
+    job_id, job_headers = _create(jobs_client, headers)
+    _wait_ready(jobs_client, job_headers, job_id)
+    for n in range(1, batches_read + 1):
+        assert jobs_client.get(f"/jobs/{job_id}/batches/{n}", headers=job_headers).json()["status"] == "ok"
+
+    with caplog.at_level(logging.INFO):
+        jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
+
+    assert _stop_logs(caplog) == [f"Job {job_id} stopped by '{TEST_USERNAME}' while reading its result, {told}"]
+
+
+def test_the_acknowledgment_of_a_full_reading_is_not_a_stop(jobs_client, headers, fake_execution, caplog):
+    job_id, job_headers = _create(jobs_client, headers)
+    _wait_ready(jobs_client, job_headers, job_id)
+    _read_all(jobs_client, job_headers, job_id)
+
+    with caplog.at_level(logging.INFO):
+        assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 204
+
+    assert _stop_logs(caplog) == []
+
+
 def test_a_deleted_job_is_not_found(jobs_client, headers, fake_execution):
     job_id, job_headers = _create(jobs_client, headers)
     jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)

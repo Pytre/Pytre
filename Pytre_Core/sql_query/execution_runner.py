@@ -18,6 +18,8 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 
 @dataclass(frozen=True)
 class ProcessConfig:
+    """What the execution process shares with the interface, see ExecutionRunner"""
+
     queue_task: Queue
     queue_result: Queue
     stop_requested: ProcEvent
@@ -25,6 +27,12 @@ class ProcessConfig:
 
 
 class ExecutionRunner:
+    """Runs the executions of the client in a process of their own, one at a time: the interface stays responsive,
+    and an execution can be stopped, if need be by ending its process. The process is created at once and kept
+    between executions: the tasks go to it through `queue_task`, its messages come back through `queue_result`
+    (output, logs, result). `stop_requested` asks the task running to stop, `cannot_stop` tells it can't stop
+    cleanly, e.g. a local query running on its SQL server."""
+
     def __init__(self, app_mode: AppMode):
         self.process: Process | None = None
         self.queue_task: Queue = Queue()
@@ -43,6 +51,9 @@ class ExecutionRunner:
         self.create_process()
 
     def create_process(self):
+        """Creates the execution process in a thread, unless one is already being created or running, and returns at
+        once: `process_ready` once the process said it's ready, ended if it didn't within 90 s"""
+
         def create():
             config = ProcessConfig(
                 queue_task=self.queue_task,
@@ -51,7 +62,7 @@ class ExecutionRunner:
                 cannot_stop=self.cannot_stop,
             )
 
-            self.process = Process(target=run_execution_process, args=(config, self.app_mode), daemon=True)
+            self.process = Process(target=ExecutionProcess.run, args=(config, self.app_mode), daemon=True)
             self.process.start()
 
             try:
@@ -88,30 +99,12 @@ class ExecutionRunner:
         Thread(target=create, daemon=True).start()
 
     def kill_and_restart(self):
-        log("Task has been asked to stop")
+        """Stops the task running by ending its process, see _end_process(), then creates another process for the
+        next tasks. `task_killed` tells the interface the task was interrupted; the messages it left are dropped."""
 
-        with self._create_lock:
-            self.process_ready = False
+        log("Execution task has been asked to stop")
 
-        if not self.process:
-            log("Task, stopping error : execution process does not exist", logging.WARNING)
-        else:
-            if not self.cannot_stop.is_set():
-                log("Trying to stop task normally")
-                self.stop_process()
-                self.process.join(timeout=5.0)
-
-            if self.process.is_alive():
-                log("Trying to stop task by terminating execution process")
-                self.process.terminate()  # SIGTERM
-                self.process.join(timeout=2.0)
-
-            if self.process.is_alive():
-                log("Trying to stop task by killing execution process")
-                self.process.kill()  # SIGKILL
-                self.process.join()
-
-            log("Task stopped")
+        self._end_process()
 
         # flag task as killed
         with self._create_lock:
@@ -130,7 +123,42 @@ class ExecutionRunner:
         # recreate process
         self.create_process()
 
+    def shutdown(self):
+        """Ends the execution process as the app closes, without starting another one"""
+
+        log("Stopping execution task, shutting down")
+        self._end_process()
+
+    def _end_process(self) -> None:
+        """Ends the process running the execution task: if it can't stop cleanly, terminates it, then kills it if it's
+        still running"""
+        with self._create_lock:
+            self.process_ready = False
+
+        if not self.process:
+            log("Task, stopping error : execution process does not exist", logging.WARNING)
+        else:
+            if not self.cannot_stop.is_set():
+                log("Trying to stop task normally")
+                self.stop_requested.set()
+                self.queue_task.put((ExecTaskMsg.STOP, "", ""))
+                self.process.join(timeout=5.0)
+
+            if self.process.is_alive():
+                log("Trying to stop task by terminating execution process")
+                self.process.terminate()  # SIGTERM
+                self.process.join(timeout=2.0)
+
+            if self.process.is_alive():
+                log("Trying to stop task by killing execution process")
+                self.process.kill()  # SIGKILL
+                self.process.join()
+
+            log("Task stopped")
+
     def input_task(self, server_id: str, query_data):
+        """Sends the execution process a task: the serialized query `query_data`, to execute on `server_id`. Raises
+        RuntimeError if the process isn't ready: still being created, or gone, then created again."""
         with self._create_lock:
             if self.creating_process:
                 raise RuntimeError("Can't run query task execution process being created...")
@@ -148,12 +176,12 @@ class ExecutionRunner:
         self.stop_requested.clear()
         self.queue_task.put((ExecTaskMsg.START, server_id, query_data))
 
-    def stop_process(self):
-        self.stop_requested.set()
-        self.queue_task.put((ExecTaskMsg.STOP, "", ""))
-
 
 class ExecutionProcess:
+    """The execution process itself, see ExecutionRunner: executes the tasks it gets, one after the other, until told
+    to end. Its logs go back to the interface through `queue_result`, with the messages of each task. When the client
+    acts as its own server (hybrid mode), it opens the settings database itself, to find the servers and the users."""
+
     def __init__(self, config: ProcessConfig, app_mode: AppMode):
         set_log_queue(config.queue_result)
         self.queue_task: Queue = config.queue_task
@@ -163,7 +191,16 @@ class ExecutionProcess:
         self.app_ctx: AppContext = AppContext(mode=app_mode)
         self.user_ctx: UserContext = UserContext(self.app_ctx.users if self.app_ctx.acts_as_server else None)
 
-    def start(self):
+    @classmethod
+    def run(cls, config: ProcessConfig, app_mode: AppMode):
+        """Entry point of the execution process, see ExecutionRunner.create_process()"""
+        cls(config, app_mode)._serve()
+
+    def _serve(self):
+        """Tells the interface whether the process is ready, then executes the tasks of `queue_task` one at a time,
+        until a STOP. Not ready, and ended at once, if the client acts as its own server and its settings database
+        can't be opened."""
+
         if self.app_ctx.acts_as_server and self.app_ctx.kee.is_ko:
             log("Execution process aborting : database access to settings is broken", logging.ERROR)
             try:
@@ -184,13 +221,16 @@ class ExecutionProcess:
                 if msg_type == ExecTaskMsg.STOP:
                     break
                 elif msg_type == ExecTaskMsg.START:
-                    self.run_task(server_id, query_data)
+                    self._execute_task(server_id, query_data)
         except Exception as e:
             log(f"Execution process unexpected error : {e}", logging.ERROR)
         finally:
             log("Execution process ending")
 
-    def run_task(self, server_id: str, query_data: dict):
+    def _execute_task(self, server_id: str, query_data: dict):
+        """Executes the serialized query `query_data` on `server_id`: its output and logs go to `queue_result`, then
+        its result, the number of rows extracted and the file. Always ends with DONE, after an ERROR if it failed
+        unexpectedly."""
         try:
             self.queue_result.put((ExecResultMsg.PRINT, "Query task starting"))
 
@@ -212,8 +252,3 @@ class ExecutionProcess:
             self.queue_result.put((ExecResultMsg.ERROR, str(e)))
         finally:
             self.queue_result.put((ExecResultMsg.DONE, None))
-
-
-def run_execution_process(config: ProcessConfig, app_mode: AppMode):
-    exec_process = ExecutionProcess(config, app_mode)
-    exec_process.start()

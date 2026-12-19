@@ -98,7 +98,12 @@ class JobRegistry:
         now = time.monotonic() if now is None else now
         abandoned = [job for job in self._jobs.values() if job.is_abandoned(now)]
         for job in abandoned:
-            log(f"Job {job.id} of '{job.username}' abandoned, nothing asked for {JOB_ABANDON_SECS} s", logging.WARNING)
+            if job.fully_read:  # e.g. the client closed right after reading it: nothing was lost
+                msg = f"Job {job.id} of '{job.username}' fully read, end not acknowledged within {JOB_ABANDON_SECS} s"
+                log(msg, logging.INFO)
+            else:
+                msg = f"Job {job.id} of '{job.username}' abandoned, nothing asked for {JOB_ABANDON_SECS} s"
+                log(msg, logging.WARNING)
             self._remove(job)
         return len(abandoned)
 
@@ -193,6 +198,16 @@ class Job:
         if self._execution is None or not self._execution.done():
             return JobStatus.RUNNING
         return JobStatus.READY
+
+    @property
+    def batches_sent(self) -> int:
+        """Number of batches sent, 0 before the first one"""
+        return self._latest_sent.n
+
+    @property
+    def fully_read(self) -> bool:
+        """Whether its last batch was sent: only the acknowledgment of the client is missing"""
+        return self._latest_sent.last
 
     @staticmethod
     def json_response(

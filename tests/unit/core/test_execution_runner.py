@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from Pytre_Core.context import AppMode
+from Pytre_Core.sql_query.execution_msg import ExecTaskMsg
 from Pytre_Core.sql_query.execution_runner import ExecutionRunner, ProcessConfig
 
 # ================================================================================
@@ -189,18 +190,61 @@ def test_execution_runner_kill_and_restart(fake_process_factory):
 
 
 @pytest.mark.unit
-def test_execution_runner_stop_process(fake_process_factory):
-    """ExecutionRunner should signal stop via event"""
+def test_execution_runner_shutdown_asks_the_task_to_stop_cleanly(fake_process_factory):
+    """As the app closes: a task running gets the time to stop, e.g. to tell a remote server it stopped, and no
+    other process is created"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
         runner = ExecutionRunner(AppMode.HYBRID)
+        _wait_until(lambda: runner.process_ready is True)
 
-        # Should have stop_requested event
-        assert runner.stop_requested is not None
+        process = cast(Mock, runner.process)
+        # the process ends by itself once asked: it reads the STOP message
+        process.join = Mock(side_effect=lambda timeout=None: process.is_alive.configure_mock(return_value=False))
 
-        # Stop process should set event
-        runner.stop_process()
+        runner.shutdown()
 
         assert runner.stop_requested.is_set()
+        assert runner.queue_task.get(timeout=1) == (ExecTaskMsg.STOP, "", "")
+        process.join.assert_called_once_with(timeout=5.0)
+        assert not process.terminate.called
+        assert runner.process_ready is False
+        assert len(fake_process_factory.created) == 1  # not restarted
+
+
+@pytest.mark.unit
+def test_execution_runner_shutdown_terminates_a_process_that_does_not_stop(fake_process_factory):
+    with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
+        runner = ExecutionRunner(AppMode.HYBRID)
+        _wait_until(lambda: runner.process_ready is True)
+
+        process = cast(Mock, runner.process)
+        process.join = Mock()  # still running after the wait
+        process.terminate = Mock(side_effect=lambda: process.is_alive.configure_mock(return_value=False))
+
+        runner.shutdown()
+
+        assert process.terminate.called
+        assert not process.kill.called
+        assert len(fake_process_factory.created) == 1
+
+
+@pytest.mark.unit
+def test_execution_runner_shutdown_terminates_at_once_a_task_that_cannot_stop_cleanly(fake_process_factory):
+    """E.g. a local query running on its SQL server: nothing is asked, nothing is waited for"""
+    with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
+        runner = ExecutionRunner(AppMode.HYBRID)
+        _wait_until(lambda: runner.process_ready is True)
+
+        process = cast(Mock, runner.process)
+        process.join = Mock()
+        process.terminate = Mock(side_effect=lambda: process.is_alive.configure_mock(return_value=False))
+        runner.cannot_stop.set()
+
+        runner.shutdown()
+
+        assert not runner.stop_requested.is_set()
+        assert process.terminate.called
+        process.join.assert_called_once_with(timeout=2.0)  # only the wait after terminate()
 
 
 @pytest.mark.unit
@@ -423,7 +467,7 @@ def test_execution_runner_executes_query():
 # ================================================================================
 
 
-from Pytre_Core.sql_query.execution_runner import ExecutionProcess, run_execution_process  # noqa: E402
+from Pytre_Core.sql_query.execution_runner import ExecutionProcess  # noqa: E402
 
 
 def _make_execution_process(queue_task=None, queue_result=None):
@@ -486,19 +530,19 @@ def test_execution_process_init_in_client_mode_has_no_users_database():
 
 
 @pytest.mark.unit
-def test_execution_process_start_aborts_if_kee_is_ko():
-    """start should signal not-ready and return immediately if kee failed to open"""
+def test_execution_process_serve_aborts_if_kee_is_ko():
+    """_serve should signal not-ready and return immediately if kee failed to open"""
     queue_result = Mock()
     proc = _make_execution_process(queue_result=queue_result)
     proc.app_ctx.kee.is_ko = True
 
-    proc.start()
+    proc._serve()
 
     queue_result.put.assert_called_once_with(False)
 
 
 @pytest.mark.unit
-def test_execution_process_start_in_client_mode_skips_database_check():
+def test_execution_process_serve_in_client_mode_skips_database_check():
     """Without a KeePass database there's nothing to check - the process must not touch app_ctx.kee"""
     from queue import Queue as ThreadQueue
 
@@ -507,14 +551,14 @@ def test_execution_process_start_in_client_mode_skips_database_check():
     proc.app_ctx = Mock(spec=["acts_as_server"], acts_as_server=False)
     proc.queue_task.put(("stop", "", ""))
 
-    proc.start()
+    proc._serve()
 
     queue_result.put.assert_any_call(True)
 
 
 @pytest.mark.unit
-def test_execution_process_start_signals_ready_then_processes_stop():
-    """start should signal ready, then exit its loop on a 'stop' message"""
+def test_execution_process_serve_signals_ready_then_processes_stop():
+    """_serve should signal ready, then exit its loop on a 'stop' message"""
     from queue import Queue as ThreadQueue
 
     proc = _make_execution_process(queue_task=ThreadQueue())
@@ -522,31 +566,31 @@ def test_execution_process_start_signals_ready_then_processes_stop():
     proc.queue_result = Mock()
     proc.queue_task.put(("stop", "", ""))
 
-    proc.start()
+    proc._serve()
 
     proc.queue_result.put.assert_any_call(True)
 
 
 @pytest.mark.unit
-def test_execution_process_start_dispatches_to_run_task():
-    """start should call run_task for a 'start' message, then stop on 'stop'"""
+def test_execution_process_serve_dispatches_to_execute_task():
+    """_serve should call _execute_task for a 'start' message, then stop on 'stop'"""
     from queue import Queue as ThreadQueue
 
     proc = _make_execution_process(queue_task=ThreadQueue())
     proc.app_ctx.kee.is_ko = False
     proc.queue_result = Mock()
-    proc.run_task = Mock()
+    proc._execute_task = Mock()
     proc.queue_task.put(("start", "SRV1", {"a": 1}))
     proc.queue_task.put(("stop", "", ""))
 
-    proc.start()
+    proc._serve()
 
-    proc.run_task.assert_called_once_with("SRV1", {"a": 1})
+    proc._execute_task.assert_called_once_with("SRV1", {"a": 1})
 
 
 @pytest.mark.unit
-def test_execution_process_run_task_success():
-    """run_task should deserialize the query, construct a QueryExecute wired to it (this is the
+def test_execution_process_execute_task_success():
+    """_execute_task should deserialize the query, construct a QueryExecute wired to it (this is the
     exact call that regressed once - QueryExecute() built without passing query= at all, silently
     breaking every local execution - so the constructor args are asserted explicitly here), then
     execute it and report the result"""
@@ -563,7 +607,7 @@ def test_execution_process_run_task_success():
     ):
         MockQuery.deserialize = Mock(return_value=fake_query)
         MockQueryExecute.return_value = fake_query_execute
-        proc.run_task("SRV1", {"name": "Q1"})
+        proc._execute_task("SRV1", {"name": "Q1"})
 
     MockQueryExecute.assert_called_once_with(proc.app_ctx, proc.user_ctx, query=fake_query)
     fake_query_execute.execute.assert_called_once_with(server_id="SRV1", file_output=True)
@@ -572,7 +616,7 @@ def test_execution_process_run_task_success():
 
 
 @pytest.mark.unit
-def test_execution_process_run_task_reloads_user_prefs_before_building_the_query():
+def test_execution_process_execute_task_reloads_user_prefs_before_building_the_query():
     """The process lives for the whole app session - prefs changed in the UI since it started
     (csv format, cache folder...) must be picked up before the query and its config are built"""
     proc = _make_execution_process()
@@ -586,37 +630,45 @@ def test_execution_process_run_task_reloads_user_prefs_before_building_the_query
     ):
         MockQuery.deserialize = Mock(side_effect=lambda *args, **kwargs: calls.append("deserialize") or Mock())
         MockQueryExecute.return_value.execute = Mock(return_value=(0, None))
-        proc.run_task("SRV1", {"name": "Q1"})
+        proc._execute_task("SRV1", {"name": "Q1"})
 
     assert calls == ["load", "deserialize"]
 
 
 @pytest.mark.unit
-def test_execution_process_run_task_handles_error():
-    """run_task should report an 'error' message and still send 'done' if execution raises"""
+def test_execution_process_execute_task_handles_error():
+    """_execute_task should report an 'error' message and still send 'done' if execution raises"""
     proc = _make_execution_process()
     proc.queue_result = Mock()
 
     with patch("Pytre_Core.sql_query.execution_runner.Query") as MockQuery:
         MockQuery.deserialize = Mock(side_effect=ValueError("boom"))
-        proc.run_task("SRV1", {})
+        proc._execute_task("SRV1", {})
 
     proc.queue_result.put.assert_any_call(("error", "boom"))
     proc.queue_result.put.assert_any_call(("done", None))
 
 
 @pytest.mark.unit
-def test_run_execution_process_starts_execution_process():
-    """run_execution_process should build an ExecutionProcess from config and start it"""
+def test_run_serves_a_new_execution_process():
+    """Entry point of the process: an ExecutionProcess built from the config, then serving its tasks"""
     config = ProcessConfig(
         queue_task=Mock(), queue_result=Mock(), stop_requested=proc_get_event(), cannot_stop=proc_get_event()
     )
 
-    with patch("Pytre_Core.sql_query.execution_runner.ExecutionProcess") as MockExecProcess:
-        mock_instance = Mock()
-        MockExecProcess.return_value = mock_instance
+    with (
+        patch.object(ExecutionProcess, "__init__", return_value=None) as init,
+        patch.object(ExecutionProcess, "_serve") as serve,
+    ):
+        ExecutionProcess.run(config, AppMode.CLIENT)
 
-        run_execution_process(config, AppMode.CLIENT)
+    init.assert_called_once_with(config, AppMode.CLIENT)
+    serve.assert_called_once_with()
 
-    MockExecProcess.assert_called_once_with(config, AppMode.CLIENT)
-    mock_instance.start.assert_called_once()
+
+@pytest.mark.unit
+def test_run_can_be_handed_to_a_process_started_by_spawn():
+    """Windows starts the process by spawn: its target is pickled, by reference to the class"""
+    import pickle
+
+    assert pickle.loads(pickle.dumps(ExecutionProcess.run)) == ExecutionProcess.run

@@ -155,7 +155,12 @@ async def delete_job(
 ) -> Response:
     """Stops the job, or acknowledges its last batch: what it holds is freed in the background"""
     job = _get_job(state, job_id, username)
+
     if job.status is JobStatus.RUNNING:
         log(f"Job {job_id} stopped by '{username}' while executing", logging.INFO)
+    elif job.status is JobStatus.READY and not job.fully_read:
+        sent = f"after batch {job.batches_sent}" if job.batches_sent else "before its first batch"
+        log(f"Job {job_id} stopped by '{username}' while reading its result, {sent}", logging.INFO)
+
     state.resources.jobs.cancel(job_id, username)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

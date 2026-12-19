@@ -10,7 +10,7 @@
         <span class="toolbar-sep"></span>
         <span class="toolbar-label">Level:</span>
         {% for level in levels %}
-        <label class="checkbox-item"><input type="checkbox" class="log-level-cb" data-level="{{ level }}"{% if level != "DEBUG" %} checked{% endif %}> {{ level }}</label>
+        <label class="checkbox-item"><input type="checkbox" class="log-level-cb" data-level="{{ level }}"{% if level in default_levels %} checked{% endif %}> {{ level }}</label>
         {% endfor %}
     </div>
     <div class="logs-scroll" id="logs-scroll" data-last-seq="{{ last_seq }}">
@@ -31,17 +31,22 @@
 </div>
 <script>
 (function () {
+    var LEVELS_KEY = "pytre-logs-filter";  // reset by the sidebar links, as the filters of the lists, see base.html
+    var PAGE_SIZE = 300;
+
     var scrollBox = document.getElementById("logs-scroll");
     var sentinel = document.getElementById("logs-older-sentinel");
     var pauseBtn = document.getElementById("logs-pause-btn");
     var pausedIndicator = document.getElementById("logs-paused-indicator");
     var pendingCountEl = document.getElementById("logs-pending-count");
     var showLoggerCb = document.getElementById("logs-show-logger-cb");
+    var levelCbs = Array.prototype.slice.call(document.querySelectorAll(".log-level-cb"));
     var paused = false;
     var pendingEntries = [];  // raw entries received while paused, flushed on resume
     var isLoadingOlder = false;
     var noMoreOlder = false;
-    var levelVisible = {};
+    var source = null;  // stream of the new entries, opened again for other levels
+    var generation = 0;  // increased when the levels change: answers asked for the previous ones are dropped
 
     Array.prototype.forEach.call(scrollBox.querySelectorAll(".log-ts[data-ts]"), function (el) {
         el.textContent = pytreFormatLocal(parseInt(el.dataset.ts, 10));
@@ -51,18 +56,18 @@
         scrollBox.classList.toggle("show-logger", showLoggerCb.checked);
     });
 
-    function applyLevelVisibility(row) {
-        row.style.display = levelVisible[row.dataset.level] === false ? "none" : "";
+    // levels shown: filtered by the server, none hidden here
+    function checkedLevels() {
+        return levelCbs.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.dataset.level; });
     }
+    
+    var DEFAULT_LEVELS = checkedLevels();  // as rendered by the server, before the levels chosen earlier are restored
 
-    Array.prototype.forEach.call(document.querySelectorAll(".log-level-cb"), function (cb) {
-        levelVisible[cb.dataset.level] = cb.checked;
-        cb.addEventListener("change", function () {
-            levelVisible[cb.dataset.level] = cb.checked;
-            Array.prototype.forEach.call(scrollBox.querySelectorAll(".log-row"), applyLevelVisibility);
-        });
-    });
-    Array.prototype.forEach.call(scrollBox.querySelectorAll(".log-row"), applyLevelVisibility);
+    function levelsQuery() {
+        var levels = checkedLevels();
+        if (!levels.length) return "levels=";  // none: only the separator
+        return levels.map(function (level) { return "levels=" + encodeURIComponent(level); }).join("&");
+    }
 
     function buildRow(entry) {
         var row = document.createElement("div");
@@ -81,7 +86,6 @@
         row.querySelector(".log-ts").textContent = pytreFormatLocal(entry.timestamp);
         row.querySelector(".log-logger").textContent = entry.logger_name;
         row.querySelector(".log-message").textContent = entry.message;
-        applyLevelVisibility(row);
         return row;
     }
 
@@ -95,6 +99,13 @@
         }
     }
 
+    function appendOlder(entries) {
+        entries.forEach(function (entry) {
+            scrollBox.insertBefore(buildRow(entry), sentinel);
+        });
+        if (entries.length < PAGE_SIZE) noMoreOlder = true;
+    }
+
     pauseBtn.addEventListener("click", function () {
         paused = !paused;
         pauseBtn.textContent = paused ? "Resume" : "Pause";
@@ -106,37 +117,69 @@
         }
     });
 
-    var lastSeq = parseInt(scrollBox.dataset.lastSeq, 10);
-    var source = new EventSource("/admin/logs/stream?after=" + lastSeq);
-    source.onmessage = function (ev) {
-        var entry = JSON.parse(ev.data);
-        if (paused) {
-            pendingEntries.push(entry);
-            pendingCountEl.textContent = pendingEntries.length;
-        } else {
-            prependRow(entry);
-        }
-    };
+    function openStream(after) {
+        if (source) source.close();
+        source = new EventSource("/admin/logs/stream?after=" + after + "&" + levelsQuery());
+        source.onmessage = function (ev) {
+            var entry = JSON.parse(ev.data);
+            if (paused) {
+                pendingEntries.push(entry);
+                pendingCountEl.textContent = pendingEntries.length;
+            } else {
+                prependRow(entry);
+            }
+        };
+    }
+
+    // the latest entries of the levels checked, in place of those shown, then their stream
+    function reloadEntries() {
+        generation += 1;
+        var asked = generation;
+        if (source) source.close();
+        Array.prototype.forEach.call(scrollBox.querySelectorAll(".log-row"), function (row) { row.remove(); });
+        pendingEntries = [];
+        pendingCountEl.textContent = "0";
+        noMoreOlder = false;
+
+        fetch("/admin/logs/before?limit=" + PAGE_SIZE + "&" + levelsQuery())
+            .then(function (resp) { return resp.json(); })
+            .then(function (entries) {
+                if (asked !== generation) return;
+                appendOlder(entries);
+                openStream(entries.length ? entries[0].seq : 0);
+            });
+    }
 
     function loadOlder() {
         if (isLoadingOlder || noMoreOlder) return;
         var rows = scrollBox.querySelectorAll(".log-row");
         if (!rows.length) return;
         var oldestSeq = rows[rows.length - 1].dataset.seq;
+        var asked = generation;
 
         isLoadingOlder = true;
-        fetch("/admin/logs/before?before=" + oldestSeq + "&limit=300")
+        fetch("/admin/logs/before?before=" + oldestSeq + "&limit=" + PAGE_SIZE + "&" + levelsQuery())
             .then(function (resp) { return resp.json(); })
             .then(function (entries) {
-                if (!entries.length) {
-                    noMoreOlder = true;
-                    return;
-                }
-                entries.forEach(function (entry) {
-                    scrollBox.insertBefore(buildRow(entry), sentinel);
-                });
+                if (asked === generation) appendOlder(entries);
             })
             .finally(function () { isLoadingOlder = false; });
+    }
+
+    levelCbs.forEach(function (cb) {
+        cb.addEventListener("change", function () {
+            sessionStorage.setItem(LEVELS_KEY, JSON.stringify(checkedLevels()));
+            reloadEntries();
+        });
+    });
+
+    // the levels chosen earlier in this session of the browser, if any: the page was rendered with the default ones
+    var saved = JSON.parse(sessionStorage.getItem(LEVELS_KEY) || "null");
+    if (Array.isArray(saved) && saved.join() !== DEFAULT_LEVELS.join()) {
+        levelCbs.forEach(function (cb) { cb.checked = saved.indexOf(cb.dataset.level) !== -1; });
+        reloadEntries();
+    } else {
+        openStream(parseInt(scrollBox.dataset.lastSeq, 10));
     }
 
     new IntersectionObserver(function (observerEntries) {

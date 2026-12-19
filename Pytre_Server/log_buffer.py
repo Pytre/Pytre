@@ -3,6 +3,7 @@ import json
 import logging
 import time
 from collections import deque
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -30,6 +31,11 @@ class LogEntry:
     logger_name: str  # record.name
     message: str  # formatted message, includes traceback text if record.exc_info is set
     is_separator: bool = False  # display-only boundary in the logs page, not a real log record
+
+    def is_shown_with(self, levels: Collection[str] | None) -> bool:
+        """Whether this entry` is shown with `levels`, names of logging levels, all of them if None.
+        The separator always is."""
+        return self.is_separator or levels is None or self.level_name in levels
 
     def to_dict(self) -> dict:
         return {
@@ -113,25 +119,26 @@ class LogBufferHandler(logging.Handler):
             evicted = self._buffer.popleft()
             self._total_bytes -= len(evicted.message)
 
-    def entries_latest(self, limit: int) -> list[LogEntry]:
-        """Number of entries is determined using `limit`, newest first."""
+    def entries_latest(self, limit: int, levels: Collection[str] | None = None) -> list[LogEntry]:
+        """The `limit` latest entries of `levels`, all of them if None, newest first"""
         assert self.lock is not None
         with self.lock:
-            return list(reversed(list(self._buffer)[-limit:]))
+            return list(itertools.islice((e for e in reversed(self._buffer) if e.is_shown_with(levels)), limit))
 
-    def entries_since(self, after: int = 0) -> list[LogEntry]:
-        """Entries with seq > after, oldest first. after=0 returns everything currently buffered."""
+    def entries_since(self, after: int = 0, levels: Collection[str] | None = None) -> list[LogEntry]:
+        """Entries of `levels`, all of them if None, with seq > after, oldest first. after=0 returns everything
+        currently buffered."""
         assert self.lock is not None
         with self.lock:
-            return [e for e in self._buffer if e.seq > after]
+            return [e for e in self._buffer if e.seq > after and e.is_shown_with(levels)]
 
-    def entries_before(self, before: int, limit: int) -> list[LogEntry]:
-        """`limit` entries immediately preceding `before` (exclusive), newest first.
-        Empty once nothing older is left."""
+    def entries_before(self, before: int, limit: int, levels: Collection[str] | None = None) -> list[LogEntry]:
+        """The `limit` entries of `levels`, all of them if None, immediately preceding `before` (exclusive), newest
+        first. Empty once nothing older of these levels is left."""
         assert self.lock is not None
         with self.lock:
-            older = [e for e in self._buffer if e.seq < before]
-        return list(reversed(older[-limit:]))
+            older = (e for e in reversed(self._buffer) if e.seq < before and e.is_shown_with(levels))
+            return list(itertools.islice(older, limit))
 
     def load_from_file(self, log_file: Path, backup_count: int = LOG_BACKUP_COUNT) -> None:
         """Prefills a newly created buffer from the `backup_count` rotated files then the active one, oldest first,

@@ -149,6 +149,87 @@ def test_entries_before_is_empty_once_history_exhausted():
 
 
 # ================================================================================
+# entries_* of some levels only
+# ================================================================================
+def _buffer_of_levels(tmp_path) -> LogBufferHandler:
+    """A stored INFO line then the separator, then INFO, WARNING, INFO, ERROR, INFO messages"""
+    handler = LogBufferHandler(max_bytes=10_000)
+    log_file = tmp_path / "server.log"
+    log_file.write_text(_line("stored"), encoding="utf-8")
+    handler.load_from_file(log_file)
+    for msg, level in [("i1", logging.INFO), ("w1", logging.WARNING), ("i2", logging.INFO), ("e1", logging.ERROR)]:
+        handler.emit(_make_record(msg=msg, level=level))
+    handler.emit(_make_record(msg="i3"))
+    return handler
+
+
+@pytest.mark.unit
+def test_entries_latest_of_some_levels_counts_only_these_ones(tmp_path):
+    """The latest warnings and errors, even with many more information messages after them"""
+    handler = _buffer_of_levels(tmp_path)
+
+    latest = handler.entries_latest(2, levels=["WARNING", "ERROR"])
+
+    assert [e.message for e in latest] == ["e1", "w1"]
+
+
+@pytest.mark.unit
+def test_entries_before_of_some_levels_counts_only_these_ones(tmp_path):
+    handler = _buffer_of_levels(tmp_path)
+    error_seq = next(e.seq for e in handler.entries_since(0) if e.message == "e1")
+
+    before = handler.entries_before(error_seq, limit=10, levels=["WARNING", "ERROR"])
+
+    assert [e.message for e in before] == ["w1", SEPARATOR_MESSAGE]
+
+
+@pytest.mark.unit
+def test_entries_since_of_some_levels_leaves_the_others_out(tmp_path):
+    handler = _buffer_of_levels(tmp_path)
+
+    assert [e.message for e in handler.entries_since(0, levels=["INFO"])] == [
+        "stored", SEPARATOR_MESSAGE, "i1", "i2", "i3"
+    ]  # fmt: skip
+
+
+@pytest.mark.unit
+def test_entries_without_levels_are_all_of_them(tmp_path):
+    handler = _buffer_of_levels(tmp_path)
+
+    assert len(handler.entries_since(0, levels=None)) == 7
+    assert len(handler.entries_latest(10, levels=None)) == 7
+
+
+@pytest.mark.unit
+def test_entries_of_no_level_are_only_the_separator(tmp_path):
+    """Every level unchecked in the page: the boundary of the stored logs stays"""
+    handler = _buffer_of_levels(tmp_path)
+
+    assert [e.message for e in handler.entries_latest(10, levels=[])] == [SEPARATOR_MESSAGE]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("entry_level", "levels", "shown"),
+    [("INFO", ["INFO", "ERROR"], True), ("DEBUG", ["INFO", "ERROR"], False), ("DEBUG", None, True)],
+)
+def test_an_entry_is_shown_with_its_level_only(entry_level, levels, shown):
+    entry = LogEntry(seq=1, timestamp=0.0, level=0, level_name=entry_level, logger_name="Pytre", message="m")
+
+    assert entry.is_shown_with(levels) is shown
+
+
+@pytest.mark.unit
+def test_the_separator_is_shown_with_any_levels():
+    separator = LogEntry(
+        seq=1, timestamp=0.0, level=0, level_name="", logger_name="", message=SEPARATOR_MESSAGE, is_separator=True
+    )
+
+    assert separator.is_shown_with([])
+    assert separator.is_shown_with(["ERROR"])
+
+
+# ================================================================================
 # LogEntry.parse_line
 # ================================================================================
 

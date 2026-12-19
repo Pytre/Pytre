@@ -41,9 +41,9 @@ class _FakeDisconnectRequest:
         return self.calls > self._disconnect_after
 
 
-def _make_record(msg: str) -> logging.LogRecord:
+def _make_record(msg: str, level: int = logging.INFO) -> logging.LogRecord:
     return logging.LogRecord(
-        name="Pytre.test", level=logging.INFO, pathname=__file__, lineno=1, msg=msg, args=None, exc_info=None
+        name="Pytre.test", level=level, pathname=__file__, lineno=1, msg=msg, args=None, exc_info=None
     )
 
 
@@ -132,6 +132,37 @@ async def test_stream_events_sends_what_is_logged_then_ends_once_the_server_stop
 
     assert [e["message"] for e in events] == ["logged before"]
     assert request.calls == 1  # a single round
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_stream_events_sends_only_the_entries_of_the_levels_shown(monkeypatch):
+    monkeypatch.setattr(admin_logs, "POLL_INTERVAL_SECS", 0.01)
+    log_buffer = LogBufferHandler(max_bytes=10_000)
+    log_buffer.emit(_make_record("info"))
+    log_buffer.emit(_make_record("warning", level=logging.WARNING))
+    log_buffer.emit(_make_record("debug", level=logging.DEBUG))
+
+    stream = admin_logs._stream_events(
+        log_buffer, threading.Event(), _FakeDisconnectRequest(disconnect_after=1), after=0, levels=["WARNING"]
+    )
+
+    assert [e["message"] for e in await _collect(stream)] == ["warning"]
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_logs_stream_shows_the_default_levels_without_any_asked(monkeypatch):
+    """DEBUG left out, as in the page when it opens"""
+    monkeypatch.setattr(admin_logs, "POLL_INTERVAL_SECS", 0.01)
+    log_buffer = LogBufferHandler(max_bytes=10_000)
+    log_buffer.emit(_make_record("debug", level=logging.DEBUG))
+    log_buffer.emit(_make_record("info"))
+    request = cast(Request, _FakeDisconnectRequest(disconnect_after=1))
+
+    response = await admin_logs.logs_stream(request, after=0, last_event_id=None, state=_fake_state(log_buffer))
+
+    assert [e["message"] for e in await _collect(response.body_iterator)] == ["info"]
 
 
 @pytest.mark.unit

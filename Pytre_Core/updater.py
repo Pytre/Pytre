@@ -22,10 +22,12 @@ NEW_SUFFIX: str = ".new"  # downloaded executable, next to the running one until
 OLD_SUFFIX: str = ".old"  # previous executable, deleted on next start
 DOWNLOAD_SUFFIX: str = ".part"  # downloaded zip of the onedir build, deleted once extracted
 CONTENTS_PREFIX: str = "_internal_"  # contents folder of the onedir build, followed by its full version
+STARTUP_CHECK_ARG: str = "--startup-check"  # makes the client exit once started, see Pytre_Client/__main__.py
 
 _API_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 _REQUEST_TIMEOUT = 10  # seconds - releases list and checksums file
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(10, read=60)  # seconds between two chunks
+_STARTUP_CHECK_TIMEOUT = 60  # seconds - a onefile build unpacks itself first, and is scanned at its first start
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -34,6 +36,10 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 
 class UpdateError(Exception):
     """Raised when the releases can't be retrieved or an update can't be downloaded, verified or applied"""
+
+
+class UpdateStartError(UpdateError):
+    """Raised when the downloaded version doesn't start on this computer, such as when Windows blocks it"""
 
 
 @dataclass(frozen=True)
@@ -61,15 +67,26 @@ class Release:
 
     def download_update(self, current_exe: Path, on_progress: Callable[[int, int], None] | None = None) -> Path:
         """Downloads the release and puts the new version next to `current_exe`. Returns the executable that
-        Updater.install() swaps in once the UI loop has ended. Raises UpdateError, leaving no new file behind."""
-        if not self.onedir:
-            return self.download(current_exe.with_name(current_exe.name + NEW_SUFFIX), on_progress)
+        Updater.install() swaps in once the UI loop has ended, once checked that it starts.
+        Raises UpdateError, or UpdateStartError if it doesn't start, leaving no new file behind."""
 
-        zip_file = self.download(current_exe.with_name(self.asset_name + DOWNLOAD_SUFFIX), on_progress)
+        if not self.onedir:
+            new_exe = self.download(current_exe.with_name(current_exe.name + NEW_SUFFIX), on_progress)
+        else:
+            zip_file = self.download(current_exe.with_name(self.asset_name + DOWNLOAD_SUFFIX), on_progress)
+            try:
+                new_exe = Updater.extract_onedir(zip_file, current_exe, self.basename, self.version)
+            finally:
+                Updater.remove_quietly(zip_file)
+
         try:
-            return Updater.extract_onedir(zip_file, current_exe, self.basename, self.version)
-        finally:
-            Updater.remove_quietly(zip_file)
+            Updater.check_starts(new_exe)
+        except UpdateError:
+            new_files = [new_exe, Updater.contents_folder(current_exe, self.version)] if self.onedir else [new_exe]
+            Updater.remove_quietly(*new_files)
+            raise
+
+        return new_exe
 
     def download(self, new_file: Path, on_progress: Callable[[int, int], None] | None = None) -> Path:
         """Downloads the asset to `new_file` and checks its size and SHA-256.
@@ -134,6 +151,11 @@ class Updater:
     @staticmethod
     def current_exe() -> Path:
         return Path(sys.executable)
+
+    @staticmethod
+    def contents_folder(exe_path: Path, version: AppVersion) -> Path:
+        """Contents folder of the onedir build of `version` next to `exe_path`"""
+        return exe_path.parent / f"{CONTENTS_PREFIX}{version}"
 
     # ------------------------------------------------------------------------------------------
     # Finding an update
@@ -247,7 +269,7 @@ class Updater:
         then its executable as `<name>.new`, the one install() swaps in. The zip holds a `<basename>/` root folder
         (see the build workflow): any other entry, or one leaving its target folder, makes it fail. On failure the
         contents folder and the executable are both removed. Returns the new executable. Raises UpdateError."""
-        contents_folder = current_exe.parent / f"{CONTENTS_PREFIX}{version}"
+        contents_folder = Updater.contents_folder(current_exe, version)
         new_exe = current_exe.with_name(current_exe.name + NEW_SUFFIX)
         root_entry = f"{basename}/"
         exe_entry = f"{basename}/{basename}.exe"
@@ -296,12 +318,48 @@ class Updater:
         return new_exe
 
     @staticmethod
-    def restart(exe_path: Path) -> None:
-        """Starts `exe_path` as an independent new instance - the reset tells the PyInstaller bootloader not to
-        reuse the unpacked files of the current process"""
+    def check_starts(exe_path: Path) -> None:
+        """Starts `exe_path` with STARTUP_CHECK_ARG, which exits once its bundled native libraries are loaded:
+        Windows may refuse a version its cloud doesn't know yet, such as with the Defender attack surface reduction
+        rule on prevalence, age or trusted list. Raises UpdateStartError if it can't start, fails or doesn't end."""
+        try:
+            result = subprocess.run(
+                [str(exe_path), STARTUP_CHECK_ARG],
+                env=Updater._new_instance_env(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                timeout=_STARTUP_CHECK_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as e:
+            msg = f"{exe_path.name} didn't end its startup check within {_STARTUP_CHECK_TIMEOUT} seconds"
+            log(msg, logging.DEBUG)
+            raise UpdateStartError(msg) from e
+        except OSError as e:
+            msg = f"{exe_path.name} couldn't be started: {e}"
+            log(msg, logging.DEBUG)
+            raise UpdateStartError(msg) from e
+
+        if result.returncode != 0:
+            msg = f"{exe_path.name} failed its startup check with exit code {result.returncode}"
+            log(msg, logging.DEBUG)
+            raise UpdateStartError(msg)
+
+        log(f"Startup check passed: {exe_path.name}")
+
+    @staticmethod
+    def _new_instance_env() -> dict[str, str]:
+        """Environment of a new instance - the reset tells the PyInstaller bootloader not to reuse the unpacked files
+        of the current process"""
         env = os.environ.copy()
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-        subprocess.Popen([str(exe_path)], env=env, close_fds=True)
+        return env
+
+    @staticmethod
+    def restart(exe_path: Path) -> None:
+        """Starts `exe_path` as an independent new instance. Raises OSError if it can't be started."""
+        subprocess.Popen([str(exe_path)], env=Updater._new_instance_env(), close_fds=True)
 
     @staticmethod
     def cleanup_previous(exe_path: Path) -> bool:

@@ -8,6 +8,7 @@ REGRESSION TESTS:
 import dataclasses
 import json
 import logging
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -757,6 +758,8 @@ def test_update_prefs_defaults():
     assert prefs.get(PrefEnum.UPDATE_CHECK) is True
     assert prefs.get(PrefEnum.UPDATE_CHANNEL) is AppStage.RELEASE
     assert prefs.get(PrefEnum.UPDATE_SKIPPED) == ""
+    assert prefs.get(PrefEnum.UPDATE_BLOCKED) == ""
+    assert prefs.get(PrefEnum.UPDATE_BLOCKED_AT) is None
 
 
 @pytest.mark.unit
@@ -805,57 +808,110 @@ def test_set_update_check_rejects_non_booleans(value):
     assert prefs.get(PrefEnum.UPDATE_CHECK) is True
 
 
+UPDATE_VERSION_PREFS = pytest.mark.parametrize(
+    "key", [PrefEnum.UPDATE_SKIPPED, PrefEnum.UPDATE_BLOCKED], ids=lambda key: key.name
+)
+
+
 @pytest.mark.unit
+@UPDATE_VERSION_PREFS
 @pytest.mark.parametrize(
     "value, expected",
     [("2.0.0-beta.3", "2.0.0-beta.3"), ("2.1.0", "2.1.0"), ("", ""), (None, "")],
 )
-def test_set_update_skipped_accepts_a_version_or_nothing(value, expected):
+def test_set_update_skipped_or_blocked_accepts_a_version_or_nothing(key, value, expected):
     prefs = UserPrefs()
 
-    prefs.set(PrefEnum.UPDATE_SKIPPED, value, save=False)
+    prefs.set(key, value, save=False)
 
-    assert prefs.get(PrefEnum.UPDATE_SKIPPED) == expected
+    assert prefs.get(key) == expected
     if expected:
-        assert AppVersion.build_from_string(prefs.get(PrefEnum.UPDATE_SKIPPED)) == AppVersion.build_from_string(value)
+        assert AppVersion.build_from_string(prefs.get(key)) == AppVersion.build_from_string(value)
 
 
 @pytest.mark.unit
+@UPDATE_VERSION_PREFS
 @pytest.mark.parametrize("value", ["not a version", "2.0", "2.0.0_BETA.2"])
-def test_set_invalid_update_skipped_raises_and_keeps_previous_value(value):
+def test_set_invalid_update_skipped_or_blocked_raises_and_keeps_previous_value(key, value):
     prefs = UserPrefs()
-    prefs.set(PrefEnum.UPDATE_SKIPPED, "2.0.0", save=False)
+    prefs.set(key, "2.0.0", save=False)
 
     with pytest.raises(ValueError):
-        prefs.set(PrefEnum.UPDATE_SKIPPED, value, save=False)
+        prefs.set(key, value, save=False)
 
-    assert prefs.get(PrefEnum.UPDATE_SKIPPED) == "2.0.0"
+    assert prefs.get(key) == "2.0.0"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("2026-12-20", date(2026, 12, 20)),
+        (date(2026, 12, 20), date(2026, 12, 20)),
+        (datetime(2026, 12, 20, 23, 59), date(2026, 12, 20)),
+        ("", None),
+        (None, None),
+    ],
+    ids=["iso string", "date", "datetime loses its time", "empty string", "none"],
+)
+def test_validate_day_valid(value, expected):
+    assert UserPrefs.validate_day(value) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["2026-13-01", "20/12/2026", "yesterday", 20261220, True, ["2026-12-20"]])
+def test_validate_day_invalid_raises_error(value):
+    with pytest.raises(ValueError, match="Invalid day"):
+        UserPrefs.validate_day(value)
+
+
+@pytest.mark.unit
+def test_set_invalid_update_blocked_at_raises_and_keeps_previous_value():
+    prefs = UserPrefs()
+    prefs.set(PrefEnum.UPDATE_BLOCKED_AT, date(2026, 12, 20), save=False)
+
+    with pytest.raises(ValueError):
+        prefs.set(PrefEnum.UPDATE_BLOCKED_AT, "2026-02-30", save=False)
+
+    assert prefs.get(PrefEnum.UPDATE_BLOCKED_AT) == date(2026, 12, 20)
 
 
 @pytest.mark.unit
 def test_update_prefs_saved_and_reloaded(setting_file):
-    """The channel is saved by name, never by its number"""
+    """The channel is saved by name, never by its number, the day a version was blocked as 'YYYY-MM-DD'"""
 
     prefs = UserPrefs()
     prefs.set(PrefEnum.UPDATE_CHECK, False, save=False)
     prefs.set(PrefEnum.UPDATE_CHANNEL, AppStage.BETA, save=False)
     prefs.set(PrefEnum.UPDATE_SKIPPED, "2.0.0-beta.3", save=False)
+    prefs.set(PrefEnum.UPDATE_BLOCKED, "2.0.1", save=False)
+    prefs.set(PrefEnum.UPDATE_BLOCKED_AT, date(2026, 12, 20), save=False)
     assert prefs.save() is True
 
     data = json.loads(setting_file.read_text(encoding="utf-8"))
     assert data["update_check"] is False
     assert data["update_channel"] == "BETA"
     assert data["update_skipped"] == "2.0.0-beta.3"
+    assert data["update_blocked"] == "2.0.1"
+    assert data["update_blocked_at"] == "2026-12-20"
 
     reloaded = UserPrefs()
     assert reloaded.get(PrefEnum.UPDATE_CHECK) is False
     assert reloaded.get(PrefEnum.UPDATE_CHANNEL) is AppStage.BETA
     assert reloaded.get(PrefEnum.UPDATE_SKIPPED) == "2.0.0-beta.3"
+    assert reloaded.get(PrefEnum.UPDATE_BLOCKED) == "2.0.1"
+    assert reloaded.get(PrefEnum.UPDATE_BLOCKED_AT) == date(2026, 12, 20)
 
 
 @pytest.mark.unit
 def test_load_invalid_update_prefs_use_defaults(setting_file):
-    invalid = {"update_check": "no", "update_channel": "nightly", "update_skipped": "v.2.0.0_BETA.2"}
+    invalid = {
+        "update_check": "no",
+        "update_channel": "nightly",
+        "update_skipped": "v.2.0.0_BETA.2",
+        "update_blocked": "2.0",
+        "update_blocked_at": "20/12/2026",
+    }
     setting_file.write_text(json.dumps(invalid), encoding="utf-8")
 
     prefs = UserPrefs()
@@ -863,6 +919,8 @@ def test_load_invalid_update_prefs_use_defaults(setting_file):
     assert prefs.get(PrefEnum.UPDATE_CHECK) is True
     assert prefs.get(PrefEnum.UPDATE_CHANNEL) is AppStage.RELEASE
     assert prefs.get(PrefEnum.UPDATE_SKIPPED) == ""
+    assert prefs.get(PrefEnum.UPDATE_BLOCKED) == ""
+    assert prefs.get(PrefEnum.UPDATE_BLOCKED_AT) is None
 
 
 @pytest.mark.unit

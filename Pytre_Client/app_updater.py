@@ -5,6 +5,7 @@ import logging
 import tkinter as tk
 import webbrowser
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from queue import Queue as ThreadQueue
 from threading import Thread
@@ -16,8 +17,10 @@ from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME, CLIENT_BASENAME, AppVersion, full_version
 from Pytre_Core.policy import UpdatePolicy
-from Pytre_Core.updater import Release, UpdateError, Updater
+from Pytre_Core.updater import Release, UpdateError, Updater, UpdateStartError
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
+
+BLOCKED_RETRY_DAYS: int = 3  # days before the automatic check proposes again a version that failed to start
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -97,11 +100,18 @@ class AppUpdater:
             if overlay:
                 overlay.hide()
 
+            blocked = self._blocked_version()  # also forgets it from UserPrefs once it no longer matters
+
             if error:
                 log(f"Update check failed: {error}", logging.WARNING)
                 if manual:
                     msg = f"Impossible de vérifier les mises à jour :\n{error}"
                     messagebox.showerror("Mise à jour", msg, parent=self._parent)
+            elif release and not manual and blocked == str(release.version):
+                log(
+                    f"Update {release.version} not proposed: "
+                    f"it failed to start less than {BLOCKED_RETRY_DAYS} days ago"
+                )
             elif release:
                 self._propose(release)
             elif manual:
@@ -111,6 +121,25 @@ class AppUpdater:
         result_queue: ThreadQueue[tuple[Release | None, UpdateError | None]] = ThreadQueue()
         Thread(target=worker, daemon=True).start()
         tk_call_when_ready(self._parent, result_queue, check_end)
+
+    def _blocked_version(self) -> str:
+        """Version that failed to start on this computer less than BLOCKED_RETRY_DAYS ago, still newer than the
+        running one - Windows may let it start once its file is known for long enough. Otherwise forgets it, as it
+        no longer matters, and returns an empty string."""
+        blocked: str = self._user_prefs.get(PrefEnum.UPDATE_BLOCKED)
+        blocked_at: date | None = self._user_prefs.get(PrefEnum.UPDATE_BLOCKED_AT)
+
+        if not blocked and blocked_at is None:
+            return ""
+
+        newer = blocked and AppVersion.build_from_string(blocked) > AppVersion.current()
+        if newer and blocked_at is not None and 0 <= (date.today() - blocked_at).days < BLOCKED_RETRY_DAYS:
+            return blocked
+
+        self._user_prefs.set(PrefEnum.UPDATE_BLOCKED, "", save=False)
+        self._user_prefs.set(PrefEnum.UPDATE_BLOCKED_AT, None)
+
+        return ""
 
     def _propose(self, release: Release):
         answer = MsgDialog.ask(
@@ -158,7 +187,7 @@ class AppUpdater:
             if progress["done"]:
                 return
 
-            if release.onedir and progress["received"] >= release.asset_size:
+            if progress["received"] >= release.asset_size:
                 overlay.update_msg(f"Installation de la version {release.version}...")
             else:
                 percent = progress["received"] * 100 // max(release.asset_size, 1)
@@ -178,8 +207,17 @@ class AppUpdater:
             overlay.hide(callback=self._unlock_ui)
 
             if error or new_exe is None:
-                log(f"Update download failed: {error}", logging.ERROR)
-                messagebox.showerror("Mise à jour", f"Le téléchargement a échoué :\n{error}", parent=self._parent)
+                log(f"Update failed: {error}", logging.ERROR)
+                if isinstance(error, UpdateStartError):
+                    self._user_prefs.set(PrefEnum.UPDATE_BLOCKED, str(release.version), save=False)
+                    self._user_prefs.set(PrefEnum.UPDATE_BLOCKED_AT, date.today())
+                    msg = (
+                        f"La version {release.version} échoue à démarrer sur ce poste, la sécurité Windows l'a "
+                        f"sans doute bloquée. Conservation de la version actuelle.\n\nDétail : {error}"
+                    )
+                else:
+                    msg = f"Le téléchargement a échoué :\n{error}"
+                messagebox.showerror("Mise à jour", msg, parent=self._parent)
                 return
 
             self.pending = new_exe
@@ -221,11 +259,20 @@ def install_update(new_exe: Path, restart: bool):
         Updater.install(current_exe, new_exe)
     except UpdateError as e:
         log(f"Update install failed: {e}", logging.ERROR)
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror(APP_NAME, f"La mise à jour n'a pas pu être installée :\n{e}", parent=root)
-        root.destroy()
+        _show_error_after_exit(f"La mise à jour n'a pas pu être installée :\n{e}")
         return
 
     if restart:
-        Updater.restart(current_exe)
+        try:
+            Updater.restart(current_exe)
+        except OSError as e:
+            log(f"Restart after update failed: {e}", logging.ERROR)
+            _show_error_after_exit(f"La mise à jour a été installée mais le redémarrage a échoué :\n{e}")
+
+
+def _show_error_after_exit(msg: str):
+    """Shows `msg` once the main window is gone, over a hidden window of its own"""
+    root = tk.Tk()
+    root.withdraw()
+    messagebox.showerror(APP_NAME, msg, parent=root)
+    root.destroy()

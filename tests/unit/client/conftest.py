@@ -41,7 +41,9 @@ def never_touch_the_running_executable(monkeypatch):
     def refuse(*_args, **_kwargs):
         raise AssertionError("A client test reached the real Updater: patch it where the code looks it up")
 
-    for name in ("install", "restart", "cleanup_previous", "cleanup_contents_folders", "extract_onedir"):
+    started = ("restart", "check_starts")
+    swapped = ("install", "cleanup_previous", "cleanup_contents_folders", "extract_onedir")
+    for name in started + swapped:
         monkeypatch.setattr(Updater, name, staticmethod(refuse))
     monkeypatch.setattr(Updater, "find_update", refuse)
     monkeypatch.setattr(Release, "download_update", refuse)

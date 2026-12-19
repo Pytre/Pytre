@@ -241,6 +241,23 @@ def test_install_update_failure_shows_an_error_and_does_not_restart(mock_updater
 
 
 @pytest.mark.unit
+def test_install_update_failing_to_restart_shows_an_error(mock_updater):
+    """The new version is installed: only its start failed, such as when Windows refuses it"""
+    mock_updater.restart.side_effect = PermissionError("Access is denied")
+
+    with (
+        patch("Pytre_Client.app_updater.tk.Tk") as mock_tk,
+        patch("Pytre_Client.app_updater.messagebox.showerror") as mock_showerror,
+    ):
+        install_update(NEW_EXE, restart=True)  # must not raise
+
+    mock_updater.install.assert_called_once_with(CURRENT_EXE, NEW_EXE)
+    mock_showerror.assert_called_once()
+    assert "Access is denied" in mock_showerror.call_args.args[1]
+    mock_tk.return_value.destroy.assert_called_once()
+
+
+@pytest.mark.unit
 def test_app_start_prepares_user_folders_before_opening_the_app(mock_prepare_user_folders, app_without_pending_update):
     """The user's files must be in their folder before App opens any of them"""
     app_created_before: list[bool] = []

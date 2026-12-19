@@ -6,6 +6,7 @@ network: httpx2.get / httpx2.stream are replaced by fakes returning real httpx2.
 import hashlib
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from collections.abc import Callable
@@ -26,9 +27,11 @@ from Pytre_Core.updater import (
     DOWNLOAD_SUFFIX,
     NEW_SUFFIX,
     OLD_SUFFIX,
+    STARTUP_CHECK_ARG,
     Release,
     UpdateError,
     Updater,
+    UpdateStartError,
 )
 
 pytestmark = pytest.mark.unit
@@ -119,8 +122,17 @@ class ServedFiles:
 
 
 @pytest.fixture
-def fake_download(monkeypatch) -> ServedFiles:
-    """Serves the checksums file through httpx2.get and the executable through httpx2.stream"""
+def startup_check(monkeypatch) -> Mock:
+    """Stands for the startup check of the downloaded executable, which would start it: passes unless told otherwise"""
+    check = Mock()
+    monkeypatch.setattr(Updater, "check_starts", check)
+    return check
+
+
+@pytest.fixture
+def fake_download(monkeypatch, startup_check) -> ServedFiles:
+    """Serves the checksums file through httpx2.get and the executable through httpx2.stream. The downloaded
+    executable passes its startup check, see the startup_check fixture."""
     served = ServedFiles()
 
     def fake_get(url, **_kwargs):
@@ -363,6 +375,63 @@ def test_download_into_a_missing_folder_raises_update_error(fake_download, tmp_p
         make_release().download_update(tmp_path / "missing" / "Pytre.exe")
 
 
+def test_download_checks_that_the_new_executable_starts(fake_download, startup_check, running_exe):
+    new_file = make_release().download_update(running_exe)
+
+    startup_check.assert_called_once_with(new_file)
+
+
+def test_download_of_an_executable_that_does_not_start_raises_and_leaves_no_file(
+    fake_download, startup_check, running_exe
+):
+    startup_check.side_effect = UpdateStartError("blocked")
+
+    with pytest.raises(UpdateStartError, match="blocked"):
+        make_release().download_update(running_exe)
+    assert sorted(path.name for path in running_exe.parent.iterdir()) == [running_exe.name]
+    assert running_exe.read_bytes() == b"current executable"
+
+
+# ================================================================================
+# Checking that a downloaded version starts
+# ================================================================================
+
+
+def test_check_starts_runs_the_executable_for_its_startup_check_only(running_exe):
+    with patch.object(updater_module.subprocess, "run", return_value=Mock(returncode=0)) as mock_run:
+        Updater.check_starts(running_exe)  # must not raise
+
+    args, kwargs = mock_run.call_args
+    assert args[0] == [str(running_exe), STARTUP_CHECK_ARG]
+    assert kwargs["env"]["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+    assert kwargs["timeout"] > 0
+
+
+@pytest.mark.parametrize(
+    "outcome, message",
+    [
+        (PermissionError("Access is denied"), "Access is denied"),
+        (subprocess.TimeoutExpired("Pytre.exe", 60), "didn't end"),
+        (Mock(returncode=1), "exit code 1"),
+    ],
+    ids=["refused by Windows", "never ends", "fails"],
+)
+def test_check_starts_raises_when_the_executable_does_not_start(running_exe, outcome, message):
+    run = {"side_effect": outcome} if isinstance(outcome, Exception) else {"return_value": outcome}
+
+    with (
+        patch.object(updater_module.subprocess, "run", **run),
+        pytest.raises(UpdateStartError, match=message),
+    ):
+        Updater.check_starts(running_exe)
+
+
+def test_check_starts_of_a_file_that_is_no_executable_raises(running_exe):
+    """Really started: neither Linux nor Windows can run a file of text"""
+    with pytest.raises(UpdateStartError, match="couldn't be started"):
+        Updater.check_starts(running_exe)
+
+
 # ================================================================================
 # Onedir build - extracting the release zip next to the running version
 # ================================================================================
@@ -546,6 +615,38 @@ def test_download_update_of_a_onedir_build_failing_to_extract_leaves_no_file(fak
         f"{CLIENT_BASENAME}.exe",
         f"{CONTENTS_PREFIX}2.0.0",
     ]
+
+
+def test_download_update_of_a_onedir_build_checks_the_extracted_executable(
+    fake_download, startup_check, onedir_exe, downloads
+):
+    zip_content = make_onedir_zip(downloads).read_bytes()
+    release = make_release(zip_content, onedir=True, version="2.0.1")
+    fake_download.exe_chunks = [zip_content]
+    fake_download.checksums = checksums_for(zip_content, release.asset_name)
+
+    new_exe = release.download_update(onedir_exe)
+
+    startup_check.assert_called_once_with(new_exe)
+
+
+def test_download_update_of_a_onedir_build_that_does_not_start_leaves_no_file(
+    fake_download, startup_check, onedir_exe, downloads
+):
+    """The extracted contents folder is removed with the executable, the running version is kept"""
+    zip_content = make_onedir_zip(downloads).read_bytes()
+    release = make_release(zip_content, onedir=True, version="2.0.1")
+    fake_download.exe_chunks = [zip_content]
+    fake_download.checksums = checksums_for(zip_content, release.asset_name)
+    startup_check.side_effect = UpdateStartError("blocked")
+
+    with pytest.raises(UpdateStartError, match="blocked"):
+        release.download_update(onedir_exe)
+    assert sorted(path.name for path in onedir_exe.parent.iterdir()) == [
+        f"{CLIENT_BASENAME}.exe",
+        f"{CONTENTS_PREFIX}2.0.0",
+    ]
+    assert_nothing_extracted(onedir_exe)
 
 
 def test_cleanup_contents_folders_deletes_only_the_older_versions(onedir_exe):

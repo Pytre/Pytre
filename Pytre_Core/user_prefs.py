@@ -6,7 +6,7 @@ import logging
 import re
 import warnings
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,8 @@ class PrefEnum(Enum):
     UPDATE_CHECK = "update_check"
     UPDATE_CHANNEL = "update_channel"
     UPDATE_SKIPPED = "update_skipped"
+    UPDATE_BLOCKED = "update_blocked"
+    UPDATE_BLOCKED_AT = "update_blocked_at"
     WINDOW_REMEMBER = "window_remember"
     WINDOW_GEOMETRY = "window_geometry"
     WINDOW_STATE = "window_state"
@@ -172,6 +174,8 @@ class UserPrefs:
         self._update_check: bool = True
         self._update_channel: AppStage = AppStage.RELEASE
         self._update_skipped: str = ""
+        self._update_blocked: str = ""  # version that failed to start, not proposed again for a while
+        self._update_blocked_at: date | None = None  # day it failed to start
 
         self._window_remember: bool = True
         self._window_geometry: str = ""  # empty: the window opens centered
@@ -201,6 +205,7 @@ class UserPrefs:
         return json.dumps(self.to_json(), indent=2, ensure_ascii=False)
 
     def to_json(self) -> dict:
+        update_blocked_at = self._update_blocked_at.isoformat() if self._update_blocked_at else ""
         return {
             PrefEnum.DATE_FORMAT.json_name: self._date_format,
             PrefEnum.DECIMAL_SEPARATOR.json_name: self._decimal_separator,
@@ -213,6 +218,8 @@ class UserPrefs:
             PrefEnum.UPDATE_CHECK.json_name: self._update_check,
             PrefEnum.UPDATE_CHANNEL.json_name: self._update_channel.name,
             PrefEnum.UPDATE_SKIPPED.json_name: self._update_skipped,
+            PrefEnum.UPDATE_BLOCKED.json_name: self._update_blocked,
+            PrefEnum.UPDATE_BLOCKED_AT.json_name: update_blocked_at,
             PrefEnum.WINDOW_REMEMBER.json_name: self._window_remember,
             PrefEnum.WINDOW_GEOMETRY.json_name: self._window_geometry,
             PrefEnum.WINDOW_STATE.json_name: self._window_state.value,
@@ -251,10 +258,12 @@ class UserPrefs:
             setattr(self, key.attr_name, value)
         elif key is PrefEnum.UPDATE_CHANNEL:
             self._update_channel = AppStage.from_value(value)
-        elif key is PrefEnum.UPDATE_SKIPPED:
+        elif key in (PrefEnum.UPDATE_SKIPPED, PrefEnum.UPDATE_BLOCKED):
             if value:
                 AppVersion.build_from_string(value)  # raises ValueError on an invalid version
-            self._update_skipped = str(value or "")
+            setattr(self, key.attr_name, str(value or ""))
+        elif key is PrefEnum.UPDATE_BLOCKED_AT:
+            self._update_blocked_at = self.validate_day(value)
         elif key is PrefEnum.WINDOW_GEOMETRY:
             self._window_geometry = self.validate_geometry(value)
         elif key is PrefEnum.WINDOW_STATE:
@@ -332,6 +341,21 @@ class UserPrefs:
             raise ValueError(f"Invalid window geometry: '{geometry}' must be as '<width>x<height>+<x>+<y>'")
 
         return geometry
+
+    @staticmethod
+    def validate_day(day: date | str | None) -> date | None:
+        """Returns `day` as a date, None if empty. A string must be an ISO date "YYYY-MM-DD". Raises ValueError."""
+        if not day:
+            return None
+        if isinstance(day, datetime):
+            return day.date()
+        if isinstance(day, date):
+            return day
+
+        try:
+            return date.fromisoformat(day)
+        except TypeError, ValueError:
+            raise ValueError(f"Invalid day: '{day}' must be a date as 'YYYY-MM-DD'") from None
 
 
 if __name__ == "__main__":

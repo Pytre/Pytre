@@ -4,24 +4,35 @@ Tests for the updates of the client (Pytre_Client/app_updater.py) and for its up
 built, no request reaches GitHub.
 """
 
+from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
 import Pytre_Client.app_updater as app_updater_module
 from Pytre_Client.app_about import AboutWindow
-from Pytre_Client.app_updater import AppUpdater, cleanup_previous_update
+from Pytre_Client.app_updater import BLOCKED_RETRY_DAYS, AppUpdater, cleanup_previous_update
 from Pytre_Core.about import CLIENT_BASENAME, AppStage, AppVersion
 from Pytre_Core.policy import UpdatePolicy
-from Pytre_Core.updater import UpdateError
+from Pytre_Core.updater import UpdateError, UpdateStartError
 from Pytre_Core.user_prefs import PrefEnum
 
 pytestmark = pytest.mark.unit
 
 CURRENT_EXE = Path("C:/Apps/Pytre.exe")
 NEW_EXE = Path("C:/Apps/Pytre.exe.new")
+TODAY = date(2026, 12, 20)
+RUNNING = AppVersion((2, 0, 0))
+
+
+class _FixedDate(date):
+    """Stands for datetime.date in app_updater.py: today is always TODAY"""
+
+    @classmethod
+    def today(cls):
+        return TODAY
 
 
 class _InlineThread:
@@ -53,6 +64,19 @@ def ui(monkeypatch) -> Mock:
 
 
 @pytest.fixture
+def today(monkeypatch) -> date:
+    monkeypatch.setattr(app_updater_module, "date", _FixedDate)
+    return TODAY
+
+
+@pytest.fixture
+def running(monkeypatch) -> AppVersion:
+    """The version of the running app is always RUNNING"""
+    monkeypatch.setattr(AppVersion, "current", classmethod(lambda _cls: RUNNING))
+    return RUNNING
+
+
+@pytest.fixture
 def updater_cls(monkeypatch) -> Mock:
     """The Updater class as app_updater.py looks it up: its instance finds no update by default"""
     updater = Mock()
@@ -63,12 +87,14 @@ def updater_cls(monkeypatch) -> Mock:
     return updater
 
 
-def _prefs(startup_check: bool = True, skipped: str = "") -> Mock:
+def _prefs(startup_check: bool = True, skipped: str = "", blocked: str = "", blocked_at: date | None = None) -> Mock:
     prefs = Mock()
     prefs.get.side_effect = lambda pref: {
         PrefEnum.UPDATE_CHECK: startup_check,
         PrefEnum.UPDATE_CHANNEL: AppStage.RELEASE,
         PrefEnum.UPDATE_SKIPPED: skipped,
+        PrefEnum.UPDATE_BLOCKED: blocked,
+        PrefEnum.UPDATE_BLOCKED_AT: blocked_at,
     }[pref]
     return prefs
 
@@ -205,6 +231,81 @@ def test_a_found_release_is_proposed(ui, updater_cls):
     propose.assert_called_once_with(release)
 
 
+@pytest.mark.parametrize(
+    "manual, days_ago, proposed",
+    [
+        (False, 0, False),
+        (False, BLOCKED_RETRY_DAYS - 1, False),
+        (False, BLOCKED_RETRY_DAYS, True),
+        (False, -1, True),
+        (True, 0, True),
+    ],
+    ids=["blocked today", "retry day not reached", "retry day", "blocked in the future", "manual check"],
+)
+def test_a_version_that_failed_to_start_waits_before_the_automatic_check_proposes_it(
+    ui, updater_cls, today, manual, days_ago, proposed
+):
+    """Windows may let it start once its file is known for long enough - the user can still ask for it at once"""
+    release = _release("9.0.0")
+    updater_cls.return_value.find_update.return_value = release
+    app_updater = _app_updater(blocked="9.0.0", blocked_at=today - timedelta(days=days_ago))
+
+    with patch.object(app_updater, "_propose") as propose:
+        _run_check(app_updater, manual)
+
+    assert propose.called is proposed
+    ui.messagebox.showinfo.assert_not_called()  # not told it is up to date either
+
+
+def test_a_version_newer_than_the_one_that_failed_to_start_is_proposed_at_once(ui, updater_cls, today):
+    release = _release("9.0.1")
+    updater_cls.return_value.find_update.return_value = release
+    app_updater = _app_updater(blocked="9.0.0", blocked_at=today)
+
+    with patch.object(app_updater, "_propose") as propose:
+        app_updater.check_at_startup()
+
+    propose.assert_called_once_with(release)
+
+
+@pytest.mark.parametrize(
+    "blocked, days_ago",
+    [("2.0.0", 0), ("1.9.0", 0), ("2.0.1", BLOCKED_RETRY_DAYS), ("2.0.1", -1), ("", 0)],
+    ids=["installed since", "older than the running one", "retry delay over", "blocked in the future", "day alone"],
+)
+def test_a_check_forgets_a_blocked_version_once_it_no_longer_matters(
+    ui, updater_cls, today, running, blocked, days_ago
+):
+    app_updater = _app_updater(blocked=blocked, blocked_at=today - timedelta(days=days_ago))
+
+    app_updater.check_manually()
+
+    assert cast(Mock, app_updater._user_prefs).set.call_args_list == [
+        call(PrefEnum.UPDATE_BLOCKED, "", save=False),
+        call(PrefEnum.UPDATE_BLOCKED_AT, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "blocked, blocked_at",
+    [("2.0.1", TODAY), ("", None)],
+    ids=["still blocked", "nothing blocked"],
+)
+def test_a_check_writes_no_pref_when_there_is_nothing_to_forget(ui, updater_cls, today, running, blocked, blocked_at):
+    app_updater = _app_updater(blocked=blocked, blocked_at=blocked_at)
+
+    app_updater.check_manually()
+
+    cast(Mock, app_updater._user_prefs).set.assert_not_called()
+
+
+def test_creating_the_updater_writes_no_pref(today, running):
+    """A version no longer blocked is only forgotten by a check"""
+    app_updater = _app_updater(blocked="1.9.0", blocked_at=TODAY)
+
+    cast(Mock, app_updater._user_prefs).set.assert_not_called()
+
+
 # ================================================================================
 # Proposing it
 # ================================================================================
@@ -292,7 +393,38 @@ def test_a_failed_download_is_shown_and_keeps_nothing(ui, updater_cls):
 
     assert app_updater.pending is None
     ui.messagebox.showerror.assert_called_once()
+    assert "Le téléchargement a échoué" in ui.messagebox.showerror.call_args.args[1]
+    cast(Mock, app_updater._user_prefs).set.assert_not_called()  # not a version Windows refused
     ui.overlay.display.return_value.hide.assert_called_once_with(callback=app_updater._unlock_ui)
+
+
+def test_a_new_version_that_does_not_start_is_told_apart_and_keeps_nothing(ui, updater_cls, today):
+    """Downloaded but refused by Windows: the user is told the current version is kept, not that the download failed"""
+    release = _release()
+    release.download_update.side_effect = UpdateStartError("Pytre.exe.new couldn't be started: Access is denied")
+    app_updater = _app_updater()
+
+    app_updater._download(release)
+
+    assert app_updater.pending is None
+    msg = ui.messagebox.showerror.call_args.args[1]
+    assert "sécurité Windows" in msg
+    assert "Access is denied" in msg
+    assert "téléchargement" not in msg
+    ui.overlay.display.return_value.hide.assert_called_once_with(callback=app_updater._unlock_ui)
+
+
+def test_a_new_version_that_does_not_start_is_remembered_with_the_day(ui, updater_cls, today):
+    release = _release("9.0.0")
+    release.download_update.side_effect = UpdateStartError("Pytre.exe.new couldn't be started: Access is denied")
+    app_updater = _app_updater()
+
+    app_updater._download(release)
+
+    assert cast(Mock, app_updater._user_prefs).set.call_args_list == [
+        call(PrefEnum.UPDATE_BLOCKED, "9.0.0", save=False),
+        call(PrefEnum.UPDATE_BLOCKED_AT, today),
+    ]
 
 
 # ================================================================================

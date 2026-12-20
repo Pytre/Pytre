@@ -3,7 +3,7 @@ from tkinter import Event, font, ttk
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
-from Pytre_Core.app_folders import get_resources_folder
+from Pytre_Core.app_folders import get_images_folder
 
 
 class MsgDialog(tk.Toplevel):
@@ -59,7 +59,7 @@ class MsgDialog(tk.Toplevel):
         ui_utils.ui_center(self, parent)
 
     def _setup_msg(self, msg):
-        icon_file = get_resources_folder() / "msg_question.png"
+        icon_file = get_images_folder() / "msg_question.png"
         self.icon_img = tk.PhotoImage(file=icon_file)
 
         label_icon = ttk.Label(self.msg_frame, image=self.icon_img, anchor=tk.CENTER)

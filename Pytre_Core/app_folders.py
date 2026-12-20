@@ -39,10 +39,15 @@ def get_install_folder() -> Path:
 
 
 def get_resources_folder() -> Path:
-    """Folder for the resources shipped with the application (icons, logo, license, blank database).
+    """Folder for the resources shipped with the application (images, license, blank database).
     When frozen PyInstaller extracts them to a temporary folder (_MEIPASS), see the "datas" of the .spec files."""
     root = Path(getattr(sys, "_MEIPASS")) if getattr(sys, "frozen", False) else Path(__file__).parent
     return root / "res"
+
+
+def get_images_folder() -> Path:
+    """Folder of the images shipped with the application (icons, logo), in the resources folder"""
+    return get_resources_folder() / "images"
 
 
 def get_config_folder() -> Path:

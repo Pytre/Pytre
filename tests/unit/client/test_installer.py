@@ -99,8 +99,8 @@ def test_installer_turns_off_the_updates_of_the_installed_client(package):
 def test_installer_icon_does_not_depend_on_the_versioned_contents_folder(package):
     icon = package.find("wix:Icon", WIX_NS)
 
-    assert icon is not None and icon.get("SourceFile") == "!(bindpath.Res)\\app.ico"
-    assert (ROOT / "Pytre_Core" / "res" / "app.ico").is_file()
+    assert icon is not None and icon.get("SourceFile") == "!(bindpath.Res)\\images\\app.ico"
+    assert (ROOT / "Pytre_Core" / "res" / "images" / "app.ico").is_file()
 
 
 # ================================================================================

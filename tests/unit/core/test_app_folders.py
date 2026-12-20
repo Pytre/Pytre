@@ -12,6 +12,7 @@ from Pytre_Core.app_folders import (
     UserFolderError,
     get_cache_folder,
     get_config_folder,
+    get_images_folder,
     get_install_folder,
     get_resources_folder,
     migrate_legacy_folders,
@@ -66,6 +67,24 @@ def test_resources_folder_is_the_package_res_folder_when_not_frozen():
     folder = get_resources_folder()
 
     assert folder == Path(app_folders.__file__).parent / "res"
+    assert (folder / "about_license.txt").is_file()
+
+
+# ================================================================================
+# get_images_folder
+# ================================================================================
+
+
+@pytest.mark.unit
+def test_images_folder_is_in_the_extracted_resources_once_frozen(frozen):
+    assert get_images_folder() == frozen / "meipass" / "res" / "images"
+
+
+@pytest.mark.unit
+def test_images_folder_is_in_the_package_res_folder_when_not_frozen():
+    folder = get_images_folder()
+
+    assert folder == Path(app_folders.__file__).parent / "res" / "images"
     assert (folder / "app.png").is_file()
 
 

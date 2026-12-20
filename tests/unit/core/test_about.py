@@ -312,16 +312,16 @@ def test_season_of_a_day(day, expected):
 def test_every_season_has_its_images(image):
     """The images are looked for by the season's value: a missing one would silently show the usual image"""
     for season in Season:
-        assert (about.get_resources_folder() / f"app_{season}{image.size_suffix}{image.extension}").is_file()
+        assert (about.get_images_folder() / f"app_{season}{image.size_suffix}{image.extension}").is_file()
 
 
 _ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256]  # every size Windows shows an icon at, see tools/build_ico.py
 
 
 def _ico_files() -> list[Path]:
-    resources = about.get_resources_folder()
-    return [resources / f"app{AppImage.ICON.extension}"] + [
-        resources / f"app_{season}{AppImage.ICON.extension}" for season in Season
+    images = about.get_images_folder()
+    return [images / f"app{AppImage.ICON.extension}"] + [
+        images / f"app_{season}{AppImage.ICON.extension}" for season in Season
     ]
 
 
@@ -387,7 +387,7 @@ def test_app_image_is_the_usual_one_out_of_every_season(image, expected):
 def test_app_image_falls_back_to_the_usual_one_if_the_seasonal_one_is_missing(tmp_path, monkeypatch, image):
     usual = tmp_path / f"app{image.size_suffix}{image.extension}"
     usual.write_bytes(b"image")
-    monkeypatch.setattr(about, "get_resources_folder", lambda: tmp_path)
+    monkeypatch.setattr(about, "get_images_folder", lambda: tmp_path)
 
     assert image.file(day=date(2026, 12, 24)) == usual
 

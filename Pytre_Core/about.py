@@ -5,7 +5,7 @@ from enum import Enum, IntEnum, StrEnum
 from pathlib import Path
 from typing import ClassVar
 
-from Pytre_Core.app_folders import get_resources_folder
+from Pytre_Core.app_folders import get_images_folder, get_resources_folder
 
 
 class AppStage(IntEnum):
@@ -177,10 +177,10 @@ class AppImage(Enum):
     def file(self, day: date | None = None) -> Path:
         """The seasonal image of the season of `day` (today by default), the usual one out of every season or if the
         seasonal one is missing"""
-        resources = get_resources_folder()
+        images = get_images_folder()
 
         season = Season.of(day or date.today())
-        if season is not None and (seasonal := resources / f"app_{season}{self.size_suffix}{self.extension}").exists():
+        if season is not None and (seasonal := images / f"app_{season}{self.size_suffix}{self.extension}").exists():
             return seasonal
 
-        return resources / f"app{self.size_suffix}{self.extension}"
+        return images / f"app{self.size_suffix}{self.extension}"

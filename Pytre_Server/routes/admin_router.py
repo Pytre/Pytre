@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
 from Pytre_Core.about import AppImage
-from Pytre_Core.app_folders import get_resources_folder
+from Pytre_Core.app_folders import get_images_folder
 from Pytre_Server.routes.admin_auth import require_admin_session, router as admin_auth_router
 from Pytre_Server.routes.admin_logs import router as admin_logs_router
 from Pytre_Server.routes.admin_master_key import router as admin_master_key_router
@@ -45,7 +45,7 @@ def admin_logo() -> FileResponse:
 
 @router.get("/favicon.ico")
 def admin_favicon() -> FileResponse:
-    return FileResponse(get_resources_folder() / "app.ico")
+    return FileResponse(get_images_folder() / "app.ico")
 
 
 @protected_router.get("", response_class=HTMLResponse)

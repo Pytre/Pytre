@@ -1,13 +1,13 @@
 """Builds the Windows icon (.ico) of a PNG image of the app, e.g. a new seasonal image:
 
-    python tools/build_ico.py Pytre_Core/res/app_christmas.png [more images...]
+    python tools/build_ico.py Pytre_Core/res/images/app_christmas.png [more images...]
 
-writes Pytre_Core/res/app_christmas.ico next to it. Every size Windows shows an icon at is in the file, so it never
-downscales an image itself (its downscaling blurs the title bar icon): 16, 20, 24 and 32 px for the title bar at 100 %
-to 200 % display scaling, 40, 48 and 64 px for the taskbar and Explorer, 256 px for the large views.
-Each size is downscaled by ImageMagick with its default filter (Mitchell), with alpha. As Windows expects it, the sizes
-up to 64 px are 32-bit BMP images and only the 256 px one is a PNG: Tk reads the BMP images of an .ico, not the PNG
-ones.
+writes Pytre_Core/res/images/app_christmas.ico next to it. Every size Windows shows an icon at is in the file, so it
+never downscales an image itself (its downscaling blurs the title bar icon): 16, 20, 24 and 32 px for the title bar
+at 100 % to 200 % display scaling, 40, 48 and 64 px for the taskbar and Explorer, 256 px for the large views.
+Each size is downscaled by ImageMagick with its default filter (Mitchell), with alpha. As Windows expects it, the
+sizes up to 64 px are 32-bit BMP images and only the 256 px one is a PNG: Tk reads the BMP images of an .ico, not
+the PNG ones.
 
 Requires ImageMagick 7 (the `magick` command) in the PATH. The source should be the 512 px image."""
 

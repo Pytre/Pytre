@@ -51,7 +51,7 @@ exe_options = dict(
     upx=False,
     upx_exclude=[],
     console=False,
-    icon='Pytre_Core/res/app.ico',
+    icon='Pytre_Core/res/images/app.ico',
     version=version_info('Pytre', f'{CLIENT_BASENAME}.exe') if sys.platform == "win32" else None,
 )
 

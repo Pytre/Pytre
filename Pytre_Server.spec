@@ -56,6 +56,6 @@ exe = EXE(pyz,
           upx_exclude=[],
           runtime_tmpdir=None,
           console=True,
-          icon='Pytre_Core/res/app.ico',
+          icon='Pytre_Core/res/images/app.ico',
           version=version_info('Pytre Server', f'{SERVER_BASENAME}.exe') if sys.platform == "win32" else None
         )

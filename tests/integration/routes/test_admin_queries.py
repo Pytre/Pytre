@@ -6,7 +6,7 @@ here writes .sql files), so `admin_client` (no per-test isolation needed) is use
 
 import logging
 import re
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -121,6 +121,20 @@ def test_reload_keeps_the_queries_when_the_folder_is_missing(admin_client, tmp_p
 
     assert "Reload failed" in response.text
     assert TEST_QUERY_ID in response.text
+
+
+def test_reload_queries_only_replaces_the_catalog(admin_client):
+    """The new ServerState is the former one with a new catalog: every other field, the shared resources (drivers,
+    jobs, sessions...) among them, is the same object"""
+    before = admin_client.app.state.server
+
+    admin_client.post("/admin/queries/reload")
+
+    after = admin_client.app.state.server
+    assert after.query_catalog is not before.query_catalog
+    for field in fields(after):
+        if field.name != "query_catalog":
+            assert getattr(after, field.name) is getattr(before, field.name), field.name
 
 
 def _query_file(folder, file_id: str, comment: str = "") -> None:

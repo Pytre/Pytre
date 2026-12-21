@@ -5,7 +5,7 @@ Gated by require_admin_session (see admin_router.py)
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from urllib.parse import quote_plus
 
@@ -157,13 +157,7 @@ def queries_reload(
     admin_ctx = UserContext(state.app_ctx.users, username=admin_username)
     new_catalog = new_catalog.with_build_errors(state.app_ctx, admin_ctx)
 
-    request.app.state.server = ServerState(
-        app_ctx=state.app_ctx,
-        query_catalog=new_catalog,
-        batch_size=state.batch_size,
-        max_concurrency_per_user=state.max_concurrency_per_user,
-        resources=state.resources,
-    )
+    request.app.state.server = replace(state, query_catalog=new_catalog)
 
     total_errors = new_catalog.load_errors + new_catalog.build_errors
 

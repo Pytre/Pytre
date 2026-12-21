@@ -8,9 +8,11 @@ import logging
 import secrets
 import time
 import traceback
+from collections import deque
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
-from dataclasses import dataclass, replace
-from datetime import datetime
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
 from Pytre_Core.logs_central import ExecutionLogEntry, ServerDriven
@@ -34,6 +36,7 @@ ZSTD_AVAILABLE = zstd is not None
 
 CLEANUP_INTERVAL_SECS = 10  # how often abandoned jobs are looked for
 CLOSE_ALL_SECS = 10  # at shutdown, longest wait for the jobs to give their connections back
+ENDED_KEEP_SECS = 15 * 60  # how long the ended jobs stay listed in the web administration
 
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
@@ -48,16 +51,116 @@ class JobSequenceError(Exception):
     """A batch asked before the end of the execution, or neither the last one sent nor the next one"""
 
 
+class JobStopped(Exception):
+    """A job stopped by an admin"""
+
+    def __init__(self) -> None:
+        super().__init__("Stopped by an administrator")
+
+
+class JobEnd(StrEnum):
+    """How a job ended, as listed in the web admin"""
+
+    READ = "read"  # its result fully read
+    FAILED = "failed"  # its execution or the reading of its result failed
+    CANCELLED = "cancelled"  # stopped by its client before its end
+    ABANDONED = "abandoned"  # nothing asked for since JOB_ABANDON_SECS
+    STOPPED = "stopped"  # stopped by an admin
+
+    @property
+    def label(self) -> str:
+        labels: dict[JobEnd, str] = {
+            JobEnd.READ: "Fully read",
+            JobEnd.FAILED: "Failed",
+            JobEnd.CANCELLED: "Stopped by the client",
+            JobEnd.ABANDONED: "Abandoned",
+            JobEnd.STOPPED: "Stopped by an admin",
+        }
+        return labels[self]
+
+
+@dataclass(frozen=True)
+class JobView:
+    """A job as listed in the web admin at a given moment: dates rather than durations, so that it only changes
+    when something happens to the job"""
+
+    id: str
+    username: str
+    user_display_name: str
+    client_ip: str | None
+    query_id: str
+    server_id: str
+    parameters: dict[str, str]
+    started_at: datetime
+    executed_at: datetime | None  # end of its execution on the SQL server
+    last_response_at: datetime  # end of the last response to its client
+    client_waiting: bool  # a request of its client in progress
+    nb_rows: int  # rows read from the SQL server
+    status: JobStatus | None  # None once ended
+    fully_read: bool
+    end: JobEnd | None  # set from its removal from the registry
+    ended_at: datetime | None
+    error: str | None
+
+    @property
+    def short_id(self) -> str:
+        """Enough to tell a job apart in the logs and the web administration"""
+        return job_short_id(self.id)
+
+    def to_dict(self) -> dict[str, Any]:
+        """The view ready for JSON, for the web admin: dates in ISO 8601, with its short id and the label of its end"""
+        fields = {key: val.isoformat() if isinstance(val, datetime) else val for key, val in asdict(self).items()}
+        extras = {"short_id": self.short_id, "end_label": self.end.label if self.end else None}
+        return fields | extras
+
+    @classmethod
+    def from_job(cls, job: Job, end: JobEnd | None = None, ended_at: datetime | None = None) -> JobView:
+        """`job` in progress, stopping once `end` is set, or ended at `ended_at`"""
+        entry = job.log_entry
+        return cls(
+            id=job.id,
+            username=job.username,
+            user_display_name=entry.user_display_name,
+            client_ip=job.client_ip,
+            query_id=entry.query_id,
+            server_id=entry.server_id,
+            parameters=entry.parameters,
+            started_at=entry.start,
+            executed_at=job.executed_at,
+            last_response_at=job.last_response_at,
+            client_waiting=job.active_requests > 0,
+            nb_rows=job.nb_rows,
+            status=None if ended_at else job.status,
+            fully_read=job.fully_read,
+            end=end,
+            ended_at=ended_at,
+            error=job.error["message"] if job.error else None,
+        )
+
+
 class JobRegistry:
-    """The jobs in progress, by id. A job deleted by its user or abandoned is removed at once and closed in the
-    background: nobody waits for a running query to give its connection back."""
+    """The jobs in progress, by id. A job deleted by its user, abandoned or stopped by an admin is removed at once and
+    closed in the background: nobody waits for a running query to give its connection back. It's listed as stopping
+    meanwhile, then as ended for ENDED_KEEP_SECS. The client of a job stopped by an admin is told so until then."""
 
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
-        self._closing: set[asyncio.Task] = set()  # ref to avoid garbage collection
+        self._closing: dict[asyncio.Task, tuple[Job, JobEnd]] = {}  # by closing task, ref to avoid garbage collection
+        self._ended: deque[JobView] = deque()  # oldest first
+        self._stopped: dict[str, str] = {}  # jobs stopped by an admin, id with username, forgotten with their view
 
     def __len__(self) -> int:
         return len(self._jobs)
+
+    def running(self) -> list[JobView]:
+        """The jobs in progress, the stopping ones among them, oldest first"""
+        views = [JobView.from_job(job) for job in self._jobs.values()]
+        views += [JobView.from_job(job, end) for job, end in self._closing.values()]
+        return sorted(views, key=lambda view: view.started_at)
+
+    def ended(self) -> list[JobView]:
+        """The jobs ended for ENDED_KEEP_SECS at most, latest first"""
+        return list(reversed(self._ended))
 
     def create(
         self,
@@ -68,30 +171,51 @@ class JobRegistry:
         template: str,
         params: dict[str, Any],
         semaphore: asyncio.Semaphore,
+        client_ip: str | None,
         compress: bool = False,
     ) -> Job:
         """Creates and starts a job, see Job.start()"""
-        job = Job(log_entry, batch_size, execution_logs, compress)
+        job = Job(log_entry, batch_size, execution_logs, client_ip, compress)
         job.start(driver, template, params, semaphore)
         self._jobs[job.id] = job
         return job
 
     def get(self, job_id: str, username: str) -> Job:
-        """Raises JobNotFound if `job_id` is unknown or isn't one of `username`'s jobs"""
+        """Raises JobStopped if an admin stopped this job of `username`, JobNotFound if it isn't one of their jobs in
+        progress"""
         job = self._jobs.get(job_id)
-        if job is None or job.username != username:
-            raise JobNotFound(job_id)
-        return job
+        if job is not None and job.username == username:
+            return job
+
+        if self._stopped.get(job_id) == username:
+            raise JobStopped()
+
+        raise JobNotFound(job_id)
 
     def cancel(self, job_id: str, username: str) -> None:
-        """Removes and closes the job: stopped, or fully read. Raises JobNotFound like get()."""
-        self._remove(self.get(job_id, username))
+        """Removes and closes the job: stopped, or fully read. Raises JobStopped or JobNotFound like get()."""
+        job = self.get(job_id, username)
+        cause = self._reached_end(job) or JobEnd.CANCELLED
+        self._remove(job, cause)
+
+    def stop(self, job_id: str) -> Job:
+        """An admin request to stop a job of any user: removed and closed, its client told so. Raises JobNotFound if
+        `job_id` isn't in progress."""
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise JobNotFound(job_id)
+
+        self._stopped[job_id] = job.username
+        self._remove(job, JobEnd.STOPPED, JobStopped())
+
+        return job
 
     async def periodic_cleanup(self) -> None:
-        """Clean up the abandoned jobs every CLEANUP_INTERVAL_SECS, until cancelled"""
+        """Cleans up the abandoned jobs and forgets the old ended ones every CLEANUP_INTERVAL_SECS, until cancelled"""
         while True:
             await asyncio.sleep(CLEANUP_INTERVAL_SECS)
             self.cleanup_abandoned()
+            self.prune_ended()
 
     def cleanup_abandoned(self, now: float | None = None) -> int:
         """Removes and closes the jobs nothing was asked for since JOB_ABANDON_SECS. Returns how many."""
@@ -99,19 +223,31 @@ class JobRegistry:
         abandoned = [job for job in self._jobs.values() if job.is_abandoned(now)]
         for job in abandoned:
             if job.fully_read:  # e.g. the client closed right after reading it: nothing was lost
-                msg = f"Job {job.id} of '{job.username}' fully read, end not acknowledged within {JOB_ABANDON_SECS} s"
+                msg = f"Job {job.short_id} of '{job.username}' fully read, end not acknowledged "
+                msg += f"within {JOB_ABANDON_SECS} s"
                 log(msg, logging.INFO)
             else:
-                msg = f"Job {job.id} of '{job.username}' abandoned, nothing asked for {JOB_ABANDON_SECS} s"
+                msg = f"Job {job.short_id} of '{job.username}' abandoned, nothing asked for {JOB_ABANDON_SECS} s"
                 log(msg, logging.WARNING)
-            self._remove(job)
+            self._remove(job, self._reached_end(job) or JobEnd.ABANDONED)
         return len(abandoned)
+
+    def prune_ended(self, now: datetime | None = None) -> None:
+        """Forgets the jobs ended more than ENDED_KEEP_SECS ago: the client of one stopped by an admin then gets
+        JobNotFound"""
+        oldest_kept = (now or datetime.now(UTC)) - timedelta(seconds=ENDED_KEEP_SECS)
+        while self._ended:
+            ended_at = self._ended[0].ended_at
+            assert ended_at is not None  # set by _remove()
+            if ended_at >= oldest_kept:
+                break
+            self._stopped.pop(self._ended.popleft().id, None)
 
     async def close_all(self) -> None:
         """At shutdown: closes every job, waiting at most CLOSE_ALL_SECS for them to give their connections back"""
         jobs = list(self._jobs.values())
         self._jobs.clear()
-        closing = {asyncio.ensure_future(job.close()) for job in jobs} | self._closing
+        closing = {asyncio.ensure_future(job.close()) for job in jobs} | set(self._closing)
         if not closing:
             return
 
@@ -119,11 +255,27 @@ class JobRegistry:
         if pending:
             log(f"{len(pending)} job(s) still closing at shutdown, a query may still be running", logging.WARNING)
 
-    def _remove(self, job: Job) -> None:
+    def _remove(self, job: Job, end: JobEnd, error: Exception | None = None) -> None:
+        """Removes and closes the job in the background, `error` told to its client, see Job.close()"""
         del self._jobs[job.id]
-        task = asyncio.create_task(job.close())
-        self._closing.add(task)
-        task.add_done_callback(self._closing.discard)
+        task = asyncio.create_task(job.close(error))
+        self._closing[task] = (job, end)
+
+        def after_closing(_task: asyncio.Task) -> None:
+            """Once a job is closed add it to _ended"""
+            del self._closing[task]
+            self._ended.append(JobView.from_job(job, end, ended_at=datetime.now(UTC)))
+
+        task.add_done_callback(after_closing)
+
+    @staticmethod
+    def _reached_end(job: Job) -> JobEnd | None:
+        """How the job ended by itself, failed or fully read: removing it then only acknowledges it"""
+        if job.status is JobStatus.ERROR:
+            return JobEnd.FAILED
+        if job.fully_read:
+            return JobEnd.READ
+        return None
 
 
 @dataclass(frozen=True)
@@ -163,15 +315,18 @@ class Job:
         log_entry: ExecutionLogEntry,
         batch_size: int,
         execution_logs: ServerDriven | None,
+        client_ip: str | None,
         compress: bool = False,
     ) -> None:
         self.id: str = secrets.token_urlsafe(nbytes=24)
         self.username: str = log_entry.user_id
+        self.client_ip: str | None = client_ip
         self.log_entry: ExecutionLogEntry = log_entry
         self.batch_size: int = batch_size
         self.execution_logs: ServerDriven | None = execution_logs
         self.nb_rows: int = 0
         self.compress: bool = compress  # not done if the zstd module is missing, see _encode_batch()
+        self.executed_at: datetime | None = None  # end of execution on the SQL server
 
         self._to_release: AsyncExitStack[bool | None] = AsyncExitStack()  # driver used and user semaphore
         self._execution: asyncio.Task[None] | None = None
@@ -188,6 +343,12 @@ class Job:
 
         self.active_requests: int = 0
         self.last_response_end: float = time.monotonic()
+        self.last_response_at: datetime = log_entry.start  # end of the last response to client
+
+    @property
+    def short_id(self) -> str:
+        """Enough to tell a job apart in the logs and the web administration"""
+        return job_short_id(self.id)
 
     @property
     def status(self) -> JobStatus:
@@ -208,6 +369,11 @@ class Job:
     def fully_read(self) -> bool:
         """Whether its last batch was sent: only the acknowledgment of the client is missing"""
         return self._latest_sent.last
+
+    @property
+    def error(self) -> dict[str, str] | None:
+        """What's told to the client of a failed or stopped job, see error_payload()"""
+        return self._error
 
     @staticmethod
     def json_response(
@@ -243,10 +409,12 @@ class Job:
             driver = await self._to_release.enter_async_context(driver_context)
             self._result = await driver.execute(template, params)
         except Exception as e:
+            self.executed_at = datetime.now(UTC)
             self._fail(e, step="execution")
             await self._release()
             return
 
+        self.executed_at = datetime.now(UTC)
         self._next_preparation = asyncio.create_task(self._prepare_batch(1))  # prepare first batch
 
     async def wait_status(self) -> JobAnswer:
@@ -339,6 +507,7 @@ class Job:
         """Once the response is sent, or the request failed"""
         self.active_requests -= 1
         self.last_response_end = time.monotonic()
+        self.last_response_at = datetime.now(UTC)
 
     def is_abandoned(self, now: float | None = None) -> bool:
         """Whether nothing was asked for since JOB_ABANDON_SECS, no request running: `now` from time.monotonic()"""
@@ -348,8 +517,12 @@ class Job:
     # ------------------------------------------------------------------------------------------
     # end of the job
     # ------------------------------------------------------------------------------------------
-    async def close(self) -> None:
-        """Stops the job: cancels what's running, then frees what it holds. Idempotent, never raises."""
+    async def close(self, error: Exception | None = None) -> None:
+        """Stops the job: cancels what's running, then frees what it holds. `error`, e.g. an admin's stop, is told to
+        its client if it has none yet. Idempotent, never raises."""
+        if error is not None and self._error is None:
+            self._error = error_payload(error)
+
         self._cancelled.set()
         if self._closing is None:
             self._closing = asyncio.create_task(self._close_now())
@@ -373,7 +546,7 @@ class Job:
             if self._result is not None:
                 await self._result.close()
         except Exception as e:
-            log(f"Closing the result of job {self.id} failed: {type(e).__name__}: {e}", logging.WARNING)
+            log(f"Closing the result of job {self.short_id} failed: {type(e).__name__}: {e}", logging.WARNING)
         finally:
             await self._to_release.aclose()
 
@@ -400,8 +573,8 @@ class Job:
             details = f"\n{traceback.format_exc()}"
 
         entry = self.log_entry
-        msg = f"{prefix}job {self.id} of '{self.username}', query '{entry.query_id}' on '{entry.server_id}', {step}"
-        log(f"{msg}: {type(error).__name__}: {error}{details}", level)
+        msg = f"{prefix}job {self.short_id} of '{self.username}', query '{entry.query_id}' on '{entry.server_id}'"
+        log(f"{msg}, {step}: {type(error).__name__}: {error}{details}", level)
 
         self._error = error_payload(error, prefix)
 
@@ -411,3 +584,8 @@ class Job:
         now = datetime.now(self.log_entry.start.tzinfo)
         duration_secs = int((now - self.log_entry.start).total_seconds())
         self.execution_logs.log_execution(replace(self.log_entry, duration_secs=duration_secs, nb_rows=self.nb_rows))
+
+
+def job_short_id(id: str) -> str:
+    """Enough to tell a job apart in the logs and the web administration"""
+    return id[:8]

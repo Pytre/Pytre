@@ -105,6 +105,7 @@ Security events are logged with who, from which address, on what, and what chang
 | `local_action.failed`: an action reserved to the server itself, refused to a remote session | `WARNING` |
 | `query_catalog.reload`: the queries added, changed and removed by a reload | `INFO` |
 | `query.hash_exemption`: an exemption from the version check set or cleared, with its end | `INFO` |
+| `job.stop`: a query execution stopped from *Running Jobs*, with its user, query and server, see [Running jobs](server.md#running-jobs) | `INFO` |
 
 - A save that changes nothing isn't logged. A sign-in refused for throttling or because too many passwords are being checked isn't either, so an attack can't fill the log: only the threshold being reached is.
 - The values sent by the client are cut to 200 characters. A line break can't forge an entry: it is escaped in the audit file, and the lines after the first one are indented in the server logs.

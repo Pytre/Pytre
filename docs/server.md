@@ -82,10 +82,21 @@ The web administration is served at `/admin`, by the same process and on the sam
 - A session ends after 1 hour of inactivity and after 8 hours in any case, or as soon as the user loses admin rights or changes their password.
 - Queries are files in the server's queries folder: the web administration lists them, reloads them from disk, and can exempt one from the version check for a limited time.
 - The page of an account lists its client sessions and revokes them. *Client Sessions* lists those of every account, active and revoked, and revokes the selected ones, see [Client sessions](security.md#client-sessions).
+- *Running Jobs* shows the query executions in progress and those ended in the last 15 minutes, and can stop one, see [Running jobs](#running-jobs).
 - An admin can reveal, replace or delete the master password of the settings database stored in the keyring, and re-encrypt the database with a new one, only from the server itself (e.g. `http://127.0.0.1:8000/admin`, or through an SSH tunnel): requests through a reverse proxy are refused. Each of these actions is logged as a warning.
 - The general settings (queries folder, query execution logs and their folder, public base URL, plain HTTP) can also only be changed from the server itself: through a reverse proxy, the page is read-only. Each change is logged as a warning.
 - SSO needs the public base URL of the server in the general settings, the address the browsers reach it at through the proxy, in `https://` unless plain HTTP is allowed. The redirect URI to register with the identity providers, `<public base URL>/login/sso/callback`, is shown under it. Without it, no provider can be used.
 - Every change made in the web administration is written to the audit log, with the admin, their address and what changed, see [Audit log](security.md#audit-log).
+
+### Running jobs
+
+*Running Jobs*, under *Monitoring*, shows the query executions in progress and those ended in the last 15 minutes. It updates itself as they go.
+
+- A card for each SQL server shows its slots in use against its *Max concurrency*, see [Running queries](security.md#running-queries): the free ones, or the executions waiting for one. Its bar turns orange from 75 %, red from 90 % or as soon as an execution waits. A server removed from the configuration stays shown, greyed, while its last executions run. Clicking a card shows the executions of that server only.
+- Each execution shows its user and their display name, its server, query and start, and the address of its client. Tooltips give its parameters on its query, and the last response to its client on its address. Its duration counts the execution on the SQL server, waiting for a free slot included, then the reading of its result by the client, each detailed in a tooltip.
+- An execution in progress is *Executing* on the SQL server, *Reading* by its client, *Read* or *Failed* until its client acknowledges the end, or *Stopping* while it is being closed.
+- An ended execution was *Fully read*, *Failed* (its error in a tooltip), *Stopped by the client*, *Abandoned* when its client asked nothing for 2 minutes, or *Stopped by an admin*.
+- The cross of an execution in progress stops it, which is written to the audit log (`job.stop`), see [Audit log](security.md#audit-log). Its client gets the error *Stopped by an administrator*. The reading of a result, and a query running on PostgreSQL, stop at once. A query running on SQL Server can't be interrupted: the execution stays *Stopping*, and keeps its slot, until the query ends or reaches the *Timeout* of its server, see [SQL servers](administration.md#sql-servers).
 
 ## Server options
 

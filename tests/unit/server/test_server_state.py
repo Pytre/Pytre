@@ -15,6 +15,7 @@ from Pytre_Server.server_state import (
     PASSWORD_MAX_CONCURRENT_CHECKS,
     PasswordChecksSaturated,
     ServerResources,
+    ServerSlots,
     ServerState,
     SsoFlow,
     _DriverEntry,
@@ -293,7 +294,7 @@ def _make_fake_driver_factory(monkeypatch) -> list[Mock]:
     created: list[Mock] = []
 
     async def fake_get_driver(server):
-        driver = Mock(server=server)
+        driver = Mock(server=server, slots_in_use=0, queries_waiting=0)
         driver.connect = AsyncMock()
         driver.disconnect = AsyncMock()
         driver.execute = AsyncMock()
@@ -437,7 +438,7 @@ async def test_reset_connections_unknown_server_id_is_a_noop(server_state):
     reset_count = await server_state.resources.reset_connections("does-not-exist")
 
     assert reset_count == 0
-    assert server_state.resources._disconnect_tasks == set()
+    assert server_state.resources._detached_drivers == {}
 
 
 @pytest.mark.anyio
@@ -447,10 +448,12 @@ async def test_reset_connections_schedules_a_disconnect_task_that_completes_once
     await server_state.resources._get_driver_entry(server)
 
     await server_state.resources.reset_connections("a")
-    [task] = server_state.resources._disconnect_tasks
+    [(task, (server_id, entry))] = server_state.resources._detached_drivers.items()
+    assert (server_id, entry.driver) == ("a", created[0])
     await task
 
     created[0].disconnect.assert_awaited_once()
+    assert server_state.resources._detached_drivers == {}  # no longer followed once disconnected
 
 
 @pytest.mark.unit
@@ -495,7 +498,7 @@ async def test_a_reset_driver_is_disconnected_once_its_last_call_is_over(server_
         await asyncio.sleep(0.05)  # the disconnect task waits for the call
         created[0].disconnect.assert_not_awaited()
 
-    await asyncio.wait_for(asyncio.gather(*resources._disconnect_tasks), timeout=0.2)  # well under a polling period
+    await asyncio.wait_for(asyncio.gather(*resources._detached_drivers), timeout=0.2)  # well under a polling period
     created[0].disconnect.assert_awaited_once()
 
 
@@ -516,13 +519,153 @@ async def test_shutdown_drivers_disconnects_every_cached_driver(server_state, mo
 @pytest.mark.anyio
 async def test_shutdown_drivers_cancels_pending_disconnect_tasks(server_state):
     pending_task = asyncio.create_task(asyncio.sleep(10))
-    server_state.resources._disconnect_tasks.add(pending_task)
+    server_state.resources._detached_drivers[pending_task] = ("a", _DriverEntry(driver=Mock()))
 
     await server_state.resources.shutdown_drivers()
 
     with pytest.raises(asyncio.CancelledError):
         await pending_task
     assert pending_task.cancelled()
+
+
+# ================================================================================
+# Slot usage of the SQL servers (ServerSlots, servers_slot_usage)
+# ================================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "capacity, in_use, free",
+    [
+        (30, 4, 26),
+        (2, 2, 0),
+        (2, 3, 0),  # a detached driver still using more slots than a lowered capacity
+    ],
+)
+def test_server_slots_free(capacity, in_use, free):
+    assert ServerSlots("srv1", capacity, in_use, 0).free == free
+
+
+def test_server_slots_as_a_dict_tell_the_free_ones_too():
+    slots = ServerSlots("srv1", 30, 4, 1).to_dict()
+
+    assert slots == {"server_id": "srv1", "capacity": 30, "in_use": 4, "waiting": 1, "removed": False, "free": 26}
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_lists_every_configured_server(server_state, monkeypatch):
+    """Used or not, with a driver or not: filtering is up to the caller"""
+    created = _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+    for server_id in ("idle", "busy", "full"):
+        await resources._get_driver_entry(_make_server(server_id))
+    created[1].slots_in_use = 4
+    created[2].slots_in_use, created[2].queries_waiting = 2, 3
+    capacities = [("busy", 30), ("full", 2), ("idle", 10), ("unused", 5)]  # no driver yet for "unused"
+    servers = {server_id: Mock(max_concurrency=capacity) for server_id, capacity in capacities}
+
+    assert resources.servers_slot_usage(servers) == [
+        ServerSlots("busy", 30, 4, 0),
+        ServerSlots("full", 2, 2, 3),
+        ServerSlots("idle", 10, 0, 0),
+        ServerSlots("unused", 5, 0, 0),
+    ]
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_without_any_driver_lists_the_configured_servers_unused(server_state):
+    usage = server_state.resources.servers_slot_usage({"srv1": Mock(max_concurrency=30)})
+
+    assert usage == [ServerSlots("srv1", 30, 0, 0)]
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_without_any_server_is_empty(server_state):
+    assert server_state.resources.servers_slot_usage({}) == []
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_is_sorted_by_server_id(server_state, monkeypatch):
+    created = _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+    for server_id in ("b", "c", "a"):
+        await resources._get_driver_entry(_make_server(server_id))
+    for driver in created:
+        driver.slots_in_use = 1
+    servers = {server_id: Mock(max_concurrency=30) for server_id in ("a", "b", "c")}
+
+    assert [slots.server_id for slots in resources.servers_slot_usage(servers)] == ["a", "b", "c"]
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_adds_the_slots_of_the_drivers_detached_by_a_reset(server_state, monkeypatch):
+    """The capacity is the configured one, the old driver's queries still count until they're over"""
+    created = _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+
+    async with resources.use_driver(_make_server("srv1")):
+        created[0].slots_in_use = 2
+        await resources.reset_connections("srv1")
+        await resources._get_driver_entry(_make_server("srv1"))  # the new driver, edited capacity
+        created[1].slots_in_use, created[1].queries_waiting = 1, 1
+
+        [slots] = resources.servers_slot_usage({"srv1": Mock(max_concurrency=2)})
+        assert slots == ServerSlots("srv1", 2, 3, 1)
+        assert slots.free == 0
+
+        created[0].slots_in_use = 0
+
+    await asyncio.wait_for(asyncio.gather(*resources._detached_drivers), timeout=1)
+    assert resources.servers_slot_usage({"srv1": Mock(max_concurrency=2)}) == [ServerSlots("srv1", 2, 1, 1)]
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_keeps_a_removed_server_while_its_queries_run(server_state, monkeypatch):
+    created = _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+
+    async with resources.use_driver(_make_server("gone")):
+        created[0].slots_in_use = 1
+        await resources.reset_connections("gone")
+
+        [slots] = resources.servers_slot_usage({})
+        assert slots == ServerSlots("gone", 1, 1, 0, removed=True)  # its capacity: the slots it still uses
+        assert slots.free == 0  # none starts anymore
+
+        created[0].slots_in_use = 0
+
+    await asyncio.wait_for(asyncio.gather(*resources._detached_drivers), timeout=1)
+    assert resources.servers_slot_usage({}) == []
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_sorts_a_removed_server_among_the_configured_ones(server_state, monkeypatch):
+    created = _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+
+    async with resources.use_driver(_make_server("m_gone")):
+        created[0].slots_in_use = 1
+        await resources.reset_connections("m_gone")
+
+        usage = resources.servers_slot_usage({"z": Mock(max_concurrency=5), "a": Mock(max_concurrency=5)})
+
+        assert [(slots.server_id, slots.removed) for slots in usage] == [("a", False), ("m_gone", True), ("z", False)]
+        created[0].slots_in_use = 0
+
+    await asyncio.wait_for(asyncio.gather(*resources._detached_drivers), timeout=1)
+
+
+@pytest.mark.anyio
+async def test_servers_slot_usage_ignores_a_removed_server_without_query(server_state, monkeypatch):
+    """Its detached driver, idle, is about to be disconnected: nothing to show"""
+    _make_fake_driver_factory(monkeypatch)
+    resources = server_state.resources
+    await resources._get_driver_entry(_make_server("gone"))
+
+    await resources.reset_connections("gone")
+    assert len(resources._detached_drivers) == 1  # its disconnection hasn't run yet
+
+    assert resources.servers_slot_usage({}) == []
 
 
 # ================================================================================

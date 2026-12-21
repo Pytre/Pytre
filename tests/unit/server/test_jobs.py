@@ -9,7 +9,7 @@ import threading
 import time
 from compression import zstd
 from contextlib import AbstractAsyncContextManager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -18,7 +18,21 @@ from Pytre_Core.logs_central import ExecutionLogEntry
 from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, Batch, JobKey, JobStatus
 from Pytre_Core.sql_query.query_drivers_server import AsyncSqlConnectionError, AsyncSqlExecutionError
 from Pytre_Server import jobs as jobs_module
-from Pytre_Server.jobs import BATCH_ENCODING, Job, JobAnswer, JobNotFound, JobRegistry, JobSequenceError
+from Pytre_Server.jobs import (
+    BATCH_ENCODING,
+    ENDED_KEEP_SECS,
+    Job,
+    JobAnswer,
+    JobEnd,
+    JobNotFound,
+    JobRegistry,
+    JobSequenceError,
+    JobStopped,
+    JobView,
+)
+
+CLIENT_IP = "10.0.0.1"
+STOPPED_ERROR = {"type": "JobStopped", "message": "Stopped by an administrator"}
 
 
 @pytest.fixture
@@ -140,7 +154,7 @@ async def _start(
     semaphore = asyncio.Semaphore(1)
     await semaphore.acquire()
 
-    job = Job(_log_entry(), batch_size, execution_logs, compress)
+    job = Job(_log_entry(), batch_size, execution_logs, CLIENT_IP, compress)
     job.start(context, "SELECT 1", {}, semaphore)
     return _Started(job, semaphore, context, result)
 
@@ -208,6 +222,31 @@ async def test_a_failed_execution_reports_its_classified_error_and_frees_everyth
     assert body[JobKey.STATUS] == JobStatus.ERROR
     assert body[JobKey.ERROR] == {"type": type(error).__name__, "message": f"{prefix}{error}"}
     assert started.freed
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_end_of_the_execution_is_known_once_over():
+    started = await _start(execute_delay=0.2)
+    await asyncio.sleep(0)
+    while_running = started.job.executed_at
+    assert while_running is None
+
+    await asyncio.sleep(0.2)
+    await _ready(started)
+
+    executed_at = started.job.executed_at
+    assert executed_at is not None and started.job.log_entry.start < executed_at <= datetime.now(UTC)
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_end_of_a_failed_execution_is_known_too():
+    started = await _start(execute_error=AsyncSqlExecutionError("Invalid object name"))
+
+    await _status(started.job)
+
+    assert started.job.executed_at is not None
 
 
 # ------------------------------------------------------------------------------
@@ -478,6 +517,34 @@ async def test_closing_twice_frees_only_once():
     assert started.semaphore._value == 1  # released once
 
 
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_closing_with_an_error_tells_it_to_a_waiting_request(monkeypatch):
+    """An admin's stop: the client knows why its job was cancelled"""
+    monkeypatch.setattr(jobs_module, "JOB_WAIT_SECS", 5)
+    started = await _start(execute_delay=10)
+    waiting = asyncio.create_task(started.job.wait_status())
+    await asyncio.sleep(0.01)
+
+    await started.job.close(JobStopped())
+    body = _decoded(await waiting)
+
+    assert body == {JobKey.STATUS: JobStatus.CANCELLED, JobKey.ERROR: STOPPED_ERROR}
+    assert started.job.error == STOPPED_ERROR
+    assert started.freed
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_closing_with_an_error_keeps_the_error_of_a_failed_job():
+    started = await _start(execute_error=AsyncSqlExecutionError("Invalid object name"))
+    await _status(started.job)
+
+    await started.job.close(JobStopped())
+
+    assert started.job.error == {"type": "AsyncSqlExecutionError", "message": "SQL error: Invalid object name"}
+
+
 # ------------------------------------------------------------------------------
 # Abandoned jobs
 # ------------------------------------------------------------------------------
@@ -530,26 +597,167 @@ async def test_the_abandon_delay_starts_once_the_response_is_sent():
     assert not started.job.is_abandoned(time.monotonic() + JOB_ABANDON_SECS - 1)
 
 
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_end_of_the_last_response_is_known():
+    """Its start before any response"""
+    started = await _start()
+    job = started.job
+    assert job.last_response_at == job.log_entry.start
+    await asyncio.sleep(0.001)
+
+    job.begin_request()
+    job.end_request()
+
+    assert job.log_entry.start < job.last_response_at <= datetime.now(UTC)
+
+
+# ------------------------------------------------------------------------------
+# A job as listed in the web admin
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_every_end_of_a_job_has_its_own_label():
+    labels = [end.label for end in JobEnd]
+
+    assert len(set(labels)) == len(JobEnd)
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_view_of_a_job_in_progress():
+    started = await _start(execute_delay=10)
+    job = started.job
+    start = job.log_entry.start
+    job.begin_request()
+
+    view = JobView.from_job(job)
+
+    assert (view.id, view.short_id, view.username, view.user_display_name) == (job.id, job.id[:8], "u1", "User One")
+    assert (view.client_ip, view.query_id, view.server_id, view.parameters) == (CLIENT_IP, "Q1", "SRV1", {"@p": "1"})
+    assert (view.started_at, view.last_response_at, view.executed_at) == (start, start, None)
+    progress = (view.status, view.client_waiting, view.nb_rows, view.fully_read)
+    assert progress == (JobStatus.RUNNING, True, 0, False)
+    assert (view.end, view.ended_at, view.error) == (None, None, None)
+
+    await job.close()
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_view_of_an_ended_job_has_no_status():
+    started = await _ready(await _start(rows=[(1,)]))
+    await _batch(started.job, 1)  # its single batch, the last one
+    ended_at = datetime.now(UTC)
+
+    view = JobView.from_job(started.job, JobEnd.READ, ended_at)
+
+    assert (view.status, view.end, view.ended_at) == (None, JobEnd.READ, ended_at)
+    assert (view.nb_rows, view.fully_read) == (1, True)
+    assert view.executed_at is not None
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_view_of_a_failed_job_tells_its_error():
+    started = await _start(execute_error=AsyncSqlExecutionError("Invalid object name"))
+    await _status(started.job)
+
+    view = JobView.from_job(started.job)
+
+    assert (view.status, view.error) == (JobStatus.ERROR, "SQL error: Invalid object name")
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_view_as_a_dict_is_ready_for_json():
+    """For the script of the web admin: dates in ISO 8601, the short id and the label of the end"""
+    started = await _ready(await _start(rows=[(1,)]))
+    await _batch(started.job, 1)
+    ended_at = datetime.now(UTC)
+
+    fields = JobView.from_job(started.job, JobEnd.READ, ended_at).to_dict()
+
+    assert json.loads(json.dumps(fields)) == fields
+    assert (fields["started_at"], fields["ended_at"]) == (
+        started.job.log_entry.start.isoformat(),
+        ended_at.isoformat(),
+    )
+    assert (fields["id"], fields["short_id"], fields["parameters"]) == (
+        started.job.id,
+        started.job.id[:8],
+        {"@p": "1"},
+    )
+    assert (fields["status"], fields["end"], fields["end_label"]) == (None, "read", "Fully read")
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_the_view_of_a_job_in_progress_as_a_dict_has_no_end():
+    started = await _start(execute_delay=10)
+
+    fields = JobView.from_job(started.job).to_dict()
+
+    assert (fields["status"], fields["executed_at"], fields["end"], fields["end_label"]) == (
+        "running",
+        None,
+        None,
+        None,
+    )
+    await started.job.close()
+
+
 # ------------------------------------------------------------------------------
 # JobRegistry
 # ------------------------------------------------------------------------------
 
 
 async def _create(
-    registry: JobRegistry, user_id: str = "u1", execute_delay: float = 10, compress: bool = False
+    registry: JobRegistry,
+    user_id: str = "u1",
+    execute_delay: float = 10,
+    compress: bool = False,
+    execute_error: Exception | None = None,
 ) -> _Started:
     result = _FakeResult([(1,)], ["id"])
-    context = _FakeDriverContext(_FakeDriver(result, delay=execute_delay))
+    context = _FakeDriverContext(_FakeDriver(result, delay=execute_delay, error=execute_error))
     semaphore = asyncio.Semaphore(1)
     await semaphore.acquire()
 
-    job = registry.create(_log_entry(user_id), 2, None, context, "SELECT 1", {}, semaphore, compress=compress)
+    log_entry = _log_entry(user_id)
+    job = registry.create(log_entry, 2, None, context, "SELECT 1", {}, semaphore, CLIENT_IP, compress=compress)
     return _Started(job, semaphore, context, result)
+
+
+async def _create_reaching(registry: JobRegistry, reached: str) -> _Started:
+    """A job of "u1" still executing, failed, or fully read"""
+    if reached == "executing":
+        return await _create(registry)
+
+    if reached == "failed":
+        started = await _create(registry, execute_delay=0, execute_error=AsyncSqlExecutionError("Invalid object"))
+        assert (await _status(started.job))[JobKey.STATUS] == JobStatus.ERROR
+        return started
+
+    started = await _ready(await _create(registry, execute_delay=0))
+    await _batch(started.job, 1)  # its single batch, the last one
+    assert started.job.fully_read
+    return started
 
 
 async def _background_closings_done() -> None:
     for _ in range(10):
         await asyncio.sleep(0)
+
+
+async def _closed_in_the_background(registry: JobRegistry) -> None:
+    """Until no removed job is still closing: each one then listed as ended"""
+    for _ in range(100):
+        if not any(view.end for view in registry.running()):
+            return
+        await asyncio.sleep(0)
+    pytest.fail("a removed job never closed")
 
 
 @pytest.mark.unit
@@ -652,7 +860,7 @@ async def test_registry_tells_apart_a_job_fully_read_from_an_abandoned_one(caplo
 
     assert removed == 2
     levels = {r.getMessage().split()[1]: r.levelno for r in caplog.records if "Job " in r.getMessage()}
-    assert levels == {fully_read.job.id: logging.INFO, abandoned.job.id: logging.WARNING}
+    assert levels == {fully_read.job.short_id: logging.INFO, abandoned.job.short_id: logging.WARNING}
     messages = {r.levelno: r.getMessage() for r in caplog.records if "Job " in r.getMessage()}
     assert "fully read, end not acknowledged" in messages[logging.INFO]
     assert "abandoned, nothing asked for" in messages[logging.WARNING]
@@ -694,14 +902,206 @@ async def test_registry_close_all_waits_close_all_secs_at_most(monkeypatch):
 @pytest.mark.unit
 @pytest.mark.anyio
 async def test_registry_periodic_cleanup_runs_until_cancelled(monkeypatch):
+    """Cleans up the abandoned jobs and forgets the old ended ones"""
     monkeypatch.setattr(jobs_module, "CLEANUP_INTERVAL_SECS", 0.01)
     registry = JobRegistry()
     passes = []
-    monkeypatch.setattr(registry, "cleanup_abandoned", lambda: passes.append(1) or 0)
+    monkeypatch.setattr(registry, "cleanup_abandoned", lambda: passes.append("cleanup") or 0)
+    monkeypatch.setattr(registry, "prune_ended", lambda: passes.append("prune"))
 
     task = asyncio.create_task(registry.periodic_cleanup())
     await asyncio.sleep(0.05)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 
-    assert len(passes) >= 2
+    assert passes.count("cleanup") >= 2 and passes.count("prune") >= 2
+
+
+# ------------------------------------------------------------------------------
+# JobRegistry: the jobs listed in the web admin
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_lists_the_running_jobs_oldest_first():
+    registry = JobRegistry()
+    first, second = await _create(registry), await _create(registry)
+
+    assert [view.id for view in registry.running()] == [first.job.id, second.job.id]
+    assert registry.ended() == []
+
+    await registry.close_all()
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_lists_a_removed_job_as_stopping_then_as_ended():
+    registry = JobRegistry()
+    started = await _create(registry)
+
+    registry.cancel(started.job.id, "u1")
+
+    [stopping] = registry.running()
+    assert (stopping.id, stopping.end, stopping.ended_at) == (started.job.id, JobEnd.CANCELLED, None)
+    assert registry.ended() == []
+
+    await _closed_in_the_background(registry)
+
+    assert registry.running() == []
+    [ended] = registry.ended()
+    assert (ended.id, ended.end, ended.status) == (started.job.id, JobEnd.CANCELLED, None)
+    assert ended.ended_at is not None
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_lists_the_ended_jobs_latest_first():
+    registry = JobRegistry()
+    first, second = await _create(registry), await _create(registry)
+
+    for started in (first, second):
+        registry.cancel(started.job.id, "u1")
+        await _closed_in_the_background(registry)
+
+    assert [view.id for view in registry.ended()] == [second.job.id, first.job.id]
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "reached, end",
+    [("executing", JobEnd.CANCELLED), ("failed", JobEnd.FAILED), ("fully_read", JobEnd.READ)],
+)
+async def test_registry_tells_how_a_job_deleted_by_its_client_ended(reached, end):
+    """Deleting a job failed or fully read only acknowledges its end"""
+    registry = JobRegistry()
+    started = await _create_reaching(registry, reached)
+
+    registry.cancel(started.job.id, "u1")
+    await _closed_in_the_background(registry)
+
+    [ended] = registry.ended()
+    assert ended.end is end
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "reached, end",
+    [("executing", JobEnd.ABANDONED), ("failed", JobEnd.FAILED), ("fully_read", JobEnd.READ)],
+)
+async def test_registry_tells_how_an_abandoned_job_ended(reached, end):
+    """A job failed or fully read only misses its client's acknowledgment: nothing was lost"""
+    registry = JobRegistry()
+    started = await _create_reaching(registry, reached)
+
+    registry.cleanup_abandoned(now=time.monotonic() + JOB_ABANDON_SECS + 1)
+    await _closed_in_the_background(registry)
+
+    [ended] = registry.ended()
+    assert (ended.id, ended.end) == (started.job.id, end)
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_forgets_the_jobs_ended_more_than_ended_keep_secs_ago():
+    registry = JobRegistry()
+    first, second = await _create(registry), await _create(registry)
+    for started in (first, second):
+        registry.cancel(started.job.id, "u1")
+        await _closed_in_the_background(registry)
+        await asyncio.sleep(0.001)  # ended at different moments
+    [second_view, _first_view] = registry.ended()
+    assert second_view.ended_at is not None
+
+    registry.prune_ended(now=second_view.ended_at + timedelta(seconds=ENDED_KEEP_SECS))
+
+    assert registry.ended() == [second_view]
+
+
+# ------------------------------------------------------------------------------
+# JobRegistry: a job stopped by an admin
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_stop_removes_a_job_of_any_user_and_tells_its_waiting_client(monkeypatch):
+    monkeypatch.setattr(jobs_module, "JOB_WAIT_SECS", 5)
+    registry = JobRegistry()
+    started = await _create(registry, user_id="u2")
+    waiting = asyncio.create_task(started.job.wait_status())
+    await asyncio.sleep(0.01)
+
+    assert registry.stop(started.job.id) is started.job
+
+    assert len(registry) == 0
+    assert _decoded(await waiting) == {JobKey.STATUS: JobStatus.CANCELLED, JobKey.ERROR: STOPPED_ERROR}
+    await _closed_in_the_background(registry)
+    assert started.freed
+    [ended] = registry.ended()
+    assert (ended.end, ended.error) == (JobEnd.STOPPED, STOPPED_ERROR["message"])
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_stop_refuses_a_job_not_in_progress():
+    registry = JobRegistry()
+    started = await _create(registry)
+    registry.stop(started.job.id)
+
+    with pytest.raises(JobNotFound):
+        registry.stop(started.job.id)
+    with pytest.raises(JobNotFound):
+        registry.stop("unknown")
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_tells_the_client_of_a_stopped_job_so_until_it_is_forgotten():
+    """Its client may be between two requests, e.g. writing the rows of a batch: not told the job was lost"""
+    registry = JobRegistry()
+    started = await _create(registry)
+    registry.stop(started.job.id)
+
+    with pytest.raises(JobStopped):  # still closing
+        registry.get(started.job.id, "u1")
+    await _closed_in_the_background(registry)
+    with pytest.raises(JobStopped):  # listed as ended
+        registry.get(started.job.id, "u1")
+    with pytest.raises(JobStopped):
+        registry.cancel(started.job.id, "u1")
+
+    registry.prune_ended(now=datetime.now(UTC) + timedelta(seconds=ENDED_KEEP_SECS + 1))
+
+    with pytest.raises(JobNotFound):
+        registry.get(started.job.id, "u1")
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_tells_another_user_nothing_of_a_stopped_job():
+    registry = JobRegistry()
+    started = await _create(registry, user_id="u1")
+    registry.stop(started.job.id)
+
+    with pytest.raises(JobNotFound):
+        registry.get(started.job.id, "u2")
+    await _closed_in_the_background(registry)
+    with pytest.raises(JobNotFound):
+        registry.get(started.job.id, "u2")
+
+
+@pytest.mark.unit
+@pytest.mark.anyio
+async def test_registry_tells_no_stop_for_a_job_deleted_by_its_client():
+    registry = JobRegistry()
+    started = await _create(registry)
+    registry.cancel(started.job.id, "u1")
+
+    with pytest.raises(JobNotFound):
+        registry.get(started.job.id, "u1")
+    await _closed_in_the_background(registry)
+    with pytest.raises(JobNotFound):
+        registry.get(started.job.id, "u1")

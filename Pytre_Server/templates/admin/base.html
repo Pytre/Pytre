@@ -486,6 +486,58 @@
         /* Numbers (not dates) right-aligned in every list - declared after the rules above it overrides */
         .users-table-wrap td.num { text-align: right; }
 
+        /* Running Jobs page (/admin/jobs) - one table rebuilt by its script at each change, its text selectable */
+        .users-table-wrap table.jobs-table { width: auto; margin-bottom: 8px; }
+        /* not the narrow first column of the lists, made for their checkbox or edit icon */
+        .users-table-wrap .jobs-table th, .users-table-wrap .jobs-table td { width: auto; padding: 8px 10px; }
+        .users-table-wrap .jobs-table td { text-align: left; }
+        .users-table-wrap .jobs-table td.num { text-align: right; }
+        .users-table-wrap .jobs-table td.row-action-cell { text-align: center; }
+        .users-table-wrap .jobs-table td[title] { cursor: help; }
+        .users-table-wrap .jobs-table tbody tr { cursor: default; user-select: text; }
+        .users-table-wrap .jobs-separator th {
+            width: auto;
+            padding: 24px 10px 6px;
+            text-align: left;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        .users-table-wrap .jobs-separator:first-of-type th { padding-top: 8px; }
+        .users-table-wrap .jobs-table .jobs-separator tr:hover { background: none; }
+        .jobs-end-failed { color: var(--log-error); }
+        .jobs-end-stopped, .jobs-end-abandoned { color: var(--log-warning); }
+
+        /* Its band of server cards, about two rows high at most: a click on a card shows the jobs of its server only */
+        .jobs-servers-band { display: flex; align-items: flex-start; gap: 12px; padding: 14px 24px 24px; flex-shrink: 0; }
+        .jobs-servers { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; max-height: 140px; overflow-y: auto; }
+        button.jobs-server {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 160px;
+            margin: 0;
+            padding: 8px 10px;
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            text-align: left;
+            line-height: 1.2;
+        }
+        button.jobs-server:hover { opacity: 1; border-color: var(--accent); }
+        button.jobs-server-selected { border: 2px solid var(--accent); padding: 7px 9px; }
+        .jobs-server-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .jobs-server-bar { display: block; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+        .jobs-server-fill { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.6s ease; }
+        .jobs-server-text { font-size: 12px; color: var(--text-secondary); }
+        .jobs-load-medium .jobs-server-fill { background: var(--log-warning); }
+        .jobs-load-high .jobs-server-fill { background: var(--log-error); }
+        .jobs-load-high .jobs-server-text { color: var(--log-error); }
+        button.jobs-load-removed, button.jobs-load-removed:hover { opacity: 0.6; }
+        .jobs-load-removed .jobs-server-fill { background: var(--text-muted); }
+        .jobs-live { margin-left: 12px; font-size: 13px; font-weight: 400; color: var(--log-warning); }
+
         /* Logs page (/admin/logs) - newest entries on top, oldest at the bottom */
         .logs-page { height: 100%; display: flex; flex-direction: column; background: var(--surface); }
         .logs-toolbar { padding: 14px 24px; background: var(--surface); flex-shrink: 0; margin-bottom: 0; }
@@ -710,6 +762,7 @@
             <a class="nav-link{% if request.url.path.startswith('/admin/master-key') %} active{% endif %}" href="/admin/master-key">Master key</a>
             <div class="nav-section">Monitoring</div>
             <a class="nav-link{% if request.url.path.startswith('/admin/sessions') %} active{% endif %}" href="/admin/sessions">Client Sessions</a>
+            <a class="nav-link{% if request.url.path.startswith('/admin/jobs') %} active{% endif %}" href="/admin/jobs">Running Jobs</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/query-logs') %} active{% endif %}" href="/admin/query-logs">Query Logs</a>
             <a class="nav-link{% if request.url.path.startswith('/admin/logs') %} active{% endif %}" href="/admin/logs">Server Logs</a>
             {% if request.state.admin_username is defined and request.state.admin_username != "local" %}

@@ -230,7 +230,10 @@ class _FakePymssqlConnection:
 
 
 def _free_slots(driver: PyMssqlDriver) -> int:
-    return driver._slots._value
+    """Free slots of the driver's semaphore, checking on the way that slots_in_use counts the others"""
+    free = driver._slots._value
+    assert driver.slots_in_use == driver._server.max_concurrency - free
+    return free
 
 
 def _patch_connect(monkeypatch, connection: _FakePymssqlConnection | None = None, error=None) -> list[tuple]:
@@ -339,9 +342,60 @@ async def test_pymssql_saturated_pool_is_a_connection_error(monkeypatch, make_py
     with pytest.raises(AsyncSqlConnectionError, match="No slot available"):
         await driver.execute("SELECT 1 AS n", {})
 
+    assert driver.queries_waiting == 0  # given up
+    assert _free_slots(driver) == 0
     await first.close()
     second = await driver.execute("SELECT 1 AS n", {})  # closing gave the slot back
     await second.close()
+
+
+@pytest.mark.anyio
+async def test_pymssql_counts_each_query_holding_a_slot_until_its_result_is_closed(monkeypatch, make_pymssql_driver):
+    _patch_connect(monkeypatch, _FakePymssqlConnection())
+    driver = make_pymssql_driver(max_concurrency=3)
+    assert (driver.slots_in_use, driver.queries_waiting) == (0, 0)
+
+    first = await driver.execute("SELECT 1 AS n", {})
+    second = await driver.execute("SELECT 1 AS n", {})
+    assert (driver.slots_in_use, driver.queries_waiting) == (2, 0)
+
+    await first.close()
+    assert driver.slots_in_use == 1
+    await second.close()
+    assert driver.slots_in_use == 0
+
+
+@pytest.mark.anyio
+async def test_pymssql_counts_a_query_waiting_for_a_slot_until_it_gets_one(monkeypatch, make_pymssql_driver):
+    _patch_connect(monkeypatch, _FakePymssqlConnection())
+    driver = make_pymssql_driver(max_concurrency=1)
+    first = await driver.execute("SELECT 1 AS n", {})
+
+    second_task = asyncio.create_task(driver.execute("SELECT 1 AS n", {}))
+    await asyncio.sleep(0.05)
+    assert (driver.slots_in_use, driver.queries_waiting) == (1, 1)
+
+    await first.close()
+    second = await second_task
+    assert (driver.slots_in_use, driver.queries_waiting) == (1, 0)
+    await second.close()
+
+
+@pytest.mark.anyio
+async def test_pymssql_query_cancelled_while_waiting_for_a_slot_is_no_longer_counted(monkeypatch, make_pymssql_driver):
+    _patch_connect(monkeypatch, _FakePymssqlConnection())
+    driver = make_pymssql_driver(max_concurrency=1)
+    first = await driver.execute("SELECT 1 AS n", {})
+    second_task = asyncio.create_task(driver.execute("SELECT 1 AS n", {}))
+    await asyncio.sleep(0.05)
+
+    second_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await second_task
+
+    assert (driver.slots_in_use, driver.queries_waiting) == (1, 0)
+    await first.close()
+    assert _free_slots(driver) == 1
 
 
 @pytest.mark.unit
@@ -727,15 +781,23 @@ class _FakeConnection:
 
 
 class _FakePool:
-    def __init__(self, connection: _FakeConnection, acquire_error=None) -> None:
+    """`acquire_blocked` makes acquire() wait for `acquire_gate`, like a saturated pool. `release_error` makes
+    release() raise once the connection is recorded as released."""
+
+    def __init__(self, connection: _FakeConnection, acquire_error=None, release_error=None) -> None:
         self.connection = connection
         self._acquire_error = acquire_error
+        self._release_error = release_error
         self.acquire_timeout = None
+        self.acquire_blocked = False
+        self.acquire_gate = asyncio.Event()
         self.released: list[_FakeConnection] = []
         self.closed = False
 
     async def acquire(self, timeout=None) -> _FakeConnection:  # noqa: ASYNC109 - the signature of asyncpg's Pool
         self.acquire_timeout = timeout
+        if self.acquire_blocked:
+            await self.acquire_gate.wait()
         if self._acquire_error is not None:
             raise self._acquire_error
         return self.connection
@@ -743,14 +805,18 @@ class _FakePool:
     async def release(self, connection: _FakeConnection) -> None:
         connection.steps.append("release")
         self.released.append(connection)
+        if self._release_error is not None:
+            raise self._release_error
 
     async def close(self) -> None:
         self.closed = True
 
 
-def _make_pg_driver(connection: _FakeConnection | None = None, acquire_error=None, **kwargs) -> AsyncpgDriver:
+def _make_pg_driver(
+    connection: _FakeConnection | None = None, acquire_error=None, release_error=None, **kwargs
+) -> AsyncpgDriver:
     driver = AsyncpgDriver(_make_pg_server(**kwargs))
-    driver._pool = _FakePool(connection or _FakeConnection(), acquire_error)  # type: ignore
+    driver._pool = _FakePool(connection or _FakeConnection(), acquire_error, release_error)  # type: ignore
     return driver
 
 
@@ -945,6 +1011,7 @@ async def test_pg_execute_translates_acquire_errors(error):
 
     assert exc_info.value.__cause__ is error
     assert driver._pool.released == []  # type: ignore  # nothing was acquired
+    assert (driver.slots_in_use, driver.queries_waiting) == (0, 0)
 
 
 @pytest.mark.anyio
@@ -959,6 +1026,7 @@ async def test_pg_execute_translates_connectivity_errors_and_releases_the_connec
 
     assert exc_info.value.__cause__ is error
     assert driver._pool.released == [connection]  # type: ignore
+    assert driver.slots_in_use == 0
 
 
 @pytest.mark.anyio
@@ -1003,6 +1071,79 @@ async def test_pg_cancelled_execute_rolls_back_and_releases():
         await execute_task
 
     assert connection.steps == ["begin", "prepare", "prepare cancelled", "rollback", "release"]
+
+
+# --- slots --------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_pg_counts_a_query_holding_a_slot_until_its_result_is_closed():
+    driver = _make_pg_driver(_FakeConnection(columns=["n"]))
+    assert (driver.slots_in_use, driver.queries_waiting) == (0, 0)
+
+    result = await driver.execute("SELECT n FROM t", {})
+    assert (driver.slots_in_use, driver.queries_waiting) == (1, 0)
+
+    await result.close()
+    await result.close()
+    assert driver.slots_in_use == 0  # released once only
+
+
+@pytest.mark.anyio
+async def test_pg_counts_a_query_waiting_for_a_slot_until_it_gets_one():
+    driver = _make_pg_driver(_FakeConnection(columns=["n"]))
+    pool: _FakePool = driver._pool  # type: ignore
+    pool.acquire_blocked = True
+
+    execute_task = asyncio.create_task(driver.execute("SELECT n FROM t", {}))
+    await asyncio.sleep(0)
+    assert (driver.slots_in_use, driver.queries_waiting) == (0, 1)
+
+    pool.acquire_gate.set()
+    result = await execute_task
+    assert (driver.slots_in_use, driver.queries_waiting) == (1, 0)
+    await result.close()
+
+
+@pytest.mark.anyio
+async def test_pg_query_cancelled_while_waiting_for_a_slot_is_no_longer_counted():
+    driver = _make_pg_driver()
+    pool: _FakePool = driver._pool  # type: ignore
+    pool.acquire_blocked = True
+    execute_task = asyncio.create_task(driver.execute("SELECT 1", {}))
+    await asyncio.sleep(0)
+
+    execute_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await execute_task
+
+    assert (driver.slots_in_use, driver.queries_waiting) == (0, 0)
+
+
+@pytest.mark.anyio
+async def test_pg_cancelled_execute_frees_its_slot():
+    connection = _FakeConnection(blocked="prepare")
+    driver = _make_pg_driver(connection)
+    execute_task = asyncio.create_task(driver.execute("SELECT n FROM t", {}))
+    await connection.entered.wait()
+    assert driver.slots_in_use == 1
+
+    execute_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await execute_task
+
+    assert driver.slots_in_use == 0
+
+
+@pytest.mark.anyio
+async def test_pg_slot_is_freed_even_when_the_pool_fails_to_take_the_connection_back():
+    driver = _make_pg_driver(_FakeConnection(columns=["n"]), release_error=OSError("connection reset"))
+    result = await driver.execute("SELECT n FROM t", {})
+
+    with pytest.raises(OSError):
+        await result.close()
+
+    assert driver.slots_in_use == 0
 
 
 # --- parameter coercion ---------------------------------------------------------

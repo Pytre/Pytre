@@ -216,6 +216,34 @@ def test_execute_raises_remote_execution_error_on_an_error_status(remote_server,
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("path", ["/jobs/j1", "/jobs/j1/batches/1"], ids=["execution", "batch"])
+def test_execute_tells_the_message_of_a_job_cancelled_by_the_server(remote_server, jobs_server, path):
+    """E.g. stopped by an admin: the user knows why"""
+    error = {"type": "JobStopped", "message": "Stopped by an administrator"}
+    jobs_server.script("GET", path, (200, {"status": "cancelled", "error": error}))
+
+    with pytest.raises(RemoteExecutionError) as exc_info:
+        _run(remote_server)
+
+    assert str(exc_info.value) == f"Execution cancelled on {remote_server.remote.id}: Stopped by an administrator"
+    assert jobs_server.calls[-1] == ("DELETE", "/jobs/j1")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "body", [{}, {"error": None}, {"error": {"type": "JobStopped"}}], ids=["none", "null", "no_message"]
+)
+def test_execute_tells_a_job_cancelled_by_the_server_without_a_message(remote_server, jobs_server, body):
+    """E.g. at the server's shutdown, or a server not giving one"""
+    jobs_server.script("GET", "/jobs/j1", (200, {"status": "cancelled"} | body))
+
+    with pytest.raises(RemoteExecutionError) as exc_info:
+        _run(remote_server)
+
+    assert str(exc_info.value) == f"Execution cancelled on {remote_server.remote.id}"
+
+
+@pytest.mark.unit
 def test_execute_raises_remote_execution_error_for_a_job_lost_by_the_server(remote_server, jobs_server):
     jobs_server.script("GET", "/jobs/j1", (404, {"detail": "Unknown job"}))
 

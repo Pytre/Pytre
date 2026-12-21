@@ -1,0 +1,396 @@
+{% extends "admin/base.html" %}
+{% block title %}Running Jobs — Pytre Server{% endblock %}
+{% block main_class %}main-flush{% endblock %}
+{% block content %}
+<div class="users-page" id="jobs-page" data-server-now="{{ server_now }}">
+    <div class="jobs-servers-band">
+        <div id="jobs-servers" class="jobs-servers"></div>
+    </div>
+
+    <div class="users-banner" id="users-banner" hidden></div>
+
+    <div class="users-table-wrap">
+        <table id="jobs-table" class="jobs-table">
+            <colgroup>
+                <col style="width: 15em"><!-- User Id -->
+                <col style="width: 15em"><!-- Display name -->
+                <col style="width: 6.5em"><!-- Job: 8 characters -->
+                <col style="width: 11em"><!-- Server -->
+                <col style="width: 11em"><!-- Query -->
+                <col style="width: 9.5em"><!-- Started: 2026-12-23 14:05 -->
+                <col style="width: 8.5em"><!-- Duration: 1 h 05 min 07 s -->
+                <col style="width: 9.5em"><!-- State: Executing -->
+                <col style="width: 6.5em"><!-- Rows -->
+                <col style="width: 9em"><!-- Address: an IPv4 one -->
+                <col style="width: 4em"><!-- Stop -->
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>User Id</th>
+                    <th>Display name</th>
+                    <th>Job</th>
+                    <th>Server</th>
+                    <th>Query</th>
+                    <th>Started</th>
+                    <th title="Since its start. Its tooltip: its execution on the SQL server, waiting for a free slot included, then its reading">Duration</th>
+                    <th title="Where a running job is, how an ended one ended">State</th>
+                    <th title="Rows read from the SQL server">Rows</th>
+                    <th title="Address of its client">Address</th>
+                    <th>Stop</th>
+                </tr>
+            </thead>
+            <tbody class="jobs-separator">
+                <tr><th colspan="11">Running<span class="jobs-on-server"></span><span id="jobs-live" class="jobs-live" hidden></span></th></tr>
+            </tbody>
+            <tbody id="running-jobs"></tbody>
+            <tbody class="jobs-separator">
+                <tr><th colspan="11">Ended<span class="jobs-on-server"></span> in the last {{ ended_keep_mins }} minutes</th></tr>
+            </tbody>
+            <tbody id="ended-jobs"></tbody>
+        </table>
+    </div>
+</div>
+
+<script type="application/json" id="jobs-state">{{ page_state | tojson }}</script>
+<script>
+(function () {
+    var page = document.getElementById("jobs-page");
+    var clockOffset = Date.parse(page.dataset.serverNow) - Date.now();  // the server's clock minus the browser's
+    var numberFormat = new Intl.NumberFormat();
+    var banner = document.getElementById("users-banner");
+    var live = document.getElementById("jobs-live");
+    var FILTER_KEY = "pytre-jobs-filter";  // reset by the sidebar links, as the filters of the lists, see base.html
+    var filterServer = null;  // the server whose jobs only are shown, null for every server
+    try { filterServer = sessionStorage.getItem(FILTER_KEY); } catch (e) {}
+    var lastState = null;  // rendered again when the filter changes
+    var liveTitles = [];  // cells whose tooltip changes every second, updated by tick()
+    var COLUMNS = 11;
+    var LOST_DELAY_MS = 5000;
+
+    function serverNow() { return Date.now() + clockOffset; }
+
+    function formatDuration(ms) {
+        var secs = Math.max(0, Math.floor(ms / 1000));
+        var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+        function pad(n) { return n < 10 ? "0" + n : "" + n; }
+        if (h) return h + " h " + pad(m) + " min " + pad(s) + " s";
+        if (m) return m + " min " + pad(s) + " s";
+        return s + " s";
+    }
+
+    function formatDate(iso) {
+        return pytreFormatLocal(Date.parse(iso) / 1000);
+    }
+
+    function showBanner(text, isError) {
+        var p = document.createElement("p");
+        p.className = isError ? "error form-error" : "result";
+        p.style.marginTop = "0";
+        p.textContent = text;
+        banner.replaceChildren(p);
+        banner.hidden = false;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // cells, their text never parsed as HTML: the parameters come from the users
+    // ------------------------------------------------------------------------------------------
+
+    // The tooltip of `td`: `title`, or what `title()` gives, updated every second by tick(). None without a title.
+    function setTitle(td, title) {
+        if (!title) return;
+        if (typeof title === "function") {
+            liveTitles.push({ element: td, build: title });
+            td.title = title();
+        } else {
+            td.title = title;
+        }
+    }
+
+    function textCell(row, text, title, className) {
+        var td = row.insertCell();
+        td.textContent = text === null || text === undefined ? "" : text;
+        setTitle(td, title);
+        if (className) td.className = className;
+        return td;
+    }
+
+    // From `from` to `to`, counted by tick() every second while `to` isn't known
+    function durationCell(row, from, to, title) {
+        var td = textCell(row, to ? formatDuration(Date.parse(to) - Date.parse(from)) : "", title, "num");
+        if (!to) {
+            td.dataset.from = Date.parse(from);
+            td.dataset.live = "";
+        }
+        return td;
+    }
+
+    function tick() {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-live]"), function (td) {
+            td.textContent = formatDuration(serverNow() - Number(td.dataset.from));
+        });
+        liveTitles.forEach(function (item) { item.element.title = item.build(); });
+    }
+
+    function lines(texts) {
+        return texts.filter(Boolean).join("\n");
+    }
+
+    // Its end if any, its execution on the SQL server, then the reading of its result: up to its end, or up to now
+    function durationInfo(job) {
+        return function () {
+            var started = Date.parse(job.started_at);
+            var end = job.ended_at ? Date.parse(job.ended_at) : serverNow();
+            var ended = job.ended_at ? "Ended: " + formatDate(job.ended_at) : null;
+            if (!job.executed_at) {
+                var execution = job.ended_at ? "Ended during its execution: " : "Execution on the SQL server: ";
+                return lines([ended, execution + formatDuration(end - started)]);
+            }
+            var executed = Date.parse(job.executed_at);
+            return lines([
+                ended,
+                "Execution on the SQL server: " + formatDuration(executed - started),
+                "Reading: " + formatDuration(end - executed),
+            ]);
+        };
+    }
+
+    function rowsCell(row, job) {
+        return textCell(row, numberFormat.format(job.nb_rows), null, "num");
+    }
+
+    // The cells every row starts with, running or ended
+    function jobCells(row, job) {
+        textCell(row, job.username);
+        textCell(row, job.user_display_name);
+        var code = document.createElement("code");
+        code.textContent = job.short_id;
+        row.insertCell().appendChild(code);
+        textCell(row, job.server_id);
+        var params = Object.keys(job.parameters).map(function (name) { return name + " = " + job.parameters[name]; });
+        textCell(row, job.query_id, lines(params) || "No parameter");
+        textCell(row, formatDate(job.started_at));
+    }
+
+    function emptyRow(tbody, text) {
+        textCell(tbody.insertRow(), text).colSpan = COLUMNS;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // running jobs
+    // ------------------------------------------------------------------------------------------
+    function phaseOf(job) {
+        if (job.end) return ["Stopping", "Being closed: a query running on SQL Server only stops at its end or its timeout"];
+        if (job.status === "running") return ["Executing", "Its query runs on the SQL server"];
+        if (job.status === "ready") {
+            return job.fully_read ? ["Read", "Fully read, its client is to acknowledge it"] : ["Reading", "Its client reads its result"];
+        }
+        if (job.status === "error") return ["Failed", job.error];
+        return ["Stopping", "Being closed"];
+    }
+
+    // When its client got its last response, counted up to now
+    function contactInfo(job) {
+        return function () {
+            return job.client_waiting
+                ? "A request of its client is in progress"
+                : "Last response to its client: " + formatDuration(serverNow() - Date.parse(job.last_response_at)) + " ago";
+        };
+    }
+
+    function renderRunning(jobs) {
+        var tbody = document.getElementById("running-jobs");
+        tbody.replaceChildren();
+        if (!jobs.length) return emptyRow(tbody, "No job running");
+
+        jobs.forEach(function (job) {
+            var row = tbody.insertRow();
+            jobCells(row, job);
+            durationCell(row, job.started_at, null, durationInfo(job));
+            var phase = phaseOf(job);
+            textCell(row, phase[0], phase[1]);
+            rowsCell(row, job);
+            textCell(row, job.client_ip, contactInfo(job));
+
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "row-action";
+            button.title = "Stop";
+            button.setAttribute("aria-label", "Stop job " + job.short_id);
+            button.innerHTML = "&times;";
+            button.disabled = Boolean(job.end);
+            button.addEventListener("click", function () { stopJob(job); });
+            var td = row.insertCell();
+            td.className = "row-action-cell";
+            td.appendChild(button);
+        });
+    }
+
+    function stopJob(job) {
+        var message = "Stop job " + job.short_id + " of " + job.username + "? Its client is told an administrator stopped it.";
+        pytreConfirm(message).then(function (ok) {
+            if (!ok) return;
+            var body = new FormData();
+            body.append("job_id", job.id);
+            fetch("/admin/jobs/stop", { method: "POST", body: body }).then(function (response) {
+                if (response.redirected) {  // admin session expired: its login page
+                    window.location.href = response.url;
+                    return;
+                }
+                if (response.ok) {
+                    showBanner("Job " + job.short_id + " stopped", false);  // the stream lists it as stopping
+                    return;
+                }
+                return response.json().then(function (data) { showBanner(data.detail, true); });
+            }).catch(function (error) {
+                showBanner("The request failed: " + error.message, true);
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // ended jobs, below the separator row
+    // ------------------------------------------------------------------------------------------
+    function renderEnded(jobs) {
+        var tbody = document.getElementById("ended-jobs");
+        tbody.replaceChildren();
+        if (!jobs.length) return emptyRow(tbody, "No job ended");
+
+        jobs.forEach(function (job) {
+            var row = tbody.insertRow();
+            jobCells(row, job);
+            durationCell(row, job.started_at, job.ended_at, durationInfo(job));
+            textCell(row, job.end_label, job.end === "failed" ? job.error : null, "jobs-end-" + job.end);
+            rowsCell(row, job);
+            textCell(row, job.client_ip);
+            row.insertCell();  // no stop: already ended
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // cards of the SQL servers, a click showing the jobs of one only
+    // ------------------------------------------------------------------------------------------
+    var cards = {};  // by server id, kept from one state to the next so that their bars slide
+
+    function slotsText(slots) {
+        if (slots.removed) return "Removed, " + slots.in_use + " still in use";
+        if (slots.waiting) return slots.waiting + " waiting for a free slot";
+        if (!slots.free) return "No free slot";
+        return slots.free + (slots.free === 1 ? " free slot" : " free slots");
+    }
+
+    function loadLevel(slots, load) {
+        if (slots.removed) return "removed";
+        if (slots.waiting || load >= 0.9) return "high";
+        return load >= 0.75 ? "medium" : "low";
+    }
+
+    function serverCard(serverId) {
+        if (cards[serverId]) return cards[serverId];
+
+        var card = document.createElement("button");
+        card.type = "button";
+        card.innerHTML =
+            '<span class="jobs-server-name"></span>' +
+            '<span class="jobs-server-bar"><span class="jobs-server-fill"></span></span>' +
+            '<span class="jobs-server-text"></span>';
+        card.querySelector(".jobs-server-name").textContent = serverId;
+        card.addEventListener("click", function () { setFilter(filterServer === serverId ? null : serverId); });
+        cards[serverId] = card;
+        return card;
+    }
+
+    function renderServers(servers) {
+        var box = document.getElementById("jobs-servers");
+        var shown = {};
+
+        servers.forEach(function (slots, index) {
+            var card = serverCard(slots.server_id);
+            var load = slots.capacity ? slots.in_use / slots.capacity : 1;
+            var selected = slots.server_id === filterServer;
+            shown[slots.server_id] = true;
+
+            card.className = "jobs-server jobs-load-" + loadLevel(slots, load) + (selected ? " jobs-server-selected" : "");
+            card.title = slots.removed
+                ? slots.in_use + " still in use, removed from the configuration"
+                : slots.in_use + " in use, max capacity of " + slots.capacity;
+            card.querySelector(".jobs-server-fill").style.width = Math.min(100, load * 100) + "%";
+            card.querySelector(".jobs-server-text").textContent = slotsText(slots);
+
+            // moved only if out of place: a card taken out of the page and back loses the slide of its bar
+            if (box.children[index] !== card) box.insertBefore(card, box.children[index] || null);
+        });
+
+        Object.keys(cards).forEach(function (serverId) {
+            if (shown[serverId]) return;
+            cards[serverId].remove();
+            delete cards[serverId];
+        });
+    }
+
+    function setFilterKey(serverId) {
+        filterServer = serverId;
+        try {
+            if (serverId) sessionStorage.setItem(FILTER_KEY, serverId); else sessionStorage.removeItem(FILTER_KEY);
+        } catch (e) {}
+    }
+
+    function setFilter(serverId) {
+        setFilterKey(serverId);
+        render(lastState);
+    }
+
+    function onServer() {
+        return filterServer ? " on '" + filterServer + "'" : "";
+    }
+
+    function shownJobs(jobs) {
+        return filterServer ? jobs.filter(function (job) { return job.server_id === filterServer; }) : jobs;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // state of the page, then its stream
+    // ------------------------------------------------------------------------------------------
+    function render(state) {
+        lastState = state;
+        liveTitles = [];  // those of the rows rendered again
+        var serverIds = state.servers.map(function (slots) { return slots.server_id; });
+        if (filterServer && serverIds.indexOf(filterServer) === -1) setFilterKey(null);  // its server is gone
+        renderServers(state.servers);
+        Array.prototype.forEach.call(document.querySelectorAll(".jobs-on-server"), function (span) {
+            span.textContent = onServer();
+        });
+        renderRunning(shownJobs(state.running));
+        renderEnded(shownJobs(state.ended));
+        tick();
+    }
+
+    render(JSON.parse(document.getElementById("jobs-state").textContent));
+    setInterval(tick, 1000);
+
+    var source = new EventSource("/admin/jobs/stream");
+    var lostTimer = null;  // the message once the stream is lost for LOST_DELAY_MS, not for a short reconnection
+
+    function showLive(text) {
+        live.textContent = text;
+        live.hidden = false;
+    }
+
+    source.onmessage = function (event) {
+        clearTimeout(lostTimer);
+        lostTimer = null;
+        live.hidden = true;
+        render(JSON.parse(event.data));
+    };
+    source.onerror = function () {
+        if (source.readyState === EventSource.CLOSED) {  // admin session expired: the stream answered the login page
+            clearTimeout(lostTimer);
+            showLive("Live updates stopped: reload the page");
+            return;
+        }
+        if (lostTimer === null) {
+            lostTimer = setTimeout(function () { showLive("Connection lost, reconnecting..."); }, LOST_DELAY_MS);
+        }
+    };
+})();
+</script>
+{% endblock %}

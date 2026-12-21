@@ -2,12 +2,13 @@ import asyncio
 import logging
 import threading
 import time
+from collections import Counter
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 from fastapi import Request
 
@@ -59,6 +60,28 @@ class _DriverEntry:
             self.idle.set()
 
 
+@dataclass(frozen=True, slots=True)
+class ServerSlots:
+    """Slots of a SQL server in use by its current driver and by the drivers a reset detached while they still
+    run queries. `capacity` is the server's max_concurrency, or once `removed` from the configuration the slots it
+    still uses: its queries end one after another, none starts anymore."""
+
+    server_id: str
+    capacity: int
+    in_use: int
+    waiting: int
+    removed: bool = False
+
+    @property
+    def free(self) -> int:
+        """Never below 0: a detached driver may still use more slots than a lowered capacity"""
+        return max(0, self.capacity - self.in_use)
+
+    def to_dict(self) -> dict[str, Any]:
+        """The slots ready for JSON, for the web admin, with the free ones"""
+        return asdict(self) | {"free": self.free}
+
+
 class SsoFlow(StrEnum):
     """Who started an SSO login, so the shared callback knows how to finish it."""
 
@@ -99,7 +122,9 @@ class ServerResources:
 
     driver_entries: dict[str, _DriverEntry] = field(default_factory=dict)  # server.id -> driver entry
     drivers_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    _disconnect_tasks: set[asyncio.Task] = field(default_factory=set, repr=False)  # ref to avoid garbage collection
+
+    # drivers detached by a reset, until disconnected: their disconnecting task -> (server.id, driver entry)
+    _detached_drivers: dict[asyncio.Task, tuple[str, _DriverEntry]] = field(default_factory=dict, repr=False)
 
     user_semaphores: dict[str, asyncio.Semaphore] = field(default_factory=dict)
     jobs: JobRegistry = field(default_factory=JobRegistry)  # executions by jobs in progress, see /jobs
@@ -168,10 +193,10 @@ class ServerResources:
             else:
                 stale = {}
 
-        for driver_entry in stale.values():
+        for server_id, driver_entry in stale.items():
             task = asyncio.create_task(self._disconnect_when_idle(driver_entry))
-            self._disconnect_tasks.add(task)
-            task.add_done_callback(self._disconnect_tasks.discard)
+            self._detached_drivers[task] = (server_id, driver_entry)
+            task.add_done_callback(self._detached_drivers.pop)
 
         return len(stale)
 
@@ -186,8 +211,30 @@ class ServerResources:
         for entry in self.driver_entries.values():
             await entry.driver.disconnect()
 
-        for task in self._disconnect_tasks:
+        for task in self._detached_drivers:
             task.cancel()
+
+    def servers_slot_usage(self, servers: dict[str, Server]) -> list[ServerSlots]:
+        """Slots of every configured SQL server, and of the removed ones still running queries, by server id.
+        `servers` are the configured ones, giving their capacity."""
+        in_use: Counter[str] = Counter()
+        waiting: Counter[str] = Counter()
+
+        for server_id, entry in [*self.driver_entries.items(), *self._detached_drivers.values()]:
+            in_use[server_id] += entry.driver.slots_in_use
+            waiting[server_id] += entry.driver.queries_waiting
+
+        removed_busy = {key for key in in_use.keys() - servers.keys() if in_use[key] or waiting[key]}
+
+        slots = [
+            ServerSlots(server_id=key, capacity=servers[key].max_concurrency, in_use=in_use[key], waiting=waiting[key])
+            for key in servers
+        ]
+        slots += [
+            ServerSlots(server_id=key, capacity=in_use[key], in_use=in_use[key], waiting=waiting[key], removed=True)
+            for key in removed_busy
+        ]
+        return sorted(slots, key=lambda server_slots: server_slots.server_id)
 
     # ------------------------------------------------------------------------------------------
     # concurrency caps (executions per user and password checks)

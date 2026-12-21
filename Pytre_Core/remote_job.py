@@ -272,12 +272,17 @@ class RemoteJob:
         return job_data
 
     def _status_error(self, job_data: dict[str, Any]) -> RemoteExecutionError:
-        """Error of a JobStatus.ERROR or JobStatus.CANCELLED response"""
+        """Error of a JobStatus.ERROR or JobStatus.CANCELLED response. A cancellation tells its message if the server
+        gave one, e.g. for a stop by an admin."""
+        error = job_data.get(JobKey.ERROR) or {}
+
         if job_data[JobKey.STATUS] == JobStatus.ERROR:
-            error = job_data.get(JobKey.ERROR) or {}
             return RemoteExecutionError(f"{error.get('type')}: {error.get('message')}")
 
-        return RemoteExecutionError(f"Execution {job_data[JobKey.STATUS]} on {self._remote.id}")
+        error_msg = f"Execution {job_data[JobKey.STATUS]} on {self._remote.id}"
+        if detail := error.get("message"):
+            error_msg += f": {detail}"
+        return RemoteExecutionError(error_msg)
 
 
 class RemoteCursor:

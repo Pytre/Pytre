@@ -58,6 +58,16 @@ class AsyncSqlDriver(Protocol):
     connect() once, then any number of concurrent execute() calls, then disconnect().
     Errors are reported with AsyncSqlConnectionError  or AsyncSqlExecutionError."""
 
+    @property
+    def slots_in_use(self) -> int:
+        """Queries holding a slot, from their execution until their result is closed"""
+        ...
+
+    @property
+    def queries_waiting(self) -> int:
+        """Queries asking for a slot while none is free"""
+        ...
+
     async def connect(self) -> None:
         """Prepares the shared connection resources (pool)."""
         ...
@@ -104,6 +114,17 @@ class PyMssqlDriver:
             max_workers=server.max_concurrency, thread_name_prefix=f"pymssql_{server.id}"
         )
 
+        self._slots_in_use: int = 0
+        self._queries_waiting: int = 0
+
+    @property
+    def slots_in_use(self) -> int:
+        return self._slots_in_use
+
+    @property
+    def queries_waiting(self) -> int:
+        return self._queries_waiting
+
     async def connect(self) -> None:
         pass  # no pool to open, each query opens its own connection
 
@@ -111,19 +132,27 @@ class PyMssqlDriver:
         self._executor.shutdown(wait=False)
 
     async def execute(self, template: str, params: dict[str, Any]) -> AsyncSqlResult:
+        self._queries_waiting += 1
         try:
             await asyncio.wait_for(self._slots.acquire(), timeout=self._acquire_timeout_secs)
         except TimeoutError as e:
             msg = f"No slot available within {self._acquire_timeout_secs:g} s."
             raise AsyncSqlConnectionError(msg) from e
+        finally:
+            self._queries_waiting -= 1
 
-        result = _PymssqlResult(self._executor, self._slots.release)
+        self._slots_in_use += 1
+        result = _PymssqlResult(self._executor, self._release_slot)
         try:
             await result.open(self._server, template, params)
         except BaseException:
             await result.close()  # waits for the thread to be done before closing its connection
             raise
         return result
+
+    def _release_slot(self) -> None:
+        self._slots_in_use -= 1
+        self._slots.release()
 
 
 class _PymssqlResult:
@@ -249,9 +278,20 @@ class AsyncpgDriver:
         self._pool_size = server.max_concurrency
         self._pool: asyncpg.Pool | None = None
 
+        self._slots_in_use: int = 0
+        self._queries_waiting: int = 0
+
         # secure by default (certificate chain and host name verified). Trusting the server means accepting
         # what it offers: TLS without verification if available, plain connection otherwise.
         self._ssl: bool | str = "prefer" if server.trust_certificate else True
+
+    @property
+    def slots_in_use(self) -> int:
+        return self._slots_in_use
+
+    @property
+    def queries_waiting(self) -> int:
+        return self._queries_waiting
 
     async def connect(self) -> None:
         try:
@@ -287,18 +327,26 @@ class AsyncpgDriver:
         sql, values = _to_positional_style(template, params, "${}")
         sql = sql.replace("%%", "%")
 
+        self._queries_waiting += 1
         try:
             conn = await self._pool.acquire(timeout=self._acquire_timeout_secs)
         except self._connection_errors as e:
             raise AsyncSqlConnectionError(self._error_msg(e)) from e
+        finally:
+            self._queries_waiting -= 1
 
-        result = _AsyncpgResult(self._pool, cast(asyncpg.Connection, conn))
+        self._slots_in_use += 1
+        result = _AsyncpgResult(self._pool, cast(asyncpg.Connection, conn), self._release_slot)
         try:
             await result.open(sql, values)
         except BaseException:
             await result.close()  # rolls the transaction back and gives the connection back to the pool
             raise
         return result
+
+    def _release_slot(self) -> None:
+        """Counts the slot free: the result gives its connection back to the pool itself"""
+        self._slots_in_use -= 1
 
     @staticmethod
     def _coerce_args(param_types: Any, values: list) -> list:
@@ -343,9 +391,10 @@ class _AsyncpgResult:
     """A query read through a cursor, in a read-only transaction, on its own pooled connection until close().
     Cancelling a running fetch() also cancels the query on PostgreSQL."""
 
-    def __init__(self, pool: asyncpg.Pool, conn: asyncpg.Connection) -> None:
+    def __init__(self, pool: asyncpg.Pool, conn: asyncpg.Connection, release_slot: Callable[[], None]) -> None:
         self._pool = pool
         self._conn = conn
+        self._release_slot = release_slot
 
         self._transaction: asyncpg.transaction.Transaction | None = None
         self._cursor: asyncpg.cursor.Cursor | None = None
@@ -400,7 +449,10 @@ class _AsyncpgResult:
         except (*AsyncpgDriver._connection_errors, asyncpg.PostgresError):
             self._conn.terminate()  # can't be reset, the pool replaces it
         finally:
-            await self._pool.release(self._conn)
+            try:
+                await self._pool.release(self._conn)
+            finally:
+                self._release_slot()  # counted free even if the pool fails to take the connection back
 
 
 # ------------------------------------------------------------------------------------------

@@ -12,7 +12,8 @@ import hashlib
 import json
 import logging
 import time
-from datetime import UTC
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -22,6 +23,7 @@ import Pytre_Core.kee as kee_module
 from Pytre_Core.sql_query.query_drivers_server import AsyncSqlConnectionError, PyMssqlDriver
 from Pytre_Server import app as app_module, jobs as jobs_module
 from Pytre_Server.app import create_app
+from Pytre_Server.jobs import ENDED_KEEP_SECS, JobRegistry
 from Pytre_Server.sessions import RevokeReason
 from tests.integration.conftest import (
     TEST_BASE_URL,
@@ -191,6 +193,22 @@ def test_a_job_stopped_while_executing_frees_the_users_slot(jobs_client, headers
     assert _slots_all_free(jobs_client)
 
 
+def test_the_start_of_a_job_is_logged_with_its_short_id(jobs_client, headers, fake_execution, caplog):
+    with caplog.at_level(logging.INFO):
+        job_id, _job_headers = _create(jobs_client, headers)
+
+    started = f"Job {job_id[:8]} started for '{TEST_USERNAME}': '{TEST_QUERY_ID}' on '{TEST_SERVER_ID}'"
+    assert started in [r.getMessage() for r in caplog.records]
+
+
+def test_a_job_knows_the_address_of_its_client(jobs_client, headers, fake_execution):
+    job_id, _job_headers = _create(jobs_client, headers)
+
+    job = jobs_client.app.state.server.resources.jobs.get(job_id, TEST_USERNAME)
+
+    assert job.client_ip == "testclient"  # the TestClient's
+
+
 def test_a_job_failing_to_connect_reports_the_server_unavailable(jobs_client, headers, monkeypatch):
     async def _raise_unreachable(self):
         raise AsyncSqlConnectionError("Failed to connect: connection refused.")
@@ -283,7 +301,7 @@ def test_a_stop_while_executing_is_logged(jobs_client, headers, fake_execution, 
     with caplog.at_level(logging.INFO):
         jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
 
-    assert _stop_logs(caplog) == [f"Job {job_id} stopped by '{TEST_USERNAME}' while executing"]
+    assert _stop_logs(caplog) == [f"Job {job_id[:8]} stopped by '{TEST_USERNAME}' while executing"]
 
 
 @pytest.mark.parametrize(
@@ -303,7 +321,7 @@ def test_a_stop_while_reading_the_result_is_logged_with_the_batches_sent(
     with caplog.at_level(logging.INFO):
         jobs_client.delete(f"/jobs/{job_id}", headers=job_headers)
 
-    assert _stop_logs(caplog) == [f"Job {job_id} stopped by '{TEST_USERNAME}' while reading its result, {told}"]
+    assert _stop_logs(caplog) == [f"Job {job_id[:8]} stopped by '{TEST_USERNAME}' while reading its result, {told}"]
 
 
 def test_the_acknowledgment_of_a_full_reading_is_not_a_stop(jobs_client, headers, fake_execution, caplog):
@@ -331,6 +349,77 @@ def test_a_job_of_another_user_is_not_found(jobs_client, headers, fake_execution
 
     assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 404
     assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 404
+
+
+# ------------------------------------------------------------------------------
+# A job stopped by an admin
+# ------------------------------------------------------------------------------
+
+STOPPED = {"status": "cancelled", "error": {"type": "JobStopped", "message": "Stopped by an administrator"}}
+
+
+def _in_server_loop[T](client: TestClient, call: Callable[[JobRegistry], T]) -> T:
+    """`call` on the job registry, in the event loop of the server: e.g. a removed job is closed there"""
+    jobs: JobRegistry = client.app.state.server.resources.jobs  # type: ignore  # the app built by create_app()
+    assert client.portal is not None  # the TestClient used as a context manager
+    return client.portal.call(call, jobs)
+
+
+def _stop_by_an_admin(client: TestClient, job_id: str) -> None:
+    _in_server_loop(client, lambda jobs: jobs.stop(job_id))
+
+
+def _wait_listed_as_ended(client: TestClient) -> None:
+    for _ in range(50):
+        if _in_server_loop(client, JobRegistry.ended):
+            return
+        time.sleep(0.02)  # closed in the background
+    pytest.fail("the job was never listed as ended")
+
+
+@pytest.mark.parametrize("suffix", ["", "/batches/1"], ids=["status", "batch"])
+def test_a_job_stopped_by_an_admin_tells_its_client(jobs_client, headers, fake_execution, suffix):
+    fake_execution.delay = 5
+    job_id, job_headers = _create(jobs_client, headers)
+
+    _stop_by_an_admin(jobs_client, job_id)
+
+    response = jobs_client.get(f"/jobs/{job_id}{suffix}", headers=job_headers)
+    assert (response.status_code, response.json()) == (200, STOPPED)
+    assert _slots_all_free(jobs_client)
+
+
+def test_a_job_stopped_by_an_admin_still_tells_its_client_once_closed(jobs_client, headers, fake_execution):
+    fake_execution.delay = 5
+    job_id, job_headers = _create(jobs_client, headers)
+    _stop_by_an_admin(jobs_client, job_id)
+
+    _wait_listed_as_ended(jobs_client)
+
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).json() == STOPPED
+
+
+def test_deleting_a_job_stopped_by_an_admin_acknowledges_its_stop(jobs_client, headers, fake_execution, caplog):
+    fake_execution.delay = 5
+    job_id, job_headers = _create(jobs_client, headers)
+    _stop_by_an_admin(jobs_client, job_id)
+
+    with caplog.at_level(logging.INFO):
+        assert jobs_client.delete(f"/jobs/{job_id}", headers=job_headers).status_code == 204
+
+    assert _stop_logs(caplog) == []
+
+
+def test_a_job_stopped_by_an_admin_is_not_found_once_forgotten(jobs_client, headers, fake_execution):
+    fake_execution.delay = 5
+    job_id, job_headers = _create(jobs_client, headers)
+    _stop_by_an_admin(jobs_client, job_id)
+    _wait_listed_as_ended(jobs_client)
+
+    later = datetime.now(UTC) + timedelta(seconds=ENDED_KEEP_SECS + 1)
+    _in_server_loop(jobs_client, lambda jobs: jobs.prune_ended(later))
+
+    assert jobs_client.get(f"/jobs/{job_id}", headers=job_headers).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -404,8 +493,6 @@ def test_a_job_builds_only_the_requested_query(jobs_client, headers, fake_execut
 
 
 def _exempt_from_the_hash_check(client: TestClient, days: int) -> None:
-    from datetime import datetime, timedelta
-
     until = datetime.now(UTC) + timedelta(days=days)
     client.app.state.server.resources.ignore_hash_until[TEST_QUERY_ID] = until  # type: ignore  # create_app()'s
 

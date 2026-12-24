@@ -217,7 +217,7 @@ def sso_delete(
 @router.post("/delete")
 def sso_delete_bulk(
     request: Request,
-    uuids: list[str] = Form(default_factory=list),
+    uuids: Annotated[list[str], Form(default_factory=list)],
     state: ServerState = Depends(get_server_state),
     admin_username: str = Depends(require_admin_session),
 ) -> RedirectResponse:

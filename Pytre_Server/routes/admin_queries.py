@@ -7,6 +7,7 @@ Gated by require_admin_session (see admin_router.py)
 import logging
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from typing import Annotated
 from urllib.parse import quote_plus
 
 from fastapi import APIRouter, Depends, Form, Request, status
@@ -196,8 +197,8 @@ def query_edit_form(
 def query_ignore_hash_set(
     file_id: str,
     request: Request,
+    until_ts: Annotated[str, Form()] = "",
     state: ServerState = Depends(get_server_state),
-    until_ts: str = Form(""),
     admin_username: str = Depends(require_admin_session),
 ) -> RedirectResponse:
     """`until_ts` is the epoch (UTC seconds) the browser computed and displayed - applied as-is,

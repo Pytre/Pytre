@@ -16,6 +16,7 @@ admin session can't reveal or change the password remotely. The page itself stay
 """
 
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -70,8 +71,8 @@ def master_key_delete(request: Request, admin_username: str = Depends(require_lo
 @router.post("/set", response_class=HTMLResponse, response_model=None)
 def master_key_set(
     request: Request,
-    password: str = Form(""),
-    confirm_password: str = Form(""),
+    password: Annotated[str, Form()] = "",
+    confirm_password: Annotated[str, Form()] = "",
     admin_username: str = Depends(require_local_connection),
 ) -> HTMLResponse | RedirectResponse:
 
@@ -95,9 +96,9 @@ def master_key_set(
 @router.post("/change-db-password", response_class=HTMLResponse, response_model=None)
 def master_key_change_db_password(
     request: Request,
+    password: Annotated[str, Form()] = "",
+    confirm_password: Annotated[str, Form()] = "",
     state: ServerState = Depends(get_server_state),
-    password: str = Form(""),
-    confirm_password: str = Form(""),
     admin_username: str = Depends(require_local_connection),
 ) -> HTMLResponse | RedirectResponse:
 

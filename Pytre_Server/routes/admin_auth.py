@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Annotated
 from urllib.parse import quote
 
 import jwt
@@ -264,10 +265,10 @@ def admin_login_form(
 @router.post("/login", response_class=HTMLResponse, response_model=None)
 async def admin_login_submit(
     request: Request,
+    username: Annotated[str, Form()],
+    password: Annotated[str, Form()],
+    next: Annotated[str, Form()] = "",
     state: ServerState = Depends(get_server_state),
-    username: str = Form(...),
-    password: str = Form(...),
-    next: str = Form(""),
 ) -> HTMLResponse | RedirectResponse:
     resources: ServerResources = state.resources
     host = client_host(request)
@@ -312,11 +313,11 @@ async def admin_login_submit(
 @router.post("/bootstrap", response_class=HTMLResponse, response_model=None)
 def admin_bootstrap_submit(
     request: Request,
+    username: Annotated[str, Form()],
+    password: Annotated[str, Form()],
+    confirm_password: Annotated[str, Form()],
+    next: Annotated[str, Form()] = "",
     state: ServerState = Depends(get_server_state),
-    username: str = Form(...),
-    password: str = Form(...),
-    confirm_password: str = Form(...),
-    next: str = Form(""),
 ) -> HTMLResponse | RedirectResponse:
     """Creates the first admin account. Both conditions are re-checked here, never trusted from
     what the GET /login page happened to render - this is the only path that can ever create an

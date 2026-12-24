@@ -259,7 +259,7 @@ async def server_delete(
 @router.post("/delete")
 async def servers_delete_bulk(
     request: Request,
-    uuids: list[str] = Form(default_factory=list),
+    uuids: Annotated[list[str], Form(default_factory=list)],
     state: ServerState = Depends(get_server_state),
     admin_username: str = Depends(require_admin_session),
 ) -> RedirectResponse:
@@ -304,10 +304,10 @@ def servers_groups_add_form(
 @router.post("/groups/add", response_class=HTMLResponse, response_model=None)
 def servers_groups_add_submit(
     request: Request,
+    uuids: Annotated[list[str], Form()],
+    groups: Annotated[list[str], Form(default_factory=list)],
     state: ServerState = Depends(get_server_state),
     admin_username: str = Depends(require_admin_session),
-    uuids: list[str] = Form(...),
-    groups: list[str] = Form(default_factory=list),
 ) -> HTMLResponse | RedirectResponse:
     if not groups:
         context = {
@@ -342,10 +342,10 @@ def servers_groups_remove_form(
 @router.post("/groups/remove", response_class=HTMLResponse, response_model=None)
 def servers_groups_remove_submit(
     request: Request,
+    uuids: Annotated[list[str], Form()],
+    groups: Annotated[list[str], Form(default_factory=list)],
     state: ServerState = Depends(get_server_state),
     admin_username: str = Depends(require_admin_session),
-    uuids: list[str] = Form(...),
-    groups: list[str] = Form(default_factory=list),
 ) -> HTMLResponse | RedirectResponse:
     if not groups:
         context = {

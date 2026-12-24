@@ -6,6 +6,7 @@ Gated by require_admin_session (see admin_router.py)
 import asyncio
 from collections import Counter
 from dataclasses import dataclass
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -77,7 +78,7 @@ async def sessions_list(
 @router.post("/revoke")
 async def sessions_revoke(
     request: Request,
-    sids: list[str] = Form(default_factory=list),
+    sids: Annotated[list[str], Form(default_factory=list)],
     state: ServerState = Depends(get_server_state),
     admin_username: str = Depends(require_admin_session),
 ) -> RedirectResponse:

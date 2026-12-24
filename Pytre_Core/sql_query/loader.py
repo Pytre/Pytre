@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from Pytre_Core.context import AppContext, UserContext
@@ -14,6 +15,29 @@ from Pytre_Core.users import User
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     _log(msg, level=level, sublogger=sublogger)
+
+
+# ------------------------------------------------------------------------------------------
+# Results of a loading
+# ------------------------------------------------------------------------------------------
+class QuerySource(StrEnum):
+    """Where a query comes from"""
+
+    FILE = "file"  # a .sql file of a local folder
+    REMOTE = "remote"  # the catalog of a remote server
+
+
+@dataclass(frozen=True)
+class QueryBuildError:
+    """A query that couldn't be built: where it comes from, and why"""
+
+    src_type: QuerySource
+    src_id: str  # its file name, or the id of its remote
+    cause: str  # e.g. "ValueError, paramètre obligatoire pour @site"
+
+    def __str__(self) -> str:
+        kind = {QuerySource.FILE: "Query", QuerySource.REMOTE: "Query remote"}[self.src_type]
+        return f"Erreur création {kind} pour '{self.src_id}' : {self.cause}"
 
 
 @dataclass(frozen=True)
@@ -42,6 +66,9 @@ class RemoteQueriesLoad(QueriesLoad):
         return f"La remote n'a pas réussi à se connecter à {remote_id} :\n{self.remote_error}"
 
 
+# ------------------------------------------------------------------------------------------
+# Loading and building of the queries
+# ------------------------------------------------------------------------------------------
 def load_files(folder: Path) -> tuple[list[FileParser], list[str]]:
     """Parses every .sql file in `folder` into a FileParser.
     Files failing to parse are ignored and their error are collected instead."""
@@ -74,26 +101,20 @@ def load_files(folder: Path) -> tuple[list[FileParser], list[str]]:
 
 def build_queries_from_parsers(
     app_ctx: AppContext, user_ctx: UserContext, parsers: list[FileParser]
-) -> tuple[list[Query], list[str]]:
+) -> tuple[list[Query], list[QueryBuildError]]:
     """Builds a Query per parser, for user.
-    Parsers that fail to build are skipped and their error are collected instead."""
+    Parsers that fail to build are skipped and their errors are collected instead, for the caller to log."""
 
     queries: list[Query] = []
-    errors: list[str] = []
+    errors: list[QueryBuildError] = []
 
     for parser in parsers:
         try:
             my_query = Query(app_ctx, user_ctx, parser)
-        except ValueError as e:
-            error = f"Erreur création Query pour '{parser.filename.name}' : ValueError, {e}"
-            errors.append(error)
-            log(error, level=logging.WARNING)
-            continue
         except Exception as e:
-            error = f"Erreur création Query pour '{parser.filename.name}' : {e.__class__.__name__}, {e}"
-            errors.append(error)
-            log(error, level=logging.WARNING)
-            continue  # si erreur, ne pas bloquer et ignorer la requête
+            cause = f"{e.__class__.__name__}, {e}"
+            errors.append(QueryBuildError(src_type=QuerySource.FILE, src_id=parser.filename.name, cause=cause))
+            continue  # skipped, others are still built
 
         queries.append(my_query)
 
@@ -104,21 +125,20 @@ def build_queries_from_parsers(
 
 def build_queries_from_remote(
     app_ctx: AppContext, user_ctx: UserContext, remote_server: RemoteServer
-) -> tuple[list[Query], list[str]]:
+) -> tuple[list[Query], list[QueryBuildError]]:
     """Builds a Query per entry in remote_server.serialized_queries.
-    Entries that fail to deserialize are skipped and their errors are collected instead."""
+    Entries that fail to deserialize are skipped and their errors are collected instead, for the caller to log."""
 
     queries: list[Query] = []
-    errors: list[str] = []
+    errors: list[QueryBuildError] = []
 
     for data in remote_server.serialized_queries:
         try:
             my_query = Query.deserialize(app_ctx, user_ctx, data, remote_server=remote_server)
         except (KeyError, ValueError) as e:
-            error = f"Erreur création Query remote pour '{remote_server.id_on_remote}' : {e.__class__.__name__}, {e}"
-            errors.append(error)
-            log(error, level=logging.WARNING)
-            continue  # on error ignore query
+            cause = f"{e.__class__.__name__}, {e}"
+            errors.append(QueryBuildError(src_type=QuerySource.REMOTE, src_id=remote_server.id_on_remote, cause=cause))
+            continue  # skipped, others are still built
 
         queries.append(my_query)
 
@@ -129,30 +149,42 @@ def build_queries_from_remote(
 
 def load_local_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path) -> QueriesLoad:
     """Loads and builds every query of `folder`. Never raises: a load failing gives no query and its error, so that a
-    caller waiting for it in another thread always gets an answer."""
+    caller waiting for it in another thread always gets an answer. The queries failing to build are logged."""
     try:
         parsers, load_errors = load_files(folder)
         queries, build_errors = build_queries_from_parsers(app_ctx, user_ctx, parsers)
     except Exception as e:
         return QueriesLoad(queries=[], errors=[str(e)])
 
-    return QueriesLoad(queries=queries, errors=load_errors + build_errors)
+    build_msgs = [str(error) for error in build_errors]
+    for msg in build_msgs:
+        log(msg, level=logging.WARNING)
+
+    return QueriesLoad(queries=queries, errors=load_errors + build_msgs)
 
 
 def load_remote_queries(app_ctx: AppContext, user_ctx: UserContext, remote_server: RemoteServer) -> RemoteQueriesLoad:
     """Fetches the queries of `remote_server` then builds them. Never raises, as load_local_queries(). When the
-    remote couldn't answer, its error is given with the queries it answered last."""
+    remote couldn't answer, its error is given with the queries it answered last. The queries failing to build are
+    logged."""
     try:
         remote_server.get_serialized_queries(user_ctx.display_format)
-        queries, errors = build_queries_from_remote(app_ctx, user_ctx, remote_server)
+        queries, build_errors = build_queries_from_remote(app_ctx, user_ctx, remote_server)
     except Exception as e:
         return RemoteQueriesLoad(queries=[], errors=[str(e)], remote_server=remote_server, remote_error=None)
 
+    build_msgs = [str(error) for error in build_errors]
+    for msg in build_msgs:
+        log(msg, level=logging.WARNING)
+
     return RemoteQueriesLoad(
-        queries=queries, errors=errors, remote_server=remote_server, remote_error=remote_server.last_error
+        queries=queries, errors=build_msgs, remote_server=remote_server, remote_error=remote_server.last_error
     )
 
 
+# ------------------------------------------------------------------------------------------
+# Queries a user may see
+# ------------------------------------------------------------------------------------------
 def filter_queries(servers: Servers, queries: list[Query], server_id: str, user: User) -> list[Query]:
     """Returns the queries from `queries` that user may run on server_id:
     authorized for the server, authorized for the query, and query not hidden from them."""
@@ -194,6 +226,9 @@ def _is_query_authorized(query: Query, user: User) -> bool:
     return bool(set(user.groups) & set(query.grp_authorized))
 
 
+# ------------------------------------------------------------------------------------------
+# Queries without an existing server
+# ------------------------------------------------------------------------------------------
 def orphan_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path) -> list[Path]:
     """Returns .sql files in `folder` with declared servers no longer existing in app_ctx"""
 

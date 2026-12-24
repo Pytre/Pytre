@@ -9,6 +9,7 @@ from Pytre_Core.context import UserContext
 from Pytre_Core.servers import filter_servers
 from Pytre_Core.sql_query.loader import build_queries_from_parsers, filter_queries
 from Pytre_Core.user_prefs import DisplayFormat
+from Pytre_Server.query_catalog import log_build_errors
 from Pytre_Server.routes.client_auth import require_access_token
 from Pytre_Server.server_state import ServerState, get_server_state
 
@@ -52,8 +53,9 @@ async def list_queries(
     username: str = Depends(require_access_token),
     state: ServerState = Depends(get_server_state),
 ) -> list[dict]:
-    """Return the queries the client can use."""
+    """Return the queries the client can use. Those failing to build for the user are left out, and logged."""
     user_ctx = UserContext(state.app_ctx.users, username=username, display_format_override=request.display_format)
-    queries, _errors = build_queries_from_parsers(state.app_ctx, user_ctx, state.query_catalog.parsers)
+    queries, errors = build_queries_from_parsers(state.app_ctx, user_ctx, state.query_catalog.parsers)
+    log_build_errors(username, errors)
     filtered = filter_queries(state.app_ctx.servers, queries, request.server_id, user_ctx.user)
     return [q.serialize() for q in filtered]

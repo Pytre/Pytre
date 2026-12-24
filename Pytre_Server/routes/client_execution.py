@@ -15,6 +15,7 @@ from Pytre_Core.sql_query.loader import build_queries_from_parsers, filter_queri
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.utils import log as _log
+from Pytre_Server.query_catalog import log_build_errors
 from Pytre_Server.server_state import ServerResources, ServerState
 
 
@@ -80,7 +81,8 @@ def _resolve_query(state: ServerState, user_ctx: UserContext, request: ExecuteRe
 
     # build the requested query and filter to keep only if authorized
     target_parser = state.query_catalog.by_file_id.get(request.query_id)
-    queries, _errors = build_queries_from_parsers(state.app_ctx, user_ctx, [target_parser] if target_parser else [])
+    queries, errors = build_queries_from_parsers(state.app_ctx, user_ctx, [target_parser] if target_parser else [])
+    log_build_errors(user_ctx.user.username, errors)
     authorized = filter_queries(state.app_ctx.servers, queries, request.server_id, user_ctx.user)
 
     # get query version on the server matching the requested query_id

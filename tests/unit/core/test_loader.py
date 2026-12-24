@@ -2,6 +2,7 @@
 Tests for Pytre/sql_query/loader.py
 """
 
+import logging
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock
@@ -14,6 +15,8 @@ from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remote_http import RemoteRequestError
 from Pytre_Core.remotes import Remote, RemoteServer
 from Pytre_Core.sql_query.loader import (
+    QueryBuildError,
+    QuerySource,
     _is_query_authorized,
     build_queries_from_parsers,
     build_queries_from_remote,
@@ -123,6 +126,19 @@ def test_load_local_queries_collects_errors_without_blocking(mock_app_ctx, mock_
     assert load.queries[0].name == "GOOD"
     assert len(load.errors) == 1
     assert "bad.sql" in load.errors[0]
+
+
+@pytest.mark.unit
+def test_load_local_queries_logs_the_queries_failing_to_build(mock_app_ctx, mock_user_ctx, tmp_path, caplog):
+    """Each error logged as given to the client: build_queries_from_parsers() leaves the log to its caller"""
+    (tmp_path / "bad.sql").write_text("/*\ncode: BAD\n*/\nDECLARE\n@!X as int = 1  -- Desc|ENTRY\n;\nSELECT 1")
+
+    with caplog.at_level(logging.WARNING):
+        load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
+
+    [error] = load.errors
+    assert error.startswith("Erreur création Query pour 'bad.sql' : ValueError, ")
+    assert [record.getMessage() for record in caplog.records] == [error]
 
 
 @pytest.mark.unit
@@ -356,17 +372,28 @@ def test_build_queries_collects_and_sorts(mock_app_ctx, mock_user_ctx, tmp_path)
 
 
 @pytest.mark.unit
-def test_build_queries_collects_errors_without_blocking(mock_app_ctx, mock_user_ctx, tmp_path):
+def test_build_queries_collects_errors_without_blocking(mock_app_ctx, mock_user_ctx, tmp_path, caplog):
     (tmp_path / "good.sql").write_text("/*\ncode: GOOD\n*/\nSELECT 1")
     (tmp_path / "bad.sql").write_text("/*\ncode: BAD\n*/\nDECLARE\n@!X as int = 1  -- Desc|ENTRY\n;\nSELECT 1")
     parsers, _ = load_files(tmp_path)
 
-    queries, errors = build_queries_from_parsers(mock_app_ctx, mock_user_ctx, parsers)
+    with caplog.at_level(logging.WARNING):
+        queries, errors = build_queries_from_parsers(mock_app_ctx, mock_user_ctx, parsers)
 
     assert len(queries) == 1
     assert queries[0].name == "GOOD"
-    assert len(errors) == 1
-    assert "bad.sql" in errors[0]
+    [error] = errors
+    assert (error.src_type, error.src_id) == (QuerySource.FILE, "bad.sql")
+    assert error.cause.startswith("ValueError, ")
+    assert caplog.records == []  # logged by its caller, which knows for whom it was built
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("src_type, kind", [(QuerySource.FILE, "Query"), (QuerySource.REMOTE, "Query remote")])
+def test_a_build_error_reads_as_the_error_given_to_the_client(src_type, kind):
+    error = QueryBuildError(src_type=src_type, src_id="ventes", cause="ValueError, boom")
+
+    assert str(error) == f"Erreur création {kind} pour 'ventes' : ValueError, boom"
 
 
 @pytest.mark.unit
@@ -485,7 +512,7 @@ def test_build_queries_from_remote_collects_and_sorts(mock_app_ctx, mock_user_ct
 
 @pytest.mark.unit
 def test_build_queries_from_remote_collects_errors_without_blocking(
-    mock_app_ctx, mock_user_ctx, remote_server, tmp_path
+    mock_app_ctx, mock_user_ctx, remote_server, tmp_path, caplog
 ):
     (tmp_path / "good.sql").write_text("/*\ncode: GOOD\n*/\nSELECT 1")
     local_load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
@@ -494,12 +521,15 @@ def test_build_queries_from_remote_collects_errors_without_blocking(
     bad_data = {"name": "BAD"}  # missing required keys - KeyError while deserializing
     remote_server.serialized_queries = [good_data, bad_data]
 
-    queries, errors = build_queries_from_remote(mock_app_ctx, mock_user_ctx, remote_server)
+    with caplog.at_level(logging.WARNING):
+        queries, errors = build_queries_from_remote(mock_app_ctx, mock_user_ctx, remote_server)
 
     assert len(queries) == 1
     assert queries[0].name == "GOOD"
-    assert len(errors) == 1
-    assert remote_server.id_on_remote in errors[0]
+    [error] = errors
+    assert (error.src_type, error.src_id) == (QuerySource.REMOTE, remote_server.id_on_remote)
+    assert error.cause.startswith("KeyError, ")
+    assert caplog.records == []  # logged by its caller
 
 
 # ================================================================================
@@ -571,6 +601,21 @@ def test_load_remote_queries_collects_the_queries_not_built(
     assert [q.name for q in load.queries] == ["GOOD"]
     assert len(load.errors) == 1
     assert load.remote_error is None
+
+
+@pytest.mark.unit
+def test_load_remote_queries_logs_the_queries_failing_to_build(
+    mock_app_ctx, mock_user_ctx, remote_server, monkeypatch, caplog
+):
+    """Each error logged as given to the client: build_queries_from_remote() leaves the log to its caller"""
+    _remote_answering(monkeypatch, remote_server, [{"name": "BAD"}])
+
+    with caplog.at_level(logging.WARNING):
+        load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    [error] = load.errors
+    assert error.startswith(f"Erreur création Query remote pour '{remote_server.id_on_remote}' : KeyError, ")
+    assert [record.getMessage() for record in caplog.records] == [error]
 
 
 @pytest.mark.unit

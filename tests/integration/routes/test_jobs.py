@@ -13,6 +13,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -24,6 +25,7 @@ from Pytre_Core.sql_query.query_drivers_server import AsyncSqlConnectionError, P
 from Pytre_Server import app as app_module, jobs as jobs_module
 from Pytre_Server.app import create_app
 from Pytre_Server.jobs import ENDED_KEEP_SECS, JobRegistry
+from Pytre_Server.query_catalog import QueryCatalog
 from Pytre_Server.sessions import RevokeReason
 from tests.integration.conftest import (
     TEST_BASE_URL,
@@ -438,6 +440,21 @@ def test_a_job_is_refused_for_an_invalid_request(jobs_client, headers, changes, 
 
     assert jobs_client.post("/jobs", json=body, headers=headers).status_code == expected
     assert len(jobs_client.app.state.server.resources.jobs) == 0
+
+
+def test_a_job_is_refused_for_a_query_failing_to_build_logged_with_its_user(jobs_client, headers, tmp_path, caplog):
+    """As an unknown query for its client: the reason is only for the admin, in the log"""
+    body = _request_body(jobs_client, headers)
+    broken = "/*\ncode: BAD\n*/\nDECLARE\n@!X as int = 1  -- Desc|ENTRY\n;\nSELECT 1"
+    (tmp_path / f"{body['query_id']}.sql").write_text(broken)
+    jobs_client.app.state.server = replace(jobs_client.app.state.server, query_catalog=QueryCatalog.load(tmp_path))
+
+    with caplog.at_level(logging.WARNING):
+        response = jobs_client.post("/jobs", json=body, headers=headers)
+
+    assert response.status_code == 404
+    [message] = [record.getMessage() for record in caplog.records if "failed to build" in record.getMessage()]
+    assert message.startswith(f"Query '{body['query_id']}.sql' failed to build for '{TEST_USERNAME}': ValueError, ")
 
 
 def test_a_job_is_refused_when_the_user_is_at_the_concurrency_limit(jobs_client, headers):

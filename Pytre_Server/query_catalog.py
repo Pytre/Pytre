@@ -1,10 +1,29 @@
+import logging
 import typing
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from Pytre_Core.context import AppContext, UserContext
 from Pytre_Core.sql_query.file_parser import FileParser
-from Pytre_Core.sql_query.loader import build_queries_from_parsers, load_files
+from Pytre_Core.sql_query.loader import QueryBuildError, build_queries_from_parsers, load_files
+from Pytre_Core.utils import log as _log
+
+
+def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
+    _log(msg, level=level, sublogger=sublogger)
+
+
+def log_build_errors(username: str, errors: list[QueryBuildError]) -> None:
+    """Logs the queries that couldn't be built for `username`: one line per cause, the queries failing for the same
+    reason (e.g. a user info they all need) together"""
+    by_cause: dict[str, list[str]] = {}
+    for error in errors:
+        by_cause.setdefault(error.cause, []).append(error.src_id)
+
+    for cause, src_ids in by_cause.items():
+        kind = "Query" if len(src_ids) == 1 else "Queries"
+        names = ", ".join(map(repr, src_ids))
+        log(f"{kind} {names} failed to build for {username!r}: {cause}", level=logging.WARNING)
 
 
 @dataclass(frozen=True)
@@ -34,6 +53,7 @@ class QueryCatalog:
         """Returns a copy of this catalog with build_errors filled, by attempting to build a
         Query from every parser as user_ctx would see it - surfaces structurally broken queries
         (bad param/template syntax...), not a full per-user validation (a query could still
-        fail only for a different user, e.g. a missing USER_INFO attribute)."""
+        fail only for a different user, e.g. a missing USER_INFO attribute). Each error is logged."""
         _queries, build_errors = build_queries_from_parsers(app_ctx, user_ctx, self.parsers)
-        return replace(self, build_errors=build_errors)
+        log_build_errors(user_ctx.user.username, build_errors)
+        return replace(self, build_errors=[str(error) for error in build_errors])

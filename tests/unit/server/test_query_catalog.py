@@ -2,12 +2,14 @@
 Tests for Pytre_Server/query_catalog.py
 """
 
+import logging
 from unittest.mock import Mock
 
 import pytest
 
+from Pytre_Core.sql_query.loader import QueryBuildError, QuerySource
 from Pytre_Core.user_prefs import DisplayFormat
-from Pytre_Server.query_catalog import QueryCatalog
+from Pytre_Server.query_catalog import QueryCatalog, log_build_errors
 
 
 @pytest.fixture
@@ -134,6 +136,22 @@ def test_with_build_errors_reports_a_structurally_broken_query(mock_app_ctx, moc
 
 
 @pytest.mark.unit
+def test_with_build_errors_logs_them_for_the_user_they_were_built_for(mock_app_ctx, mock_user_ctx, tmp_path, caplog):
+    """The admin reloading the catalog: a query may fail only for them, e.g. a user info they lack"""
+    (tmp_path / "bad.sql").write_text("/*\ncode: BAD\n*/\nDECLARE\n@!X as int = 1  -- Desc|ENTRY\n;\nSELECT 1")
+    mock_user_ctx.user.username = "admin"
+    catalog = QueryCatalog.load(tmp_path)
+
+    with caplog.at_level(logging.WARNING):
+        validated = catalog.with_build_errors(mock_app_ctx, mock_user_ctx)
+
+    [record] = caplog.records
+    assert record.getMessage().startswith("Query 'bad.sql' failed to build for 'admin': ValueError, ")
+    [error] = validated.build_errors  # as text for the Queries page, as given to the client
+    assert error.startswith("Erreur création Query pour 'bad.sql' : ValueError, ")
+
+
+@pytest.mark.unit
 def test_with_build_errors_does_not_affect_load_errors(mock_app_ctx, mock_user_ctx, tmp_path):
     """build_errors and load_errors are independent lists - a build-time failure must not get
     mixed into or overwrite the (already empty here) load-time error list."""
@@ -170,3 +188,35 @@ def test_with_build_errors_keeps_parsers_and_load_errors_identity(mock_app_ctx, 
     assert validated.parsers is catalog.parsers
     assert validated.by_file_id is catalog.by_file_id
     assert validated.load_errors is catalog.load_errors
+
+
+# ================================================================================
+# log_build_errors
+# ================================================================================
+
+
+def _build_error(src_id: str, cause: str) -> QueryBuildError:
+    return QueryBuildError(src_type=QuerySource.FILE, src_id=src_id, cause=cause)
+
+
+@pytest.mark.unit
+def test_log_build_errors_gives_one_line_per_cause_with_the_user(caplog):
+    """The queries failing for the same reason together, in their order, e.g. those needing a user info they lack"""
+    missing = "ValueError, paramètre obligatoire pour @site"
+    errors = [_build_error("a.sql", missing), _build_error("b.sql", "KeyError, 'x'"), _build_error("c.sql", missing)]
+
+    with caplog.at_level(logging.WARNING):
+        log_build_errors("bob", errors)
+
+    assert [(record.levelno, record.getMessage()) for record in caplog.records] == [
+        (logging.WARNING, f"Queries 'a.sql', 'c.sql' failed to build for 'bob': {missing}"),
+        (logging.WARNING, "Query 'b.sql' failed to build for 'bob': KeyError, 'x'"),
+    ]
+
+
+@pytest.mark.unit
+def test_log_build_errors_logs_nothing_without_error(caplog):
+    with caplog.at_level(logging.WARNING):
+        log_build_errors("bob", [])
+
+    assert caplog.records == []

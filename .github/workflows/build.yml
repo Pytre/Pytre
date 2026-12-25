@@ -297,8 +297,9 @@ jobs:
           find dist -mindepth 1 -type d -empty -delete
           ls -l dist
 
+      # Left as a draft, only visible to the maintainers: check that everything is fine and adjust release notes,
+      # then publish it by hand on GitHub, which locks its files and tag
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        id: release
         with:
           draft: true
           files: |
@@ -309,10 +310,3 @@ jobs:
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           generate_release_notes: true
           body_path: dist/release_notes.md
-
-      # Immutable releases lock assets on publication: they're attached to the draft above first
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ steps.release.outputs.id }}
-        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false

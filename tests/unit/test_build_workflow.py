@@ -128,6 +128,14 @@ def test_release_uses_the_notes_written_from_the_built_files(jobs):
     assert "release_notes.md" not in job.split("files: |", 1)[1].split("prerelease:", 1)[0]  # not attached
 
 
+def test_release_is_left_as_a_draft(jobs):
+    """Publishing is done by hand: it offers the version to the clients and locks its files and tag"""
+    last_step = steps_of(jobs["release"])[-1]
+
+    assert "softprops/action-gh-release@" in last_step  # nothing publishes the draft afterwards
+    assert "draft: true\n" in last_step
+
+
 def test_only_the_release_job_can_write_to_the_repository(jobs):
     writers = [job_id for job_id, job in jobs.items() if "contents: write" in job]
 

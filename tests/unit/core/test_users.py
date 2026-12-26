@@ -767,6 +767,23 @@ def test_modify_custom_attribs_raises_if_no_group_selected(mock_kee):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("name", ["superuser", "Admin", " groups ", "display name"])
+def test_modify_custom_attribs_refuses_a_reserved_name_and_writes_nothing(mock_kee, name):
+    entry = Mock()
+    entry.tags = []
+    entry.custom_properties = []
+    mock_kee.grp_users.entries = [entry]
+    users = Users(mock_kee)
+
+    with pytest.raises(ValueError, match="Reserved names can't be custom attributes"):
+        users.modify_custom_attribs(["service", name])
+
+    entry.set_custom_property.assert_not_called()
+    assert not mock_kee.save_db.called
+    assert "service" not in users.attribs_cust
+
+
+@pytest.mark.unit
 def test_modify_custom_attribs_creates_missing_field(mock_kee):
     """modify_custom_attribs should create the field with an empty default if missing"""
     entry = Mock()
@@ -1193,11 +1210,34 @@ def test_auth_type_other_types_keep_their_title_case_display():
 
 
 @pytest.mark.unit
-def test_oidc_link_is_a_reserved_key_and_never_a_dynamic_custom_attribute():
-    assert UserField.OIDC_LINK.db_key in UserField.reserved_keys()
+def test_oidc_link_is_a_reserved_name_and_never_a_dynamic_custom_attribute():
+    assert UserField.is_reserved_name(UserField.OIDC_LINK.db_key)
     assert UserField.OIDC_LINK.db_key in UserField.custom_keys()
     # in the CSV ({issuer, sub} only, see the csv_import/csv_export tests) but not EXCLUDED/REQUIRED/PASSWORD
     assert UserField.OIDC_LINK.csv_status is _CsvStatus.OPTIONAL
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name",
+    ["superuser", "title", "username", "password", "display name", "admin", "groups", "sso login", "no all group"],
+)
+def test_a_db_key_or_a_csv_header_is_a_reserved_name(name):
+    """A db key would be overwritten by the custom attribute, a CSV header read twice by the import"""
+    assert UserField.is_reserved_name(name)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name", ["Admin", " SUPERUSER ", "Display Name"])
+def test_a_reserved_name_is_found_whatever_its_case_and_its_surrounding_spaces(name):
+    assert UserField.is_reserved_name(name)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name", ["service", "region", "description", "display_name", "sso_linked"])
+def test_a_name_neither_a_db_key_nor_a_csv_header_is_free(name):
+    """The users window keeps its own fields apart from the custom attributes: their names aren't reserved"""
+    assert not UserField.is_reserved_name(name)
 
 
 @pytest.mark.unit
@@ -2608,21 +2648,10 @@ def test_csv_import_writes_the_display_name_column_to_the_entry_title(tmp_path, 
 
 
 @pytest.mark.unit
-def test_csv_import_accepts_the_legacy_description_header_for_display_name(tmp_path, mock_kee):
-    """Import files written before the display name rename use a 'description' column instead"""
-    new_entry = _import_one_user(tmp_path, mock_kee, "id;Description;admin;groups", "newuser;Legacy User;0;")
-
-    assert new_entry.title == "Legacy User"
-
-
-@pytest.mark.unit
-def test_csv_import_prefers_display_name_over_a_legacy_description_column(tmp_path, mock_kee):
-    """When both columns are present, 'display name' wins - 'description' is then left as is"""
-    new_entry = _import_one_user(
-        tmp_path, mock_kee, "id;display name;description;admin;groups", "newuser;New Name;Old Name;0;"
-    )
-
-    assert new_entry.title == "New Name"
+def test_csv_import_does_not_read_a_description_column_as_the_display_name(tmp_path, mock_kee):
+    """The former header of the display name is no longer accepted: the file lacks its 'display name' column"""
+    with pytest.raises(ValueError, match="Missing columns in the file to import: display name"):
+        _import_one_user(tmp_path, mock_kee, "id;description;admin;groups", "newuser;Old Name;0;")
 
 
 @pytest.mark.unit

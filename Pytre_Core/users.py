@@ -120,10 +120,12 @@ class UserField(Enum):
         return frozenset(c.db_key for c in cls if c.db_kind is _DbKind.CUSTOM and c.db_key)
 
     @classmethod
-    def reserved_keys(cls) -> frozenset[str]:
-        """All predefined storage keys (native and custom) - used to guard a dynamic custom
-        attribute name against colliding with an internal field."""
-        return frozenset(f.db_key for f in cls if f.db_key)
+    def is_reserved_name(cls, name: str) -> bool:
+        """Whether `name` can't be the name of a custom attribute, whatever its case: a db key, as the custom
+        attribute would overwrite that field, or a CSV header, as the import would read both from the same column"""
+        db_keys = {f.db_key.strip().lower() for f in cls if f.db_key}
+        csv_headers = {f.csv_header.strip().lower() for f in cls if f.csv_header}
+        return name.strip().lower() in db_keys | csv_headers
 
 
 class Users:
@@ -279,10 +281,14 @@ class Users:
         Args:
             fields (list[str]): List of custom field names to modify or create.
             new_value (str, optional): None set to an empty string if the field doesn't exist.
+        Raises ValueError for a name a custom attribute can't have, see UserField.is_reserved_name().
         """
 
         if self.kee_grp is None:
             raise NoUsersGroupError()
+
+        if reserved := [field for field in fields if UserField.is_reserved_name(field)]:
+            raise ValueError(f"Reserved names can't be custom attributes: {', '.join(reserved)}")
 
         self.open_db()
 
@@ -357,11 +363,6 @@ class Users:
 
             # csv fieldnames standardization
             csv_reader.fieldnames = [header.strip().lower() for header in csv_reader.fieldnames or []]
-
-            # legacy header for display name, accepted on import only
-            display_header = UserField.DISPLAY_NAME.csv_header
-            if display_header not in csv_reader.fieldnames and "description" in csv_reader.fieldnames:
-                csv_reader.fieldnames = [display_header if h == "description" else h for h in csv_reader.fieldnames]
 
             # check for missing columns
             missing_cols = [col for col in cols_required if col not in csv_reader.fieldnames]

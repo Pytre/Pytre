@@ -19,9 +19,16 @@ from Pytre_Core.i18n import _, ngettext, translated_msg
 from Pytre_Core.kee import Kee
 from Pytre_Core.users import AuthType, User, UserField, Users
 
+CUSTOM_ATTR_PREFIX = "attrib__"  # key of a custom attribute in the columns and the form, apart from the User's fields
+
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     utils.log(msg, level=level, sublogger=sublogger)
+
+
+def custom_attr_name(key: str) -> str | None:
+    """Name of the custom attribute of the column or form entry `key`, None for a field of User"""
+    return key.removeprefix(CUSTOM_ATTR_PREFIX) if key.startswith(CUSTOM_ATTR_PREFIX) else None
 
 
 class UsersWindow(tk.Toplevel):
@@ -147,7 +154,7 @@ class UsersWindow(tk.Toplevel):
         cust_attribs = self.users.get_cust_attribs_list()
 
         for attr in cust_attribs:
-            cols[attr] = {"text": attr, "minwidth": 60, "stretch": False}
+            cols[CUSTOM_ATTR_PREFIX + attr] = {"text": attr, "minwidth": 60, "stretch": False}
 
         if self.pwd_infos:
             pwd_related = {"auth_type": {"text": _("Auth"), "minwidth": 20, "stretch": False}}
@@ -267,7 +274,8 @@ class UsersWindow(tk.Toplevel):
                 for u in users:
                     values: list = []
                     for col in cols:
-                        value = u.attribs_cust.get(col, "") if col in self.users.attribs_cust else getattr(u, col, "")
+                        attr_name = custom_attr_name(col)
+                        value = u.attribs_cust.get(attr_name, "") if attr_name is not None else getattr(u, col, "")
 
                         if col == "groups":
                             assert isinstance(value, list)
@@ -578,7 +586,7 @@ class UserDialog(tk.Toplevel):
             "display_name": _("Display name"),
             "admin": _("Admin"),
         }
-        entries_caption |= {attr: attr for attr in self.users.attribs_cust}
+        entries_caption |= {CUSTOM_ATTR_PREFIX + attr: attr for attr in self.users.attribs_cust}
 
         # authentication related fields: label, and the auth type they're only meaningful with (None: always shown)
         auth_related: dict[str, tuple[str, AuthType | None]] = {
@@ -671,8 +679,8 @@ class UserDialog(tk.Toplevel):
             raise RuntimeError("No user selected!")
 
         for key, tk_var in self.entries.items():
-            if key in self.users.attribs_cust:
-                val = self.user.attribs_cust.get(key, "")
+            if (attr_name := custom_attr_name(key)) is not None:
+                val = self.user.attribs_cust.get(attr_name, "")
             else:
                 val = getattr(self.user, key, "")
 
@@ -744,8 +752,8 @@ class UserDialog(tk.Toplevel):
                 user.auth_type = AuthType.from_value(val) or AuthType.NONE
             elif key == "sso_linked":
                 continue  # read-only, unchecking it unlinks the account (below)
-            elif key in self.users.attribs_cust:
-                user.attribs_cust[key] = val
+            elif (attr_name := custom_attr_name(key)) is not None:
+                user.attribs_cust[attr_name] = val
             else:
                 setattr(user, key, val)
 
@@ -1032,8 +1040,7 @@ class AttribsDialog(tk.Toplevel):
 
     def attrib_add(self):
         new_list: list[str] = self.listbox.get(0, tk.END)
-        tree_labels: list[str] = [self.parent.tree.heading(col)["text"] for col in self.parent.tree["columns"]]
-        curr_attribs: list[str] = tree_labels + self.parent.users.attribs_cust
+        curr_attribs: list[str] = self.parent.users.attribs_cust
 
         new_attrib = InputDialog.ask(_("New attribute"), _("Attribute to add:"), parent=self)
 
@@ -1043,7 +1050,7 @@ class AttribsDialog(tk.Toplevel):
             msg = _("{attribute} already exists.").format(attribute=new_attrib)
             messagebox.showerror(title=_("Error adding the attribute"), message=msg, parent=self)
             return
-        elif any(new_attrib.lower() == attrib.lower() for attrib in UserField.reserved_keys()):
+        elif UserField.is_reserved_name(new_attrib):
             msg = _("{attribute} is reserved internally.").format(attribute=new_attrib)
             messagebox.showerror(title=_("Error adding the attribute"), message=msg, parent=self)
             return

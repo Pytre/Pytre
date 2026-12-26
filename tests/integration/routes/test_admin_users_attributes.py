@@ -78,6 +78,17 @@ def test_add_attribute_rejects_reserved_key(isolated_admin_client):
     assert "reserved internally" in response.text
 
 
+@pytest.mark.parametrize("name", ["admin", "Groups", " display name "])
+def test_add_attribute_rejects_a_csv_header(isolated_admin_client, name):
+    """The import would read the custom attribute and the field from the same column"""
+    response = isolated_admin_client.post("/admin/users/attributes/add", data={"name": name})
+
+    assert response.status_code == 200
+    assert "reserved internally" in response.text
+    attributes_page = isolated_admin_client.get("/admin/users/attributes")
+    assert f'value="{name.strip()}"' not in attributes_page.text
+
+
 def test_add_attribute_rejects_existing_name_case_insensitive(isolated_admin_client):
     isolated_admin_client.post("/admin/users/attributes/add", data={"name": "Service"}, follow_redirects=False)
     response = isolated_admin_client.post("/admin/users/attributes/add", data={"name": "service"})

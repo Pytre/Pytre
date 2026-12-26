@@ -1,5 +1,6 @@
 """
-Tests for Pytre_Client/app_users.py - the deletion of users, without any window
+Tests for Pytre_Client/app_users.py - the keys of the custom attributes, apart from the fields of User, and the
+deletion of users, without any window
 """
 
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ import pytest
 
 import Pytre_Client.app_users as app_users
 import Pytre_Core.i18n as i18n
-from Pytre_Client.app_users import UsersWindow
+from Pytre_Client.app_users import CUSTOM_ATTR_PREFIX, UsersWindow, custom_attr_name
 from Pytre_Core.kee import DbNotOpenedError
 
 pytestmark = pytest.mark.unit
@@ -81,3 +82,19 @@ def test_the_failures_of_a_deletion_are_shown_translated(monkeypatch, showinfo):
 
     _, kwargs = showinfo.call_args
     assert kwargs["message"].endswith("\njdupont: <The settings database isn't opened>")
+
+
+# ================================================================================
+# Keys of the custom attributes
+# ================================================================================
+
+
+@pytest.mark.parametrize("name", ["service", "admin", "display_name"])
+def test_the_key_of_a_custom_attribute_gives_back_its_name(name):
+    """Even a custom attribute named like a field of User keeps its own key"""
+    assert custom_attr_name(CUSTOM_ATTR_PREFIX + name) == name
+
+
+@pytest.mark.parametrize("key", ["username", "admin", "display_name", "sso_linked"])
+def test_the_key_of_a_field_of_user_is_no_custom_attribute(key):
+    assert custom_attr_name(key) is None

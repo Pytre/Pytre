@@ -471,7 +471,7 @@ def users_attributes_add(
     error: str | None = None
     if not name:
         error = "Attribute name is required"
-    elif name.lower() in UserField.reserved_keys():
+    elif UserField.is_reserved_name(name):
         error = f'"{name}" is reserved internally'
     elif any(name.lower() == a.lower() for a in attribs):
         error = f'"{name}" already exists'

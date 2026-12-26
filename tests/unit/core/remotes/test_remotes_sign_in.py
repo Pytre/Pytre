@@ -429,7 +429,7 @@ def test_check_channel_refusal_names_the_organization_when_the_policy_disables_p
 def test_check_channel_refusal_when_the_policy_allows_plain_http(address, remotes):
     address.url = "http://8.8.8.8"
 
-    with pytest.raises(RemoteInsecureChannelError, match="not allowed over plain HTTP"):
+    with pytest.raises(RemoteInsecureChannelError, match="isn't allowed over plain HTTP"):
         Remote(remotes, address).check_channel()
 
 

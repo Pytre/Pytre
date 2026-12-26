@@ -9,7 +9,7 @@ from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCf
 from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
 from Pytre_Core.user_prefs import UserPrefs
 
-REPLACE_PARAM_PATTERN = re.compile(r"(?<![\d\w#_\$@])(@[\d\w#_\$@]+)")  # for cmd_builder
+REPLACE_PARAM_PATTERN = re.compile(r"(?<![\d\w#_\$@])(@[\d\w#_\$@]+)")
 
 
 class CmdBuilder:
@@ -20,7 +20,7 @@ class CmdBuilder:
         self.template: str = self._build_template()
 
     def _build_template(self) -> str:
-        """Crée le template avec %(var)s"""
+        """Build the template with %(var)s placeholders"""
 
         def replace_func(match: re.Match):
             # replace only variables which are parameters
@@ -36,13 +36,13 @@ class CmdBuilder:
     def build_exec_local_cfg(self, server_id: str, query_id: str, file_output: bool = True) -> LocalExecuteCfg:
         cmd_template, cmd_parameters = self.build_command()
 
-        # fichier d'extraction à utiliser
+        # extraction file to write to
         extract_file: Path = Path()
         if file_output:
             file_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             extract_file = get_cache_folder() / f"{query_id}_{file_stamp}.csv"
 
-        # metadata des paramètres
+        # parameters metadata
         params_metadata: dict = {}
         param: SqlParam
         for key, param in self.parameters.params.items():
@@ -91,11 +91,11 @@ class CmdBuilder:
         return hashlib.sha256(self.template.encode("utf-8")).hexdigest()
 
     def build_command(self) -> tuple[str, dict]:
-        """Construit la commande finale avec remplacement des @! variables"""
+        """Build the final command: inline the @! variables, pass the others as parameters"""
         cmd_template = self.template
         cmd_parameters = {}
 
-        # tri décroissant pour éviter replace à tort (par exemple @!ID vs @!ID2)
+        # longest names first, so that a shorter name doesn't replace part of a longer one (e.g. @!ID vs @!ID2)
         sorted_params = sorted(self.parameters.params.items(), key=lambda item: len(item[0]), reverse=True)
 
         for key, param in sorted_params:
@@ -107,14 +107,14 @@ class CmdBuilder:
         return cmd_template, cmd_parameters
 
     def build_debug_command(self) -> str:
-        """Retourne la commande pour debug"""
+        """Return the command with the parameter values written in, for debugging"""
         cmd_debug = self.template
 
-        # tri décroissant pour éviter replace à tort (par exemple @!ID vs @!ID2)
+        # longest names first, so that a shorter name doesn't replace part of a longer one (e.g. @!ID vs @!ID2)
         sorted_params = sorted(self.parameters.params.items(), key=lambda item: len(item[0]), reverse=True)
 
         for key, param in sorted_params:
-            if param.is_inlined:  # pas une variable
+            if param.is_inlined:  # not a variable
                 cmd_debug = cmd_debug.replace(key, str(param.value_cmd))
                 continue
             elif isinstance(param.value_cmd, str):
@@ -127,7 +127,7 @@ class CmdBuilder:
         return cmd_debug
 
     def params_pos_for_debug(self, only_inlined: bool = False) -> dict[int, int]:
-        """Position et longueur des paramètres après remplacement par leurs valeurs"""
+        """Position and length of the parameters once replaced by their values"""
         offset: int = 0
         var_pos: dict[int, int] = {}
 

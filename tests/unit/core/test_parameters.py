@@ -330,7 +330,7 @@ def test_sql_param_validate_mandatory_empty(display_format, mock_user):
     param.display_value = ""
 
     # Should raise ValueError for empty mandatory param
-    with pytest.raises(ValueError, match="obligatoire"):
+    with pytest.raises(ValueError, match="required parameter"):
         param.update_value_cmd()
 
 
@@ -364,7 +364,7 @@ def test_sql_param_validate_authorized_values(display_format, mock_user):
 
     # Invalid value
     param.display_value = "Invalid"
-    with pytest.raises(ValueError, match="ne fait pas partie"):
+    with pytest.raises(ValueError, match="is not one of the authorized values"):
         param.update_value_cmd()
 
 
@@ -434,7 +434,7 @@ def test_sql_param_decimal_beyond_its_declared_size_is_refused(display_format, m
     param = SqlParam(display_format, mock_user, "@amount as decimal(18,2) = 12.5 -- Amount")
 
     param.display_value = "1.555"
-    with pytest.raises(ValueError, match="trop de décimales"):
+    with pytest.raises(ValueError, match="too many decimals"):
         param.update_value_cmd()
 
 
@@ -715,5 +715,5 @@ def test_sql_parameters_set_display_values_raises_valueerror_for_invalid_value(d
 
     params = SqlParameters(display_format, mock_user, sql_content)
 
-    with pytest.raises(ValueError, match="obligatoire"):
+    with pytest.raises(ValueError, match="required parameter"):
         params.set_display_values({"@param1": ""})

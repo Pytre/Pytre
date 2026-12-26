@@ -7,12 +7,15 @@ from typing import Any, Protocol
 
 import httpx2
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.remote_protocol import (
     ApiError,
     ApiErrorCode,
 )
 
 REQUEST_TIMEOUT = 5  # seconds - timeout for short operations
+
+HTTPS_REQUIRED_MSG = N_("{remote} requires HTTPS: its address must start with https://")  # see https_required_error()
 
 
 # ------------------------------------------------------------------------------------------
@@ -104,4 +107,4 @@ def https_required_error(remote_id: str, response: httpx2.Response) -> RemoteIns
     if not required:
         return None
 
-    return RemoteInsecureChannelError(f"{remote_id} requires HTTPS: its address must start with https://")
+    return translatable_err(RemoteInsecureChannelError, HTTPS_REQUIRED_MSG, remote=remote_id)

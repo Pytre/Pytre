@@ -1,6 +1,6 @@
 # Server
 
-Pytre_Server runs the queries on behalf of the clients and serves the web administration. How it protects sign-ins, client sessions and the queries it runs is described in [Security](security.md).
+Pytre_Server runs the queries on behalf of the clients and serves the web administration. How it protects sign-ins, client sessions and the queries it runs is described in [Server security](server-security.md).
 
 ## First start
 
@@ -66,7 +66,7 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-The proxy must also be listed in `--forwarded-allow-ips`, otherwise its headers are ignored: every request is refused as plain HTTP, and seems to come from the proxy. Failed sign-ins being counted per client address (see [Sign-in throttling](security.md#sign-in-throttling)), 20 failed sign-ins would then block signing in for everyone.
+The proxy must also be listed in `--forwarded-allow-ips`, otherwise its headers are ignored: every request is refused as plain HTTP, and seems to come from the proxy. Failed sign-ins being counted per client address (see [Sign-in throttling](server-security.md#sign-in-throttling)), 20 failed sign-ins would then block signing in for everyone.
 
 The web administration (`/admin`) shares its port with the client API: the proxy can also restrict `/admin` to the networks admins work from.
 
@@ -77,26 +77,26 @@ The result batches of the queries are compressed by the server: there is no need
 The web administration is served at `/admin`, by the same process and on the same port as the client API. Opening the server's address in a browser redirects to it.
 
 - Only admin users can sign in, with their password or through SSO. The first admin account can only be created from the server itself (localhost).
-- Repeated failed sign-ins are throttled, see [Sign-in throttling](security.md#sign-in-throttling).
+- Repeated failed sign-ins are throttled, see [Sign-in throttling](server-security.md#sign-in-throttling).
 - The CSV exports only include the passwords of the servers and the password hashes of the users when made from the server itself. Changing the host, port, instance or type of a server, or whether its certificate is checked, requires entering its password again, in its form as in a CSV import.
 - A session ends after 1 hour of inactivity and after 8 hours in any case, or as soon as the user loses admin rights or changes their password.
 - Queries are files in the server's queries folder: the web administration lists them, reloads them from disk, and can exempt one from the version check for a limited time.
-- The page of an account lists its client sessions and revokes them. *Client Sessions* lists those of every account, active and revoked, and revokes the selected ones, see [Client sessions](security.md#client-sessions).
+- The page of an account lists its client sessions and revokes them. *Client Sessions* lists those of every account, active and revoked, and revokes the selected ones, see [Client sessions](server-security.md#client-sessions).
 - *Running Jobs* shows the query executions in progress and those ended in the last 15 minutes, and can stop one, see [Running jobs](#running-jobs).
 - An admin can reveal, replace or delete the master password of the settings database stored in the keyring, and re-encrypt the database with a new one, only from the server itself (e.g. `http://127.0.0.1:8000/admin`, or through an SSH tunnel): requests through a reverse proxy are refused. Each of these actions is logged as a warning.
 - The general settings (queries folder, query execution logs and their folder, public base URL, plain HTTP) can also only be changed from the server itself: through a reverse proxy, the page is read-only. Each change is logged as a warning.
 - SSO needs the public base URL of the server in the general settings, the address the browsers reach it at through the proxy, in `https://` unless plain HTTP is allowed. The redirect URI to register with the identity providers, `<public base URL>/login/sso/callback`, is shown under it. Without it, no provider can be used.
-- Every change made in the web administration is written to the audit log, with the admin, their address and what changed, see [Audit log](security.md#audit-log).
+- Every change made in the web administration is written to the audit log, with the admin, their address and what changed, see [Audit log](server-security.md#audit-log).
 
 ### Running jobs
 
 *Running Jobs*, under *Monitoring*, shows the query executions in progress and those ended in the last 15 minutes. It updates itself as they go.
 
-- A card for each SQL server shows its slots in use against its *Max concurrency*, see [Running queries](security.md#running-queries): the free ones, or the executions waiting for one. Its bar turns orange from 75 %, red from 90 % or as soon as an execution waits. A server removed from the configuration stays shown, greyed, while its last executions run. Clicking a card shows the executions of that server only.
+- A card for each SQL server shows its slots in use against its *Max concurrency*, see [Running queries](server-security.md#running-queries): the free ones, or the executions waiting for one. Its bar turns orange from 75 %, red from 90 % or as soon as an execution waits. A server removed from the configuration stays shown, greyed, while its last executions run. Clicking a card shows the executions of that server only.
 - Each execution shows its user and their display name, its server, query and start, and the address of its client. Tooltips give its parameters on its query, and the last response to its client on its address. Its duration counts the execution on the SQL server, waiting for a free slot included, then the reading of its result by the client, each detailed in a tooltip.
 - An execution in progress is *Executing* on the SQL server, *Reading* by its client, *Read* or *Failed* until its client acknowledges the end, or *Stopping* while it is being closed.
 - An ended execution was *Fully read*, *Failed* (its error in a tooltip), *Stopped by the client*, *Abandoned* when its client asked nothing for 2 minutes, or *Stopped by an admin*.
-- The cross of an execution in progress stops it, which is written to the audit log (`job.stop`), see [Audit log](security.md#audit-log). Its client gets the error *Stopped by an administrator*. The reading of a result, and a query running on PostgreSQL, stop at once. A query running on SQL Server can't be interrupted: the execution stays *Stopping*, and keeps its slot, until the query ends or reaches the *Timeout* of its server, see [SQL servers](administration.md#sql-servers).
+- The cross of an execution in progress stops it, which is written to the audit log (`job.stop`), see [Audit log](server-security.md#audit-log). Its client gets the error *Stopped by an administrator*. The reading of a result, and a query running on PostgreSQL, stop at once. A query running on SQL Server can't be interrupted: the execution stays *Stopping*, and keeps its slot, until the query ends or reaches the *Timeout* of its server, see [SQL servers](administration.md#sql-servers).
 
 ## Server options
 
@@ -109,7 +109,7 @@ The same options apply to `Pytre_Server.exe` and `python -m Pytre_Server`, `--he
 | `--host` | `127.0.0.1` | Address to listen on, `0.0.0.0` for every interface. Keep the default when the reverse proxy runs on the server itself |
 | `--port` | `8000` | Port to listen on |
 | `--forwarded-allow-ips` | `127.0.0.1`, or `$FORWARDED_ALLOW_IPS` | Comma-separated addresses of the reverse proxies whose `X-Forwarded-*` headers are trusted. Never `*` unless the server can only be reached through the proxy |
-| `--local-sign-in` | off | Lets the clients running on the server's machine sign in without any password, to the account named after their Windows account, see [Local sign-in](security.md#local-sign-in) |
+| `--local-sign-in` | off | Lets the clients running on the server's machine sign in without any password, to the account named after their Windows account, see [Local sign-in](server-security.md#local-sign-in) |
 
 ### Queries
 

@@ -6,6 +6,7 @@ from tkinter import Event, ttk
 
 from Pytre_Client.app_theme import set_theme
 from Pytre_Client.ui_utils import textbox_ctx_menu
+from Pytre_Core.i18n import _
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.sql_query.sql_lexer import SqlLexer, TokenType
 
@@ -34,7 +35,7 @@ class DebugWindow(tk.Toplevel):
     def _setup_ui(self):
         my_time = time.strftime("%H:%M:%S", time.localtime())
 
-        self.title(f"Debug Window - {self.query.name} - {self.query.description} ({my_time})")
+        self.title(f"{_('Debug')} - {self.query.name} - {self.query.description} ({my_time})")
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
@@ -44,9 +45,9 @@ class DebugWindow(tk.Toplevel):
         self.tabs_frame.grid_rowconfigure(0, weight=1)
 
     def _setup_ui_tabs(self):
-        self._setup_ui_tab("debug", "Debug Cmd")
-        self._setup_ui_tab("template", "Template")
-        self._setup_ui_tab("params", "Paramètres")
+        self._setup_ui_tab("debug", _("Debug Cmd"))
+        self._setup_ui_tab("template", _("Template"))
+        self._setup_ui_tab("params", _("Parameters"))
 
     def _setup_ui_tab(self, tab_id, tab_title: str):
         curr_tab = {}
@@ -75,7 +76,7 @@ class DebugWindow(tk.Toplevel):
         textbox_ctx_menu(curr_tab["textbox"])
 
     def _events_binds(self):
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # closing the window goes through app_exit()
 
     def app_exit(self, _: Event | None = None):
         self.destroy()
@@ -90,7 +91,7 @@ class DebugWindow(tk.Toplevel):
         for key, param in self.query.parameters.params.items():
             value_cmd = param.value_cmd
             value_cmd = str(value_cmd) if not isinstance(value_cmd, str) or param.is_inlined else f"'{value_cmd}'"
-            params_lst.append(f"{key} : {value_cmd}")
+            params_lst.append(f"{key}: {value_cmd}")
 
         self.output_to_textbox(self.tabs["debug"]["textbox"], self.query.get_cmd_for_debug())
         self.output_to_textbox(self.tabs["template"]["textbox"], self.query.get_exec_config().cmd_template)
@@ -133,7 +134,7 @@ if __name__ == "__main__":
 
     filename = next((Path.cwd() / "Requetes SQL").glob("*.sql"), None)
     if filename is None:
-        print("No query file to load !")
+        print("No query file to load!")
     else:
         app_ctx = AppContext()
         user_ctx = UserContext(app_ctx.users)

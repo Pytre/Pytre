@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-26 11:41+0100\n"
+"POT-Creation-Date: 2026-12-27 23:40+0100\n"
 "PO-Revision-Date: 2026-12-26 11:41+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -15,4 +15,1731 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
+
+#, python-brace-format
+msgid "(r: {remote})"
+msgstr "(r : {remote})"
+
+msgid "A query is running, start the update again once it has ended."
+msgstr "Une requête est en cours d'exécution, relancez la mise à jour une fois terminée."
+
+msgid "A type must be chosen!"
+msgstr "Un type doit être choisi !"
+
+msgid "About"
+msgstr "À propos"
+
+#, python-brace-format
+msgid "About {app}..."
+msgstr "À propos de {app}..."
+
+msgid ""
+"Access restored.\n"
+"The application will close, please open it again."
+msgstr ""
+"Accès restauré.\n"
+"L'application va fermer, merci de la réouvrir."
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "Add a remote"
+msgstr "Ajout remote"
+
+msgid "Add a user"
+msgstr "Ajout utilisateur"
+
+msgid "Add an attribute..."
+msgstr "Ajouter un champ..."
+
+msgid "Add..."
+msgstr "Ajouter..."
+
+#, python-brace-format
+msgid ""
+"Adding the administrator failed:\n"
+"{error}"
+msgstr ""
+"Échec de l'ajout de l'administrateur :\n"
+"{error}"
+
+msgid "Admin"
+msgstr "Admin"
+
+msgid "Administration"
+msgstr "Administration"
+
+msgid "All files"
+msgstr "Tous les fichiers"
+
+msgid "Allow over an unsecure channel"
+msgstr "Autoriser sur un canal non sécurisé"
+
+msgid "An execution is running: the language will apply at the next start."
+msgstr "Une exécution est en cours : la langue s'appliquera au prochain démarrage."
+
+msgid "Ask to log in at startup"
+msgstr "Demander de se connecter au démarrage"
+
+msgid "Assign"
+msgstr "Affecter"
+
+#, python-brace-format
+msgid "Assign groups ({count} user)"
+msgid_plural "Assign groups ({count} users)"
+msgstr[0] "Affecter groupes ({count} utilisateur)"
+msgstr[1] "Affecter groupes ({count} utilisateurs)"
+
+msgid "Assign groups..."
+msgstr "Affecter groupes..."
+
+msgid "Assigning groups"
+msgstr "Affectation groupes"
+
+msgid "Attribute to add:"
+msgstr "Champ à ajouter :"
+
+msgid "Auth"
+msgstr "Auth"
+
+msgid "Auth type"
+msgstr "Auth type"
+
+msgid "Authentication required"
+msgstr "Authentification requise"
+
+msgid "Automatic update, channel:"
+msgstr "Mise à jour auto, canal :"
+
+#, python-brace-format
+msgid "Back to {query}"
+msgstr "Revenir à {query}"
+
+msgid "CSV date format"
+msgstr "CSV format date"
+
+msgid "CSV decimal separator"
+msgstr "CSV séparateur décimal"
+
+msgid "CSV encoding"
+msgstr "CSV format d'encodage"
+
+msgid "CSV field separator"
+msgstr "CSV séparateur de champs"
+
+msgid "CSV file"
+msgstr "Fichier csv"
+
+msgid "CSV text qualifier"
+msgstr "CSV identificateur de texte"
+
+msgid "Cache folder..."
+msgstr "Dossier cache..."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Changes saved"
+msgstr "Modifications enregistrées"
+
+#, python-brace-format
+msgid "Changing the host, port, instance or type of a server, or whether its certificate is checked, requires its password: missing on line(s) {lines}. Nothing was imported."
+msgstr "Changer l'hôte, le port, l'instance ou le type d'un serveur, ou la vérification de son certificat, demande son mot de passe : absent à la ou aux ligne(s) {lines}. Rien n'a été importé."
+
+#, python-brace-format
+msgid ""
+"Changing the password failed:\n"
+"{error}"
+msgstr ""
+"Échec du changement de mot de passe :\n"
+"{error}"
+
+msgid "Charset"
+msgstr "Charset"
+
+msgid "Check for updates..."
+msgstr "Recherche de mise à jour..."
+
+msgid "Checking for updates..."
+msgstr "Recherche de mise à jour..."
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Code"
+msgstr "Code"
+
+#, python-brace-format
+msgid "Confirm the deletion of {count} remote"
+msgid_plural "Confirm the deletion of {count} remotes"
+msgstr[0] "Confirmation de la suppression de {count} remote"
+msgstr[1] "Confirmation de la suppression de {count} remotes"
+
+#, python-brace-format
+msgid "Confirm the deletion of {count} user"
+msgid_plural "Confirm the deletion of {count} users"
+msgstr[0] "Confirmation de la suppression de {count} utilisateur"
+msgstr[1] "Confirmation de la suppression de {count} utilisateurs"
+
+#, python-brace-format
+msgid ""
+"Confirm the deletion of:\n"
+"{url};{port}\n"
+"with login: {username}"
+msgstr ""
+"Confirmation de la suppression de :\n"
+"{url};{port}\n"
+"avec login : {username}"
+
+#, python-brace-format
+msgid ""
+"Confirm the deletion of:\n"
+"{username}"
+msgstr ""
+"Confirmation de la suppression de :\n"
+"{username}"
+
+msgid "Connecting to the database..."
+msgstr "Connexion à la base de données..."
+
+msgid "Connecting to the remote..."
+msgstr "Connexion à la remote..."
+
+#, python-brace-format
+msgid "Connection to {remote} lost during the execution: {error}"
+msgstr "Connexion à {remote} perdue pendant l'exécution : {error}"
+
+msgid "Console"
+msgstr "Console"
+
+msgid "Copy (Ctrl+C)"
+msgstr "Copier (Ctrl+C)"
+
+#, python-brace-format
+msgid "Couldn't delete the leftovers of a previous attempt in {folder}"
+msgstr "Impossible de supprimer les restes d'une tentative précédente dans {folder}"
+
+#, python-brace-format
+msgid "Couldn't exchange the code for tokens: {error}"
+msgstr "Impossible d'échanger le code contre des jetons : {error}"
+
+#, python-brace-format
+msgid "Couldn't install the new version ({error}) and going back to the current one failed: {rollback_error}"
+msgstr "Impossible d'installer la nouvelle version ({error}) et le retour à la version actuelle a échoué : {rollback_error}"
+
+#, python-brace-format
+msgid "Couldn't install the new version, the current one was put back: {error}"
+msgstr "Impossible d'installer la nouvelle version, la version actuelle a été remise en place : {error}"
+
+#, python-brace-format
+msgid "Couldn't reach {remote}: {detail}"
+msgstr "Impossible de joindre {remote} : {detail}"
+
+#, python-brace-format
+msgid "Couldn't retrieve the available versions: {error}"
+msgstr "Impossible de récupérer les versions disponibles : {error}"
+
+#, python-brace-format
+msgid "Couldn't retrieve the queries of {server}: {detail}"
+msgstr "Impossible de récupérer les requêtes de {server} : {detail}"
+
+#, python-brace-format
+msgid "Couldn't retrieve the servers of {remote}: {detail}"
+msgstr "Impossible de récupérer les serveurs de {remote} : {detail}"
+
+msgid "Database"
+msgstr "Database"
+
+msgid "Database created"
+msgstr "Base créée"
+
+msgid "Date"
+msgstr "Date"
+
+msgid "Days of cache to keep"
+msgstr "Jours de cache à conserver"
+
+msgid "Debug"
+msgstr "Debug"
+
+msgid "Debug Cmd"
+msgstr "Debug Cmd"
+
+msgid "Debug..."
+msgstr "Debug..."
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Delete an attribute..."
+msgstr "Supprimer un champ..."
+
+msgid "Delete attributes"
+msgstr "Supprimer champs"
+
+msgid "Delete..."
+msgstr "Supprimer..."
+
+msgid "Deletion"
+msgstr "Suppression"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Display name"
+msgstr "Libellé"
+
+msgid "Do you want the passwords to be encrypted?"
+msgstr "Voulez-vous que les mots de passe soient encryptés ?"
+
+msgid "Don't ask again"
+msgstr "Ne plus demander"
+
+#, python-brace-format
+msgid "Downloading the update failed: {error}"
+msgstr "Le téléchargement de la mise à jour a échoué : {error}"
+
+#, python-brace-format
+msgid "Downloading the version {version}..."
+msgstr "Téléchargement de la version {version}..."
+
+msgid "Duration"
+msgstr "Durée"
+
+#, python-brace-format
+msgid "Duration: {duration}"
+msgstr "Durée : {duration}"
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Edit a remote"
+msgstr "Modification remote"
+
+msgid "Edit a remote (deployed by your administrator)"
+msgstr "Modification remote (déployée par votre administrateur)"
+
+msgid "Edit a user"
+msgstr "Modification utilisateur"
+
+msgid "Edit attributes"
+msgstr "Modifier champs"
+
+msgid "Edit..."
+msgstr "Modifier..."
+
+msgid "Editing error"
+msgstr "Erreur modification"
+
+msgid "End of execution"
+msgstr "Fin d'exécution"
+
+#, python-brace-format
+msgid "End: {date}"
+msgstr "Fin : {date}"
+
+#, python-brace-format
+msgid "Entry leaving its folder in {file}: {entry}"
+msgstr "Élément sortant de son dossier dans {file} : {entry}"
+
+msgid "Error"
+msgstr "Erreur"
+
+msgid "Error adding the attribute"
+msgstr "Erreur ajout champ"
+
+msgid "Error copying the file!"
+msgstr "Erreur copie fichier !"
+
+#, python-brace-format
+msgid "Error creating the query of '{source}': {type}, {error}"
+msgstr "Erreur création requête pour '{source}' : {type}, {error}"
+
+#, python-brace-format
+msgid "Error creating the remote query of '{source}': {type}, {error}"
+msgstr "Erreur création requête remote pour '{source}' : {type}, {error}"
+
+#, python-brace-format
+msgid "Error loading '{file}': {type}, {error}"
+msgstr "Erreur chargement '{file}' : {type}, {error}"
+
+#, python-brace-format
+msgid "Error loading the execution config: {error}"
+msgstr "Erreur chargement config d'exécution : {error}"
+
+msgid "Error loading the list"
+msgstr "Erreur chargement liste"
+
+#, python-brace-format
+msgid ""
+"Error opening: {file}\n"
+"Detail: {error}"
+msgstr ""
+"Erreur ouverture de : {file}\n"
+"Détail : {error}"
+
+msgid "Error reading the minimum versions"
+msgstr "Erreur récupération versions mini"
+
+#, python-brace-format
+msgid "Error reading the minimum versions: {error}"
+msgstr "Erreur récupération versions mini : {error}"
+
+#, python-brace-format
+msgid "Error, license unavailable: {error}"
+msgstr "Erreur, licence indisponible : {error}"
+
+#, python-brace-format
+msgid "Error: the folder {folder} wasn't found or isn't accessible!"
+msgstr "Erreur : le répertoire {folder} n'a pas été trouvé ou n'est pas accessible !"
+
+msgid "Execute"
+msgstr "Exécuter"
+
+#, python-brace-format
+msgid "Execution cancelled on {remote}"
+msgstr "Exécution annulée sur {remote}"
+
+#, python-brace-format
+msgid "Execution cancelled on {remote}: {detail}"
+msgstr "Exécution annulée sur {remote} : {detail}"
+
+#, python-brace-format
+msgid ""
+"Execution cancelled, unable to connect to the remote:\n"
+"{error}"
+msgstr ""
+"Exécution annulée, connexion à la remote impossible :\n"
+"{error}"
+
+#, python-brace-format
+msgid "Execution lost by {remote}: the server restarted, or the job was abandoned"
+msgstr "Exécution perdue par {remote} : le serveur a redémarré, ou la tâche a été abandonnée"
+
+#, python-brace-format
+msgid "Execution on {remote} stopped: it lasted more than {hours} h, the maximum"
+msgstr "Exécution sur {remote} arrêtée : elle a duré plus de {hours} h, le maximum"
+
+msgid "Execution stopped"
+msgstr "Exécution interrompue"
+
+msgid "Execution stopped!"
+msgstr "Exécution interrompue !"
+
+msgid "Export"
+msgstr "Export"
+
+msgid "Export of the remotes ended"
+msgstr "Fin de l'export des remotes"
+
+msgid "Export of the servers ended"
+msgstr "Fin de l'export des serveurs"
+
+msgid "Export of the users ended"
+msgstr "Fin de l'export des utilisateurs"
+
+msgid "Export..."
+msgstr "Exporter..."
+
+msgid "Exporting the remotes..."
+msgstr "Export des remotes..."
+
+msgid "Exporting the servers..."
+msgstr "Export des serveurs..."
+
+msgid "Exporting the users..."
+msgstr "Export des utilisateurs..."
+
+#, python-brace-format
+msgid "Extracted row: {count}"
+msgid_plural "Extracted rows: {count}"
+msgstr[0] "Ligne extraite : {count}"
+msgstr[1] "Lignes extraites : {count}"
+
+#, python-brace-format
+msgid "Extracting the update failed: {error}"
+msgstr "L'extraction de la mise à jour a échoué : {error}"
+
+msgid "Extraction stopped"
+msgstr "Extraction interrompue"
+
+msgid "Extractions"
+msgstr "Extractions"
+
+#, python-brace-format
+msgid "Failed to save the settings database '{file}', check write access: {error}"
+msgstr "Échec de l'enregistrement de la base des paramètres '{file}', vérifiez les droits d'écriture : {error}"
+
+msgid "Failed to save the settings database with its new password"
+msgstr "Échec de l'enregistrement de la base des paramètres avec son nouveau mot de passe"
+
+msgid ""
+"Failed! The subprocess doesn't seem to be available...\n"
+"The query execution has been cancelled!"
+msgstr ""
+"Échec ! Le sous processus ne semble pas disponible...\n"
+"Lancement de la requête annulé !"
+
+msgid "Fetching the rows..."
+msgstr "Début récupération des lignes..."
+
+msgid "File to export"
+msgstr "Fichier à exporter"
+
+msgid "File to import"
+msgstr "Fichier à importer"
+
+msgid "Filter:"
+msgstr "Filtre :"
+
+msgid "Folder"
+msgstr "Dossier"
+
+msgid "Folder..."
+msgstr "Dossier..."
+
+msgid "General settings"
+msgstr "Paramètres généraux"
+
+msgid "General settings..."
+msgstr "Paramètres généraux..."
+
+msgid "Group to add:"
+msgstr "Groupe à ajouter :"
+
+msgid "Groups"
+msgstr "Groupes"
+
+msgid "Groups and attributes"
+msgstr "Groupes et champs"
+
+msgid "Groups restriction:"
+msgstr "Restriction groupes :"
+
+msgid "Groups:"
+msgstr "Groupes :"
+
+msgid "Hash"
+msgstr "Hash"
+
+msgid "Hide"
+msgstr "Masquer"
+
+msgid "Host"
+msgstr "Host"
+
+msgid "Id"
+msgstr "Id"
+
+msgid "Ignore"
+msgstr "Ignorer"
+
+msgid "Import"
+msgstr "Import"
+
+msgid "Import of the remotes ended"
+msgstr "Fin de l'import des remotes"
+
+msgid "Import of the servers ended"
+msgstr "Fin de l'import des serveurs"
+
+msgid "Import of the users ended"
+msgstr "Fin de l'import des utilisateurs"
+
+msgid "Import..."
+msgstr "Importer..."
+
+msgid "Importing the remotes..."
+msgstr "Import des remotes..."
+
+msgid "Importing the servers..."
+msgstr "Import des serveurs..."
+
+msgid "Importing the users..."
+msgstr "Import des utilisateurs..."
+
+#, python-brace-format
+msgid "Information of the server not found, id: {server_id}"
+msgstr "Infos du serveur non trouvées, id : {server_id}"
+
+#, python-brace-format
+msgid "Installing the version {version}..."
+msgstr "Installation de la version {version}..."
+
+#, python-brace-format
+msgid "Invalid CSV character: '{value}' must be a single character and not a line break"
+msgstr "Caractère CSV invalide : '{value}' doit être un seul caractère et pas un saut de ligne"
+
+#, python-brace-format
+msgid "Invalid date format: '{format}'"
+msgstr "Format de date invalide : '{format}'"
+
+#, python-brace-format
+msgid "Invalid days of cache to keep: '{days}' must be a whole number"
+msgstr "Jours de cache à conserver invalides : '{days}' doit être un nombre entier"
+
+#, python-brace-format
+msgid "Invalid decimal separator: '{separator}' must be a single character"
+msgstr "Séparateur décimal invalide : '{separator}' doit être un seul caractère"
+
+msgid ""
+"Invalid login or password.\n"
+"Correct them to be able to log in:"
+msgstr ""
+"Login ou mot de passe invalide.\n"
+"Corrigez-les pour pouvoir vous connecter :"
+
+#, python-brace-format
+msgid ""
+"Invalid password!\n"
+"{remaining} try left."
+msgid_plural ""
+"Invalid password!\n"
+"{remaining} tries left."
+msgstr[0] ""
+"Mot de passe invalide !\n"
+"{remaining} essai restant."
+msgstr[1] ""
+"Mot de passe invalide !\n"
+"{remaining} essais restants."
+
+#, python-brace-format
+msgid "Invalid regex for {name}: {pattern}"
+msgstr "Regex invalide pour {name} : {pattern}"
+
+msgid "Label"
+msgstr "Libellé"
+
+msgid "Language"
+msgstr "Langue"
+
+#, python-brace-format
+msgid "Last run: {date} at {time}"
+msgstr "Dernière exécution : le {date} à {time}"
+
+msgid "Later"
+msgstr "Plus tard"
+
+msgid "List of the orphan queries:"
+msgstr "Liste des requêtes orphelines :"
+
+msgid "Loading the queries..."
+msgstr "Chargement des requêtes..."
+
+msgid "Loading the remotes..."
+msgstr "Chargement des remotes..."
+
+msgid "Loading the users..."
+msgstr "Chargement des utilisateurs..."
+
+#, python-brace-format
+msgid "Local sign-in to {remote} failed: {error}"
+msgstr "La connexion locale à {remote} a échoué : {error}"
+
+#, python-brace-format
+msgid "Local sign-in to {remote} refused: its address isn't this machine's"
+msgstr "Connexion locale à {remote} refusée : son adresse n'est pas celle de cette machine"
+
+#, python-brace-format
+msgid "Local sign-in to {remote} refused: {error}"
+msgstr "Connexion locale à {remote} refusée : {error}"
+
+msgid "Log in"
+msgstr "Se connecter"
+
+#, python-brace-format
+msgid ""
+"Logging in to {remote}...\n"
+"Please complete the login in the browser."
+msgstr ""
+"Connexion à {remote}...\n"
+"Merci de terminer la connexion dans le navigateur."
+
+msgid "Login"
+msgstr "Login"
+
+msgid "Login Timeout in secs"
+msgstr "Login Timeout en secs"
+
+msgid "Login at startup turned off, can be turned on again in Preferences -> Remotes..."
+msgstr "Connexion au démarrage désactivée, réactivable dans Préférences -> Remotes..."
+
+msgid "Login to the remotes"
+msgstr "Connexion aux remotes"
+
+msgid "Login:"
+msgstr "Login :"
+
+msgid "Logs..."
+msgstr "Journal..."
+
+msgid "Managed"
+msgstr "Gérée"
+
+msgid "Master key"
+msgstr "Accès aux paramètres, mot de passe"
+
+msgid "Master key..."
+msgstr "Paramètres, mot de passe..."
+
+msgid "Max"
+msgstr "Max"
+
+#, python-brace-format
+msgid "Maximum duration: {duration}"
+msgstr "Durée maxi : {duration}"
+
+msgid "Messages / Execution window"
+msgstr "Messages / Fenêtre d'exécution"
+
+msgid "Min"
+msgstr "Min"
+
+#, python-brace-format
+msgid "Minimum duration: {duration}"
+msgstr "Durée mini : {duration}"
+
+#, python-brace-format
+msgid "Missing columns in the file to import: {columns}"
+msgstr "Colonnes manquantes dans le fichier à importer : {columns}"
+
+msgid "Missing folder"
+msgstr "Répertoire inexistant"
+
+msgid "Nb Runs"
+msgstr "Nb"
+
+msgid "New"
+msgstr "Nouveau"
+
+msgid "New attribute"
+msgstr "Nouveau champ"
+
+msgid "New group"
+msgstr "Nouveau groupe"
+
+msgid "New..."
+msgstr "Nouveau..."
+
+msgid "No"
+msgstr "Non"
+
+msgid ""
+"No administrator exists!\n"
+"You will be added as the default administrator.\n"
+"Remember to update the password and the users afterwards."
+msgstr ""
+"Aucun administrateur n'existe !\n"
+"Vous allez être ajouté en tant qu'administrateur par défaut.\n"
+"Pensez à mettre à jour le mot de passe et les utilisateurs après."
+
+msgid "No attribute to add selected!"
+msgstr "Aucun champ à ajouter sélectionné !"
+
+msgid "No attribute to remove selected!"
+msgstr "Aucun champ à retirer sélectionné !"
+
+msgid "No code received from the server"
+msgstr "Aucun code reçu du serveur"
+
+msgid "No data extracted!"
+msgstr "Aucune donnée extraite !"
+
+msgid "No group to assign selected!"
+msgstr "Aucun groupe à affecter sélectionné !"
+
+msgid "No group to remove selected!"
+msgstr "Aucun groupe à retirer sélectionné !"
+
+msgid "No orphan query!"
+msgstr "Aucune requête orpheline !"
+
+msgid "No parameter to enter for this query"
+msgstr "Pas de paramètres à renseigner pour cette requête"
+
+msgid ""
+"No password entered.\n"
+"The application will close."
+msgstr ""
+"Aucun mot de passe saisi.\n"
+"Fermeture de l'application."
+
+#, python-brace-format
+msgid "No password saved for {remote}, signing in is required"
+msgstr "Aucun mot de passe enregistré pour {remote}, une connexion est nécessaire"
+
+msgid "No query selected!"
+msgstr "Aucune requête sélectionnée !"
+
+msgid "No remote could be deleted"
+msgstr "Aucune remote n'a pu être supprimée"
+
+msgid "No remote could be deleted:"
+msgstr "Aucune remote n'a pu être supprimée :"
+
+msgid "No remote, add one: Preferences -> Remotes..."
+msgstr "Aucune remote, ajoutez-en une : Préférences -> Remotes..."
+
+msgid "No size declared for the CHAR variable"
+msgstr "Taille non déclarée pour la variable CHAR"
+
+msgid "No user could be deleted"
+msgstr "Aucun utilisateur n'a pu être supprimé"
+
+msgid "No user could be deleted:"
+msgstr "Aucun utilisateur n'a pu être supprimé :"
+
+msgid "Num"
+msgstr "Num"
+
+#, python-brace-format
+msgid "Number of runs: {count}"
+msgstr "Nombre d'exécutions : {count}"
+
+msgid "OK"
+msgstr "Ok"
+
+msgid "Open"
+msgstr "Ouvrir"
+
+msgid "Open the console..."
+msgstr "Ouvrir la console..."
+
+msgid "Open..."
+msgstr "Ouvrir..."
+
+msgid "Opening the folder"
+msgstr "Ouverture du dossier"
+
+msgid "Orphan list"
+msgstr "Liste orphelines"
+
+msgid "Parameters"
+msgstr "Paramètres"
+
+msgid "Parameters input"
+msgstr "Saisie des paramètres"
+
+#, python-brace-format
+msgid "Parameters input for {query}"
+msgstr "Saisie des paramètres pour {query}"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Password:"
+msgstr "Mot de passe :"
+
+#, python-brace-format
+msgid "Plain HTTP to {remote} is disabled by your organization: its address must start with https://"
+msgstr "Le HTTP non sécurisé vers {remote} est désactivé par votre organisation : son adresse doit commencer par https://"
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Preferences"
+msgstr "Préférences"
+
+#, python-brace-format
+msgid ""
+"Problem reading the information of the minimum versions required:\n"
+"  - Minimum version of the app: {min_app}\n"
+"  - Minimum version of the settings: {min_settings}"
+msgstr ""
+"Problème lors de la récupération des infos de version mini requises :\n"
+"  - Version mini app : {min_app}\n"
+"  - Version mini paramètres : {min_settings}"
+
+#, python-brace-format
+msgid ""
+"Problem while deleting:\n"
+"{error}"
+msgstr ""
+"Problème lors de la suppression :\n"
+"{error}"
+
+msgid "Problem while saving!"
+msgstr "Problème lors de l'enregistrement !"
+
+msgid "Queries"
+msgstr "Requêtes"
+
+msgid "Queries folder"
+msgstr "Dossier des requêtes"
+
+#, python-brace-format
+msgid ""
+"Queries folder not found:\n"
+"{folder}"
+msgstr ""
+"Répertoire des requêtes non trouvé :\n"
+"{folder}"
+
+msgid "Queries reloaded"
+msgstr "Requêtes rechargées"
+
+msgid "Queries view"
+msgstr "Vue requêtes"
+
+msgid "Query"
+msgstr "Requête"
+
+msgid "Query Logs folder"
+msgstr "Dossier des logs"
+
+msgid "Query execution logs"
+msgstr "Activer les logs"
+
+msgid "Query running..."
+msgstr "Requête en cours d'exécution..."
+
+msgid "Query stopped"
+msgstr "Requête interrompue"
+
+msgid "Quit"
+msgstr "Quitter"
+
+msgid "Reload"
+msgstr "Recharger"
+
+msgid "Reloading"
+msgstr "Rechargement"
+
+msgid "Remember the size and position"
+msgstr "Mémoriser la taille et la position"
+
+#, python-brace-format
+msgid "Remote error: {error}"
+msgstr "Erreur de la remote : {error}"
+
+#, python-brace-format
+msgid ""
+"Remote saved, but the server refused the sign-in:\n"
+"{error}"
+msgstr ""
+"Remote enregistrée, mais refus de la connexion par le serveur :\n"
+"{error}"
+
+#, python-brace-format
+msgid "Remote server error: {error}"
+msgstr "Erreur du serveur remote : {error}"
+
+#, python-brace-format
+msgid "Remote unreachable: {error}"
+msgstr "Remote injoignable : {error}"
+
+msgid "Remotes"
+msgstr "Remotes"
+
+msgid "Remotes list reloaded"
+msgstr "Liste des remotes rechargée"
+
+msgid "Remotes management"
+msgstr "Gestion des remotes"
+
+msgid "Remotes..."
+msgstr "Remotes..."
+
+msgid "Remove"
+msgstr "Retirer"
+
+#, python-brace-format
+msgid "Remove groups ({count} user)"
+msgid_plural "Remove groups ({count} users)"
+msgstr[0] "Retirer groupes ({count} utilisateur)"
+msgstr[1] "Retirer groupes ({count} utilisateurs)"
+
+msgid "Remove groups..."
+msgstr "Retirer groupes..."
+
+msgid "Removing groups"
+msgstr "Retirer groupes"
+
+#, python-brace-format
+msgid "Renaming {file} failed: {error}"
+msgstr "Le renommage de {file} a échoué : {error}"
+
+msgid "Restrict queries to the selected groups"
+msgstr "Requêtes restreintes aux groupes sélectionnés"
+
+msgid "Rows"
+msgstr "Lignes"
+
+#, python-brace-format
+msgid "SQL error: {error}"
+msgstr "Erreur SQL : {error}"
+
+msgid "SSO linked"
+msgstr "Lié SSO"
+
+msgid "SSO login"
+msgstr "SSO login"
+
+msgid "SSO sign-in"
+msgstr "Connexion SSO"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Save as"
+msgstr "Enregistrer"
+
+msgid "Save as..."
+msgstr "Enregistrer..."
+
+msgid "Save file as"
+msgstr "Enregistrer le fichier sous"
+
+#, python-brace-format
+msgid ""
+"Saving '{key}' failed:\n"
+"{error}"
+msgstr ""
+"Échec enregistrement '{key}' :\n"
+"{error}"
+
+msgid "Saving error"
+msgstr "Erreur enregistrement"
+
+#, python-brace-format
+msgid "Saving failed, key '{key}' unknown in PrefEnum"
+msgstr "Échec enregistrement, clé '{key}' non reconnue dans PrefEnum"
+
+msgid "Saving..."
+msgstr "Enregistrement en cours..."
+
+msgid "Select all (Ctrl+A)"
+msgstr "Tout sélectionner (Ctrl+A)"
+
+msgid "Select the attributes to add:"
+msgstr "Sélection des champs à ajouter :"
+
+msgid "Select the attributes to delete:"
+msgstr "Sélection des champs à supprimer :"
+
+msgid "Select the groups to assign:"
+msgstr "Sélection des groupes à affecter :"
+
+msgid "Select the groups to remove:"
+msgstr "Sélection des groupes à retirer :"
+
+msgid "Server"
+msgstr "Serveur"
+
+msgid "Server deleted"
+msgstr "Suppression du serveur réussie"
+
+msgid "Server deletion"
+msgstr "Suppression infos serveur"
+
+msgid "Server update"
+msgstr "Mise à jour infos serveur"
+
+msgid "Server:"
+msgstr "Serveur :"
+
+msgid "Servers"
+msgstr "Serveurs"
+
+msgid "Servers list reloaded"
+msgstr "Liste des serveurs rechargée"
+
+msgid "Servers management"
+msgstr "Gestion des serveurs"
+
+msgid "Servers..."
+msgstr "Serveurs..."
+
+#, python-brace-format
+msgid "Session on {remote} ended during the execution: sign in again and run it again"
+msgstr "Session sur {remote} terminée pendant l'exécution : reconnectez-vous et relancez-la"
+
+msgid "Settings"
+msgstr "Paramètres"
+
+msgid "Settings update"
+msgstr "Mise à jour paramètres"
+
+msgid "Show"
+msgstr "Voir"
+
+msgid "Show all"
+msgstr "Afficher tout"
+
+#, python-brace-format
+msgid "Signing in to a non-local remote isn't allowed over plain HTTP: {remote}"
+msgstr "La connexion à une remote non locale n'est pas autorisée en HTTP non sécurisé : {remote}"
+
+#, python-brace-format
+msgid "Signing in to {remote} failed, check the username and password: {detail}"
+msgstr "La connexion à {remote} a échoué, vérifiez le login et le mot de passe : {detail}"
+
+#, python-brace-format
+msgid "Signing in to {remote} failed: {error}"
+msgstr "La connexion à {remote} a échoué : {error}"
+
+msgid "Skip this version"
+msgstr "Ignorer cette version"
+
+msgid "Something went wrong"
+msgstr "Quelque chose ne s'est pas bien passé"
+
+#, python-brace-format
+msgid ""
+"Something went wrong:\n"
+"{error}"
+msgstr ""
+"Quelque chose ne s'est pas bien passé :\n"
+"{error}"
+
+#, python-brace-format
+msgid "Start: {date}"
+msgstr "Début : {date}"
+
+msgid "State mismatch: the answer didn't come from the sign-in that was started"
+msgstr "État incohérent : la réponse ne vient pas de la connexion lancée"
+
+msgid "Stats"
+msgstr "Stats"
+
+msgid "Stats view"
+msgstr "Vue stats"
+
+msgid "Stop"
+msgstr "Interrompre"
+
+#, python-brace-format
+msgid "System ({language})"
+msgstr "Système ({language})"
+
+msgid "Template"
+msgstr "Template"
+
+#, python-brace-format
+msgid "The CSV field separator '{delimiter}' and text qualifier '{quotechar}' can't be used together: {error}"
+msgstr "Le séparateur de champs CSV '{delimiter}' et l'identificateur de texte '{quotechar}' ne peuvent pas être utilisés ensemble : {error}"
+
+msgid "The Id is required!"
+msgstr "L'identifiant est obligatoire !"
+
+#, python-brace-format
+msgid "The SSO login '{sso_login}' is already used by '{owner}'"
+msgstr "Le SSO login '{sso_login}' est déjà utilisé par '{owner}'"
+
+#, python-brace-format
+msgid "The SSO session of {remote} expired, an interactive sign-in is required"
+msgstr "La session SSO de {remote} a expiré, une connexion interactive est nécessaire"
+
+msgid "The SSO sign-in failed, contact your administrator."
+msgstr "La connexion SSO a échoué, contactez votre administrateur."
+
+msgid "The SSO sign-in failed."
+msgstr "La connexion SSO a échoué."
+
+msgid "The SSO sign-in isn't available for now, contact your administrator."
+msgstr "La connexion SSO n'est pas disponible pour le moment, contactez votre administrateur."
+
+msgid "The URL and port must be filled in"
+msgstr "L'URL et le port doivent être renseignés"
+
+msgid "The URL, port and login must be filled in"
+msgstr "L'URL, le port et le login doivent être renseignés"
+
+msgid "The account of the session couldn't be read"
+msgstr "Le compte de la session n'a pas pu être lu"
+
+msgid ""
+"The copy of the extracted file has been saved.\n"
+"Do you want to open it?"
+msgstr ""
+"La copie du fichier extrait a bien été enregistrée.\n"
+"Voulez-vous l'ouvrir ?"
+
+#, python-brace-format
+msgid ""
+"The download failed:\n"
+"{error}"
+msgstr ""
+"Le téléchargement a échoué :\n"
+"{error}"
+
+msgid ""
+"The extracted file has been saved.\n"
+"Do you want to open it or save a copy elsewhere?"
+msgstr ""
+"Le fichier extrait a été enregistré.\n"
+"Voulez-vous l'ouvrir ou enregistrer une copie ailleurs ?"
+
+msgid "The file doesn't exist"
+msgstr "Le fichier n'existe pas"
+
+msgid "The file to import can't have both a password and a password_hash column"
+msgstr "Le fichier à importer ne peut pas avoir à la fois une colonne password et une colonne password_hash"
+
+msgid "The file to import can't have both a password and an encrypted_pwd column"
+msgstr "Le fichier à importer ne peut pas avoir à la fois une colonne password et une colonne encrypted_pwd"
+
+#, python-brace-format
+msgid "The folder doesn't exist: '{folder}'"
+msgstr "Le dossier n'existe pas : '{folder}'"
+
+#, python-brace-format
+msgid ""
+"The folder of the user's data couldn't be prepared:\n"
+"{error}\n"
+"\n"
+"Your data stays in {folder} for this session. The move will be tried again at the next start: check that no other window of {app} is open and that you can write in these folders."
+msgstr ""
+"Le dossier des données utilisateur n'a pas pu être préparé :\n"
+"{error}\n"
+"\n"
+"Vos données restent dans {folder} pour cette session. Le déplacement sera retenté au prochain démarrage : vérifiez qu'aucune autre fenêtre de {app} n'est ouverte et que vous avez les droits d'écriture sur ces dossiers."
+
+msgid "The group of servers couldn't be found in the settings database"
+msgstr "Le groupe des serveurs est introuvable dans la base des paramètres"
+
+msgid "The group of users couldn't be found in the settings database"
+msgstr "Le groupe des utilisateurs est introuvable dans la base des paramètres"
+
+msgid "The hash of the downloaded file doesn't match the expected one"
+msgstr "Le hash du fichier téléchargé ne correspond pas à celui attendu"
+
+msgid ""
+"The hybrid mode is not available. Use a version built with the key of your installation to use it.\n"
+"You can also start the application from a folder without Pytre.db to use it as a pure client."
+msgstr ""
+"Le mode hybride n'est pas disponible. Utilisez une version compilée avec la clé de votre installation pour pouvoir l'utiliser.\n"
+"Vous pouvez aussi lancer l'application depuis un dossier sans Pytre.db pour vous en servir en tant que client pur."
+
+#, python-brace-format
+msgid "The id '{id}' is already used"
+msgstr "L'id '{id}' est déjà utilisé"
+
+msgid "The identity provider refused the sign-in."
+msgstr "Le fournisseur d'identité a refusé la connexion."
+
+msgid ""
+"The language will apply at the next start.\n"
+"Restart now?"
+msgstr ""
+"La langue sera appliquée au prochain démarrage.\n"
+"Redémarrer maintenant ?"
+
+#, python-brace-format
+msgid "The number of values doesn't match the header on line(s) {lines}. Nothing was imported."
+msgstr "Le nombre de valeurs ne correspond pas à l'en-tête à la ou aux ligne(s) {lines}. Rien n'a été importé."
+
+msgid "The password can't be empty."
+msgstr "Le mot de passe ne peut pas être vide."
+
+msgid "The port can't be 0"
+msgstr "Le port ne peut pas être 0"
+
+#, python-brace-format
+msgid "The port must be a whole number: {value}"
+msgstr "Le port doit être un nombre entier : {value}"
+
+#, python-brace-format
+msgid ""
+"The remote couldn't connect to {remote}:\n"
+"{error}"
+msgstr ""
+"La remote n'a pas réussi à se connecter à {remote} :\n"
+"{error}"
+
+#, python-brace-format
+msgid "The remote {remote} is unreachable, retrieving its servers failed: {error}"
+msgstr "La remote {remote} est injoignable, la récupération de ses serveurs a échoué : {error}"
+
+#, python-brace-format
+msgid "The remote {remote} is unreachable: {error}"
+msgstr "La remote {remote} est injoignable : {error}"
+
+#, python-brace-format
+msgid "The remote {server} is unreachable, retrieving its queries failed: {error}"
+msgstr "La remote {server} est injoignable, la récupération de ses requêtes a échoué : {error}"
+
+#, python-brace-format
+msgid "The remotes file is busy, signing in to {remote} failed: {error}"
+msgstr "Le fichier des remotes est occupé, la connexion à {remote} a échoué : {error}"
+
+msgid ""
+"The settings can't be opened!\n"
+"Password:"
+msgstr ""
+"Accès aux paramètres impossible !\n"
+"Mot de passe :"
+
+msgid ""
+"The settings can't be opened.\n"
+"The application will close."
+msgstr ""
+"Ouverture impossible des paramètres.\n"
+"Fermeture de l'application."
+
+msgid "The settings database isn't opened"
+msgstr "La base des paramètres n'est pas ouverte"
+
+#, python-brace-format
+msgid ""
+"The settings.db file used is not up to date:\n"
+"  - Version used: {version}\n"
+"  - Minimum version: {min_version}\n"
+"\n"
+"Please use an up to date settings file"
+msgstr ""
+"Le fichier settings.db utilisé n'est pas à jour :\n"
+"  - Version utilisée : {version}\n"
+"  - Version mini : {min_version}\n"
+"\n"
+"Merci d'utiliser le fichier des settings à jour"
+
+msgid "The sign-in expired, please start again."
+msgstr "La connexion a expiré, merci de recommencer."
+
+msgid "The source file doesn't exist"
+msgstr "Le fichier source n'existe pas"
+
+#, python-brace-format
+msgid ""
+"The update couldn't be installed:\n"
+"{error}"
+msgstr ""
+"La mise à jour n'a pas pu être installée :\n"
+"{error}"
+
+#, python-brace-format
+msgid ""
+"The update has been installed but the restart failed:\n"
+"{error}"
+msgstr ""
+"La mise à jour a été installée mais le redémarrage a échoué :\n"
+"{error}"
+
+msgid "The user must have an id"
+msgstr "L'utilisateur doit avoir un id"
+
+#, python-brace-format
+msgid "The value of login_timeout must be a number: {value}"
+msgstr "La valeur de login_timeout doit être un nombre : {value}"
+
+#, python-brace-format
+msgid "The value of max_concurrency must be at least 1: {value}"
+msgstr "La valeur de max_concurrency doit être d'au moins 1 : {value}"
+
+#, python-brace-format
+msgid "The value of timeout must be a number: {value}"
+msgstr "La valeur de timeout doit être un nombre : {value}"
+
+#, python-brace-format
+msgid ""
+"The version {version} fails to start on this computer, the Windows security has probably blocked it. The current version is kept.\n"
+"\n"
+"Detail: {error}"
+msgstr ""
+"La version {version} échoue à démarrer sur ce poste, la sécurité Windows l'a sans doute bloquée. Conservation de la version actuelle.\n"
+"\n"
+"Détail : {error}"
+
+#, python-brace-format
+msgid "The version {version} is ready, it will be installed when the application closes."
+msgstr "La version {version} est prête, elle sera installée à la fermeture de l'application."
+
+#, python-brace-format
+msgid ""
+"The version {version} is ready.\n"
+"Restart now to install it?\n"
+"\n"
+"(otherwise, it will be installed when the application closes)"
+msgstr ""
+"La version {version} est prête.\n"
+"Redémarrer maintenant pour l'installer ?\n"
+"\n"
+"(sinon, elle sera installée à la fermeture)"
+
+msgid "This remote already exists"
+msgstr "Cette remote existe déjà"
+
+msgid "Time"
+msgstr "Heure"
+
+msgid "Timed out waiting for the sign-in in the browser"
+msgstr "Délai d'attente de connexion dans le navigateur dépassé"
+
+msgid "Timeout in secs"
+msgstr "Timeout en secs"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "URL"
+msgstr "URL"
+
+#, python-brace-format
+msgid ""
+"Unable to check for updates:\n"
+"{error}"
+msgstr ""
+"Impossible de vérifier les mises à jour :\n"
+"{error}"
+
+#, python-brace-format
+msgid ""
+"Unable to connect to {remote}\n"
+"Please log in:"
+msgstr ""
+"Connexion impossible à {remote}\n"
+"Merci de vous connecter :"
+
+#, python-brace-format
+msgid "Unable to detect the encoding of: {file}"
+msgstr "Impossible de détecter l'encodage de : {file}"
+
+msgid "Unable to execute, as long as some parameters are not valid:"
+msgstr "Impossible d'exécuter, tant que des paramètres ne sont pas valides :"
+
+msgid "Unable to execute, some parameters are not valid"
+msgstr "Impossible d'exécuter, des paramètres sont invalides"
+
+#, python-brace-format
+msgid ""
+"Unable to open:\n"
+"{folder}\n"
+"\n"
+"{error}"
+msgstr ""
+"Échec ouverture de :\n"
+"{folder}\n"
+"\n"
+"{error}"
+
+#, python-brace-format
+msgid "Unexpected batch {n} from {remote}"
+msgstr "Lot {n} inattendu de {remote}"
+
+#, python-brace-format
+msgid "Unexpected entry in {file}: {entry}"
+msgstr "Élément inattendu dans {file} : {entry}"
+
+msgid "Unexpected error"
+msgstr "Erreur inattendue"
+
+#, python-brace-format
+msgid ""
+"Unexpected error while saving:\n"
+"{error}"
+msgstr ""
+"Erreur inattendue lors de l'enregistrement :\n"
+"{error}"
+
+#, python-brace-format
+msgid "Unexpected error: {error}"
+msgstr "Erreur inattendue : {error}"
+
+#, python-brace-format
+msgid ""
+"Unexpected execution error ({type}):\n"
+"{error}"
+msgstr ""
+"Erreur d'exécution inattendue ({type}) :\n"
+"{error}"
+
+#, python-brace-format
+msgid "Unexpected file size: {received} bytes received, {expected} expected"
+msgstr "Taille de fichier inattendue : {received} octets reçus, {expected} attendus"
+
+#, python-brace-format
+msgid "Unexpected response from {remote}"
+msgstr "Réponse inattendue de {remote}"
+
+#, python-brace-format
+msgid "Unexpected status {status} from {remote}"
+msgstr "Statut {status} inattendu de {remote}"
+
+#, python-brace-format
+msgid ""
+"Unhandled error:\n"
+"{error}"
+msgstr ""
+"Erreur non gérée :\n"
+"{error}"
+
+#, python-brace-format
+msgid "Unknown encoding: '{encoding}'"
+msgstr "Encodage inconnu : '{encoding}'"
+
+msgid "Update"
+msgstr "Mise à jour"
+
+msgid "Update now"
+msgstr "Mettre à jour"
+
+msgid "Updates managed by your organization"
+msgstr "Mises à jour gérées par votre organisation"
+
+msgid "User settings"
+msgstr "Paramètres utilisateur"
+
+msgid "User settings..."
+msgstr "Paramètres utilisateur..."
+
+msgid "Users"
+msgstr "Utilisateurs"
+
+msgid "Users list reloaded"
+msgstr "Liste des utilisateurs rechargée"
+
+msgid "Users management"
+msgstr "Gestion des utilisateurs"
+
+msgid "Users..."
+msgstr "Utilisateurs..."
+
+msgid "Version of settings.db"
+msgstr "Version settings.db"
+
+msgid "Version of the settings"
+msgstr "Version des paramètres"
+
+#, python-brace-format
+msgid "Version of {app}"
+msgstr "Version {app}"
+
+#, python-brace-format
+msgid ""
+"Version {version} available.\n"
+"Version used: {current}"
+msgstr ""
+"Version {version} disponible.\n"
+"Version utilisée : {current}"
+
+#, python-brace-format
+msgid "Version: {version}"
+msgstr "Version : {version}"
+
+msgid "Waiting for a new subprocess to be created..."
+msgstr "En attente de la création d'un nouveau sous processus..."
+
+msgid "Warning"
+msgstr "Avertissement"
+
+#, python-brace-format
+msgid ""
+"Warning '{key}':\n"
+"{warning}\n"
+"\n"
+"Continue?"
+msgstr ""
+"Avertissement '{key}' :\n"
+"{warning}\n"
+"\n"
+"Continuer ?"
+
+msgid "Writing done"
+msgstr "Écriture finie"
+
+#, python-brace-format
+msgid "Writing refused for: {file}"
+msgstr "Écriture refusée pour : {file}"
+
+#, python-brace-format
+msgid "Writing row: {count}..."
+msgstr "Écriture ligne : {count}..."
+
+msgid "Writing the last rows..."
+msgstr "Écriture des dernières lignes..."
+
+#, python-brace-format
+msgid "Wrong value, {value} can only be 0 or 1"
+msgstr "Erreur valeur, {value} ne peut être que 0 ou 1"
+
+msgid "Yes"
+msgstr "Oui"
+
+#, python-brace-format
+msgid "You already use the latest version available ({version})."
+msgstr "Vous utilisez déjà la dernière version disponible ({version})."
+
+#, python-brace-format
+msgid ""
+"You are not in the list of the authorized users!\n"
+"Identification:\n"
+"- User: {username}"
+msgstr ""
+"Vous n'êtes pas dans la liste des utilisateurs autorisés !\n"
+"Données d'identification :\n"
+"- Utilisateur : {username}"
+
+#, python-brace-format
+msgid "You can close this window and return to {app}."
+msgstr "Vous pouvez fermer cette fenêtre et revenir à {app}."
+
+msgid "You must select at least 1 user to use this function"
+msgstr "Vous devez sélectionner au moins 1 utilisateur pour utiliser cette fonction"
+
+#, python-brace-format
+msgid ""
+"Your version of {app} is not up to date:\n"
+"  - Version used: {version}\n"
+"  - Minimum version: {min_version}\n"
+"\n"
+"Please use an up to date version"
+msgstr ""
+"Votre version de {app} n'est pas à jour :\n"
+"  - Version utilisée : {version}\n"
+"  - Version mini : {min_version}\n"
+"\n"
+"Merci d'utiliser une version à jour"
+
+#, python-brace-format
+msgid "couldn't decode the file with {encodings}"
+msgstr "impossible de décoder le fichier avec {encodings}"
+
+#, python-brace-format
+msgid "required parameter for {name}"
+msgstr "paramètre obligatoire pour {name}"
+
+#, python-brace-format
+msgid ""
+"{app} couldn't be restarted automatically:\n"
+"{error}\n"
+"\n"
+"Please start the application again yourself."
+msgstr ""
+"{app} n'a pas pu être relancé automatiquement :\n"
+"{error}\n"
+"\n"
+"Merci de relancer vous-même l'application."
+
+#, python-brace-format
+msgid "{asset} is missing from the checksums file: {url}"
+msgstr "{asset} est absent du fichier des checksums : {url}"
+
+#, python-brace-format
+msgid "{attribute} already exists."
+msgstr "{attribute} existe déjà."
+
+#, python-brace-format
+msgid "{attribute} is reserved internally."
+msgstr "{attribute} est déjà utilisé en interne."
+
+#, python-brace-format
+msgid ""
+"{count} remote asks for a login:\n"
+"{names}"
+msgid_plural ""
+"{count} remotes ask for a login:\n"
+"{names}"
+msgstr[0] ""
+"{count} remote demande une connexion :\n"
+"{names}"
+msgstr[1] ""
+"{count} remotes demandent une connexion :\n"
+"{names}"
+
+#, python-brace-format
+msgid "{count} remote has been deleted"
+msgid_plural "{count} remotes have been deleted"
+msgstr[0] "{count} remote a été supprimée"
+msgstr[1] "{count} remotes ont été supprimées"
+
+#, python-brace-format
+msgid "{count} user has been deleted"
+msgid_plural "{count} users have been deleted"
+msgstr[0] "{count} utilisateur a été supprimé"
+msgstr[1] "{count} utilisateurs ont été supprimés"
+
+#, python-brace-format
+msgid "{deleted} and {count} couldn't be:"
+msgid_plural "{deleted} and {count} couldn't be:"
+msgstr[0] "{deleted} et {count} n'a pas pu l'être :"
+msgstr[1] "{deleted} et {count} n'ont pas pu l'être :"
+
+#, python-brace-format
+msgid "{description}:"
+msgstr "{description} :"
+
+#, python-brace-format
+msgid "{description}: {error}"
+msgstr "{description} : {error}"
+
+#, python-brace-format
+msgid "{description}: {value}"
+msgstr "{description} : {value}"
+
+#, python-brace-format
+msgid "{description}: {value} doesn't match the expected format: {pattern}"
+msgstr "{description} : {value} ne correspond pas au format attendu : {pattern}"
+
+#, python-brace-format
+msgid "{entry} is missing from {file}"
+msgstr "{entry} est absent de {file}"
+
+#, python-brace-format
+msgid ""
+"{exe} can't be replaced in its folder.\n"
+"Open the download page to install the update by hand?"
+msgstr ""
+"{exe} ne peut pas être remplacé dans son dossier.\n"
+"Ouvrir la page de téléchargement pour faire l'installation manuellement ?"
+
+#, python-brace-format
+msgid "{file} couldn't be started: {error}"
+msgstr "{file} n'a pas pu être démarré : {error}"
+
+#, python-brace-format
+msgid "{file} didn't pass the startup check within {secs} seconds"
+msgstr "{file} n'a pas passé le test de démarrage en {secs} secondes"
+
+#, python-brace-format
+msgid "{file} failed the startup check with exit code {code}"
+msgstr "{file} n'a pas réussi le test de démarrage avec le code de sortie {code}"
+
+#, python-brace-format
+msgid "{name} is not parameterized. Only {controls} controls can be used."
+msgstr "{name} n'est pas variabilisé. Seuls les contrôles {controls} peuvent être utilisés."
+
+#, python-brace-format
+msgid "{remote} is deployed by your administrator and can't be deleted"
+msgstr "{remote} est déployée par votre administrateur et ne peut pas être supprimée"
+
+#, python-brace-format
+msgid "{remote} requires HTTPS: its address must start with https://"
+msgstr "{remote} exige le HTTPS : son adresse doit commencer par https://"
+
+#, python-brace-format
+msgid "{title} {percent}%"
+msgstr "{title} {percent} %"
+
+#, python-brace-format
+msgid "{value} doesn't have the right size ({size})"
+msgstr "{value} n'est pas de la bonne taille ({size})"
+
+#, python-brace-format
+msgid "{value} has more characters than allowed (max: {max})"
+msgstr "{value} a plus de caractères qu'autorisé (max : {max})"
+
+#, python-brace-format
+msgid "{value} has too many decimals ({max} at most)"
+msgstr "{value} a trop de décimales ({max} au plus)"
+
+#, python-brace-format
+msgid "{value} has too many digits before the decimal separator ({max} at most)"
+msgstr "{value} a trop de chiffres avant la virgule ({max} au plus)"
+
+#, python-brace-format
+msgid "{value} is not a valid date (e.g. {example})"
+msgstr "{value} n'est pas une date valide (ex. : {example})"
+
+#, python-brace-format
+msgid "{value} is not a valid decimal number"
+msgstr "{value} n'est pas un nombre décimal valide"
+
+#, python-brace-format
+msgid "{value} is not a valid integer"
+msgstr "{value} n'est pas un nombre entier valide"
+
+#, python-brace-format
+msgid "{value} is not one of the authorized values: {values}"
+msgstr "{value} ne fait pas partie des valeurs autorisées : {values}"
 

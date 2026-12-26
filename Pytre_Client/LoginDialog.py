@@ -3,6 +3,7 @@ from tkinter import Event, ttk
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
+from Pytre_Core.i18n import _
 
 
 class LoginDialog(tk.Toplevel):
@@ -70,11 +71,11 @@ class LoginDialog(tk.Toplevel):
         prompt_min_width = self.minsize()[0]
         prompt_label = ttk.Label(self.input_frame, text=prompt, wraplength=prompt_min_width)
 
-        login_label = ttk.Label(self.input_frame, text="Login:")
+        login_label = ttk.Label(self.input_frame, text=_("Login:"))
         self.tk_var_login = tk.StringVar(value=self.login or "")
         self.login_entry = ttk.Entry(self.input_frame, textvariable=self.tk_var_login)
 
-        pwd_label = ttk.Label(self.input_frame, text="Password:")
+        pwd_label = ttk.Label(self.input_frame, text=_("Password:"))
         self.tk_var_pwd = tk.StringVar(value=self.password or "")
         self.pwd_entry = ttk.Entry(self.input_frame, textvariable=self.tk_var_pwd)
 
@@ -98,15 +99,15 @@ class LoginDialog(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        self.btn_ok = ttk.Button(self.buttons_frame, text="Ok", command=self.set_answer_and_close)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.close)
+        self.btn_ok = ttk.Button(self.buttons_frame, text=_("OK"), command=self.set_answer_and_close)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.close)
 
         self.btn_ok.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
 
     def _events_binds(self):
         self.login_entry.bind("<Return>", lambda _: self.set_answer_and_close())
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     def toggle_password(self, hide_char: str = "\U000025cf"):
         ui_utils.toggle_password(self.reveal, self.pwd_entry, hide_char)
@@ -120,7 +121,7 @@ class LoginDialog(tk.Toplevel):
         if self.parent:
             ui_utils.ui_undisable_parent(self, self.parent)
             self.parent.focus_set()
-            self.destroy()  # doit se faire après avoir rendu le focus
+            self.destroy()  # only after the focus is given back to the parent
         else:
             self.destroy()
             self.quit()

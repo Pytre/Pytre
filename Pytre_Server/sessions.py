@@ -200,7 +200,7 @@ class SessionRegistry(BaseLogs):
             try:
                 await self.cleanup()
             except sqlite3.Error as e:
-                log(f"Couldn't remove the ended sessions : {e}", logging.ERROR)
+                log(f"Couldn't remove the ended sessions: {e}", logging.ERROR)
 
     # ------------------------------------------------------------------------------------------
     # On the registry's thread

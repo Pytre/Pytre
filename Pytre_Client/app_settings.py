@@ -11,14 +11,14 @@ import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
 from Pytre_Core import i18n
 from Pytre_Core.about import APP_NAME
-from Pytre_Core.i18n import Language
+from Pytre_Core.i18n import Language, _, translated_msg
 from Pytre_Core.settings import Settings
 from Pytre_Core.user_prefs import CsvFormat, PrefEnum, UserPrefs
 
 
 @dataclass(frozen=True)
 class SetupInfos:
-    title: str = f"{APP_NAME} - Paramètres"
+    title: str
     callbacks: tuple[Callable[[], None], ...] = field(default_factory=tuple)
 
 
@@ -84,12 +84,12 @@ class MainSettingsWindow(tk.Toplevel):
         self._events_binds()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui_infos(self) -> SetupInfos:
-        """Override dans les classes enfants pour info à utiliser par setup_ui"""
+        """Override in subclasses: the infos setup_ui uses"""
         return SetupInfos(
-            title=f"{APP_NAME} - Paramètres",
+            title=f"{APP_NAME} - {_('Settings')}",
             callbacks=(),
         )
 
@@ -123,17 +123,17 @@ class MainSettingsWindow(tk.Toplevel):
                 func()
 
     def _get_entries_spec(self) -> dict[str, EntrySpec]:
-        """Override dans les classes enfants pour définir les informations de champs de paramètres"""
+        """Override in subclasses: the specs of the settings' entries"""
         return {}
 
     def _setup_entries(self):
-        """création des contrôles de paramètres pour l'UI"""
+        """Creates the entries of the settings in the UI"""
         self.entries_frame.columnconfigure(1, weight=1)
 
         specs = self._get_entries_spec()
 
         for num_row, (key, spec) in enumerate(specs.items()):
-            w_label = ttk.Label(self.entries_frame, text=spec.text + " : ")
+            w_label = ttk.Label(self.entries_frame, text=_("{description}:").format(description=spec.text) + " ")
 
             w_entry: ttk.Widget
             w_var: tk.Variable
@@ -159,31 +159,34 @@ class MainSettingsWindow(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        self.btn_save = ttk.Button(self.buttons_frame, text="Enregistrer", command=self.settings_save)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.app_exit)
+        self.btn_save = ttk.Button(self.buttons_frame, text=_("Save"), command=self.settings_save)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.app_exit)
 
         self.btn_save.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # closing the window goes through app_exit()
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Loading and saving the settings
     # ------------------------------------------------------------------------------------------
-    def normalize_path(self, val: str | Path) -> str:
-        return str(Path(val)) if val else ""
-
     def settings_load(self):
-        """Override dans les classes enfants pour alimenter les contrôles"""
+        """Override in subclasses: fills the entries"""
         pass
 
     def settings_save(self):
-        """Override dans les classes enfants pour sauvegarder les infos des contrôles"""
+        """Override in subclasses: saves the values of the entries"""
         pass
+
+    # ------------------------------------------------------------------------------------------
+    # Other methods
+    # ------------------------------------------------------------------------------------------
+    def normalize_path(self, val: str | Path) -> str:
+        return str(Path(val)) if val else ""
 
     def app_exit(self, _: Event | None = None):
         if self.on_close_callback:
@@ -205,22 +208,22 @@ class SettingsWindow(MainSettingsWindow):
         super().__init__(parent=parent, on_close_callback=on_close_callback)
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui_infos(self) -> SetupInfos:
         return SetupInfos(
-            title=f"{APP_NAME} - Paramètres généraux",
+            title=f"{APP_NAME} - {_('General settings')}",
             callbacks=(self._set_logs_folder_state,),
         )
 
     def _get_entries_spec(self) -> dict[str, EntrySpec]:
         return {
-            "queries_folder": EntrySpec(text="Dossier des requêtes", transform=self.normalize_path),
+            "queries_folder": EntrySpec(text=_("Queries folder"), transform=self.normalize_path),
             "logs_are_on": EntrySpec(
-                text="Activer les logs", type=EntryType.CHECKBOX, cmd=self._set_logs_folder_state
+                text=_("Query execution logs"), type=EntryType.CHECKBOX, cmd=self._set_logs_folder_state
             ),
-            "logs_folder": EntrySpec(text="Dossier des logs", transform=self.normalize_path),
-            "settings_version": EntrySpec(text="Version des paramètres"),
+            "logs_folder": EntrySpec(text=_("Query Logs folder"), transform=self.normalize_path),
+            "settings_version": EntrySpec(text=_("Version of the settings")),
         }
 
     def _set_logs_folder_state(self):
@@ -231,7 +234,7 @@ class SettingsWindow(MainSettingsWindow):
         folder_entry["state"] = "normal" if state else "disabled"
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Loading and saving the settings
     # ------------------------------------------------------------------------------------------
     def settings_load(self):
         for key, item in self.entries.items():
@@ -248,7 +251,7 @@ class SettingsWindow(MainSettingsWindow):
         try:
             self.settings.save()
         except (LookupError, ValueError, OSError) as e:
-            messagebox.showerror(title="Mise à jour paramètres", message=str(e), parent=self)
+            messagebox.showerror(title=_("Settings update"), message=translated_msg(e), parent=self)
             return
 
         self.app_exit()
@@ -265,25 +268,25 @@ class UserPrefsWindow(MainSettingsWindow):
         super().__init__(parent=parent, on_close_callback=on_close_callback)  # builds the entries: needs the above
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui_infos(self) -> SetupInfos:
         return SetupInfos(
-            title=f"{APP_NAME} - Paramètres utilisateur",
+            title=f"{APP_NAME} - {_('User settings')}",
             callbacks=(),
         )
 
     def _get_entries_spec(self) -> dict[str, EntrySpec]:
         return {
             PrefEnum.LANGUAGE.json_name: EntrySpec(
-                text="Langue", type=EntryType.COMBOBOX, choices=self._language_choices()
+                text=_("Language"), type=EntryType.COMBOBOX, choices=self._language_choices()
             ),
-            PrefEnum.CSV_DATE_FORMAT.json_name: EntrySpec(text="CSV format date"),
-            PrefEnum.CSV_DECIMAL_SEPARATOR.json_name: EntrySpec(text="CSV séparateur décimal"),
-            PrefEnum.CSV_DELIMITER.json_name: EntrySpec(text="CSV séparateur de champs"),
-            PrefEnum.CSV_QUOTECHAR.json_name: EntrySpec(text="CSV identificateur de texte"),
-            PrefEnum.CSV_ENCODING.json_name: EntrySpec(text="CSV format d'encodage"),
-            PrefEnum.CACHE_DAYS.json_name: EntrySpec(text="Jours de cache à conserver"),
+            PrefEnum.CSV_DATE_FORMAT.json_name: EntrySpec(text=_("CSV date format")),
+            PrefEnum.CSV_DECIMAL_SEPARATOR.json_name: EntrySpec(text=_("CSV decimal separator")),
+            PrefEnum.CSV_DELIMITER.json_name: EntrySpec(text=_("CSV field separator")),
+            PrefEnum.CSV_QUOTECHAR.json_name: EntrySpec(text=_("CSV text qualifier")),
+            PrefEnum.CSV_ENCODING.json_name: EntrySpec(text=_("CSV encoding")),
+            PrefEnum.CACHE_DAYS.json_name: EntrySpec(text=_("Days of cache to keep")),
         }
 
     @staticmethod
@@ -293,11 +296,11 @@ class UserPrefsWindow(MainSettingsWindow):
             (language for language in Language if language is not Language.SYSTEM),
             key=lambda language: language.native_name.casefold(),
         )
-        system = f"Système ({Language.SYSTEM.effective().native_name})"
+        system = _("System ({language})").format(language=Language.SYSTEM.effective().native_name)
         return {Language.SYSTEM.value: system, **{language.value: language.native_name for language in others}}
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Loading and saving the settings
     # ------------------------------------------------------------------------------------------
     def settings_load(self):
         prefs_dict = self.user_prefs.to_json()
@@ -317,7 +320,7 @@ class UserPrefsWindow(MainSettingsWindow):
         try:
             CsvFormat.validate_dialect(delimiter, quotechar)
         except ValueError as e:
-            messagebox.showerror(title="Mise à jour paramètres", message=str(e), parent=self)
+            messagebox.showerror(title=_("Settings update"), message=translated_msg(e), parent=self)
             return
 
         for json_name, item in self.entries.items():
@@ -327,33 +330,33 @@ class UserPrefsWindow(MainSettingsWindow):
                 pref_enum = PrefEnum.from_json_name(json_name)
                 warning = self.user_prefs.set(pref_enum, val, False)
                 if warning:
-                    warning = f"Warning '{json_name}' :\n{warning}"
-                    confirm = messagebox.askyesno(
-                        title="Mise à jour paramètres", message=f"{warning}\n\nContinuer ?", parent=self
-                    )
+                    msg = _("Warning '{key}':\n{warning}\n\nContinue?").format(key=json_name, warning=warning)
+                    confirm = messagebox.askyesno(title=_("Settings update"), message=msg, parent=self)
                     if not confirm:
                         return
             except KeyError:
-                msg = f"Echec enregistrement, clé '{json_name}' non reconnue dans UserPrefsEnum"
-                messagebox.showwarning(title="Mise à jour paramètres", message=msg, parent=self)
+                msg = _("Saving failed, key '{key}' unknown in PrefEnum").format(key=json_name)
+                messagebox.showwarning(title=_("Settings update"), message=msg, parent=self)
                 return
             except (TypeError, ValueError, AttributeError) as e:
-                msg = f"Echec enregistrement '{json_name}' :\n{e}"
-                messagebox.showerror(title="Mise à jour paramètres", message=msg, parent=self)
+                msg = _("Saving '{key}' failed:\n{error}").format(key=json_name, error=translated_msg(e))
+                messagebox.showerror(title=_("Settings update"), message=msg, parent=self)
                 return
 
         if self.user_prefs.save():
             language: Language = self.user_prefs.get(PrefEnum.LANGUAGE)
             restart = False
             if language is not self.language_at_open and language.effective() is not i18n.active_language():
-                msg = "La langue sera appliquée au prochain démarrage.\nRedémarrer maintenant ?"
-                restart = self.on_restart is not None and messagebox.askyesno(title="Langue", message=msg, parent=self)
+                msg = _("The language will apply at the next start.\nRestart now?")
+                restart = self.on_restart is not None and messagebox.askyesno(
+                    title=_("Language"), message=msg, parent=self
+                )
             self.app_exit()
             if restart and self.on_restart is not None:
                 self.on_restart()
         else:
-            msg = "Problème lors de l'enregistrement !"
-            messagebox.showerror(title="Mise à jour paramètres", message=msg, parent=self)
+            msg = _("Problem while saving!")
+            messagebox.showerror(title=_("Settings update"), message=msg, parent=self)
 
 
 if __name__ == "__main__":

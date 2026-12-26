@@ -4,6 +4,7 @@ from tkinter import Event, messagebox, ttk
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.kee import Kee
 
 
@@ -28,7 +29,7 @@ class PasswordWindow(tk.Toplevel):
         self._events_binds()
 
     def _setup_ui(self):
-        self.title(f"{APP_NAME} - Accès aux paramètres, mot de passe")
+        self.title(f"{APP_NAME} - {_('Master key')}")
         self.minsize(width=400, height=25)
         if self.parent:
             self.geometry(f"+{self.parent.winfo_x() + 200}+{self.parent.winfo_y() + 150}")
@@ -52,7 +53,7 @@ class PasswordWindow(tk.Toplevel):
         self.input_frame.columnconfigure(1, weight=1)
         self.input_frame.rowconfigure(1, weight=1)
 
-        label = ttk.Label(self.input_frame, text="Mot de passe :")
+        label = ttk.Label(self.input_frame, text=_("Password:"))
         self.tk_var_pwd = tk.StringVar(value=self.kee.password)
         self.entry = ttk.Entry(self.input_frame, textvariable=self.tk_var_pwd)
         self.entry.icursor(tk.END)
@@ -70,15 +71,15 @@ class PasswordWindow(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        self.btn_modify = ttk.Button(self.buttons_frame, text="Modifier", command=self.set_change_pwd)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.close)
+        self.btn_modify = ttk.Button(self.buttons_frame, text=_("Edit"), command=self.set_change_pwd)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.close)
 
         self.btn_modify.grid(row=0, column=0, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
 
     def _events_binds(self):
         self.entry.bind("<Return>", lambda _: self.set_change_pwd())
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     def toggle_password(self, hide_char: str = "\U000025cf"):
         ui_utils.toggle_password(self.reveal, self.entry, hide_char)
@@ -88,13 +89,14 @@ class PasswordWindow(tk.Toplevel):
         new_pwd = self.tk_var_pwd.get()
 
         if not new_pwd:
-            messagebox.showerror("Mot de passe", "Le mot de passe ne peut pas être vide.", parent=self)
+            messagebox.showerror(_("Password"), _("The password can't be empty."), parent=self)
             return
 
         try:
             self.kee.pwd_change(new_pwd)
         except RuntimeError as e:
-            messagebox.showerror("Mot de passe", f"Échec du changement de mot de passe :\n{e}", parent=self)
+            msg = _("Changing the password failed:\n{error}").format(error=translated_msg(e))
+            messagebox.showerror(_("Password"), msg, parent=self)
             return
 
         self.close()
@@ -103,7 +105,7 @@ class PasswordWindow(tk.Toplevel):
         if self.parent:
             ui_utils.ui_undisable_parent(self, self.parent)
             self.parent.focus_set()
-            self.destroy()  # doit se faire après avoir rendu le focus
+            self.destroy()  # only after the focus is given back to the parent
         else:
             self.destroy()
             self.quit()

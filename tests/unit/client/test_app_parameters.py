@@ -108,7 +108,7 @@ def test_starts_with_the_default_title(frame):
 def test_show_titles_the_area_with_the_query_name(frame):
     frame.show(make_query(), "MY_QUERY")
 
-    assert frame._title["text"] == f"{DEFAULT_TITLE} pour MY_QUERY"
+    assert frame._title["text"] == "Parameters input for MY_QUERY"
 
 
 @pytest.mark.unit
@@ -123,7 +123,7 @@ def test_show_builds_a_row_per_parameter_shown_with_its_control(frame):
     assert combobox.instate(["readonly"])
     assert tuple(combobox["values"]) == ("Social", "Fiscal")
     assert entry_var(frame, "@start").get() == "31/01/2025"
-    assert frame._param_rows["@start"].label["text"] == "Début : "
+    assert frame._param_rows["@start"].label["text"] == "Début: "
 
 
 @pytest.mark.unit
@@ -139,7 +139,7 @@ def test_a_hidden_parameter_shown_to_an_admin_is_marked_in_red(frame):
     frame.show(make_query(admin=True), "MY_QUERY")
 
     label = frame._param_rows["@secret"].label
-    assert label["text"] == "(*) Secret : "
+    assert label["text"] == "(*) Secret: "
     assert str(label["foreground"]) == "red"
 
 
@@ -148,7 +148,7 @@ def test_a_query_without_parameter_to_enter_shows_a_message(frame):
     frame.show(make_query(ONLY_HIDDEN), "MY_QUERY")
 
     assert list(frame._param_rows) == [NO_PARAM_KEY]
-    assert frame._param_rows[NO_PARAM_KEY].label["text"] == "Pas de paramètres à renseigner pour cette requête"
+    assert frame._param_rows[NO_PARAM_KEY].label["text"] == "No parameter to enter for this query"
 
 
 @pytest.mark.unit
@@ -217,7 +217,7 @@ def test_read_values_appends_each_invalid_value_and_colours_it_in_red(shown, out
     assert check_colour(shown, "@start") == "red"
     assert [start for _, start in output.messages] == ["end", "end"]  # after each other, nothing replaced
     assert all(msg.endswith("\n") for msg, _ in output.messages)
-    assert output.messages[1][0] == "Nombre : abc n'est pas un nombre entier valide\n"
+    assert output.messages[1][0] == "Nombre: abc is not a valid integer\n"
 
 
 @pytest.mark.unit
@@ -226,7 +226,7 @@ def test_read_values_appends_an_unexpected_format_colours_it_in_orange_but_stays
 
     assert shown.read_values() is True
     assert check_colour(shown, "@code") == "darkorange"
-    assert output.messages == [("Code : abc ne correspond pas au format attendu : ^[A-Z]{3}$\n", "end")]
+    assert output.messages == [("Code: abc doesn't match the expected format: ^[A-Z]{3}$\n", "end")]
 
 
 # ------------------------------------------------------------------------------
@@ -288,7 +288,7 @@ def test_an_invalid_entry_is_red_and_replaces_the_output(shown, output):
     shown._on_input(event(shown._param_rows["@count"].entry))
 
     assert check_colour(shown, "@count") == "red"
-    assert output.messages == [("abc n'est pas un nombre entier valide", "1.0")]
+    assert output.messages == [("abc is not a valid integer", "1.0")]
 
 
 @pytest.mark.unit
@@ -298,7 +298,7 @@ def test_an_entry_of_unexpected_format_is_orange_and_replaces_the_output(shown, 
     shown._on_input(event(shown._param_rows["@code"].entry))
 
     assert check_colour(shown, "@code") == "darkorange"
-    assert output.messages == [("Code : abc ne correspond pas au format attendu : ^[A-Z]{3}$", "1.0")]
+    assert output.messages == [("Code: abc doesn't match the expected format: ^[A-Z]{3}$", "1.0")]
 
 
 @pytest.mark.unit

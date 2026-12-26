@@ -12,7 +12,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from Pytre_Core.servers import DEFAULT_PORT, Server, Servers, ServerTarget, filter_servers
+from Pytre_Core.kee import DbNotOpenedError
+from Pytre_Core.servers import DEFAULT_PORT, NoServersGroupError, Server, Servers, ServerTarget, filter_servers
 from Pytre_Core.utils import secret_fingerprint
 
 # ================================================================================
@@ -99,7 +100,7 @@ def test_csv_import_validates_required_columns(tmp_path, mock_kee):
     content = "id;description;user\nTEST;Test Server;admin"
     csv_file.write_text(content, encoding="latin-1")
 
-    with pytest.raises(ValueError, match="Missing columns in file to import"):
+    with pytest.raises(ValueError, match="Missing columns in the file to import"):
         servers.csv_import(csv_file)
 
 
@@ -863,14 +864,14 @@ def test_every_type_but_pymssql_verifies_the_certificate():
 
 @pytest.mark.unit
 def test_csv_import_raises_if_db_not_opened(tmp_path, mock_kee):
-    """csv_import should raise RuntimeError if the KeePass db failed to open"""
+    """csv_import should raise DbNotOpenedError if the KeePass db failed to open"""
     servers = Servers(mock_kee)
     mock_kee.db = None
 
     csv_file = tmp_path / "servers.csv"
     csv_file.write_text("id;description;user;password;grp_authorized\n", encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         servers.csv_import(csv_file)
 
 
@@ -884,7 +885,7 @@ def test_csv_import_raises_if_encoding_not_detected(tmp_path, mock_kee):
 
     with (
         patch("Pytre_Core.servers.detect_encoding", return_value=None),
-        pytest.raises(ValueError, match="Unable to detect encoding"),
+        pytest.raises(ValueError, match="Unable to detect the encoding of"),
     ):
         servers.csv_import(csv_file)
 
@@ -934,13 +935,13 @@ def test_csv_import_empty_groups_clears_tags(tmp_path, mock_kee):
 
 @pytest.mark.unit
 def test_csv_export_raises_if_no_group_selected(mock_kee, tmp_path):
-    """csv_export should raise ValueError if no KeePass group is selected"""
+    """csv_export should raise NoServersGroupError if the group of the servers isn't known"""
     servers = Servers(mock_kee)
     servers.kee_grp = None
 
     output_file = tmp_path / "export.csv"
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoServersGroupError):
         servers.csv_export(output_file)
 
 
@@ -975,21 +976,21 @@ def test_csv_export_writes_tags_joined_with_delimiter(mock_kee, tmp_path):
 
 @pytest.mark.unit
 def test_find_entry_by_uuid_raises_if_db_not_opened(mock_kee):
-    """find_entry_by_uuid should raise RuntimeError if the db isn't opened"""
+    """find_entry_by_uuid should raise DbNotOpenedError if the db isn't opened"""
     servers = Servers(mock_kee)
     mock_kee.db = None
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         servers.find_entry_by_uuid("12345678-1234-1234-1234-123456789012")
 
 
 @pytest.mark.unit
 def test_find_entry_by_uuid_raises_if_no_group_selected(mock_kee):
-    """find_entry_by_uuid should raise ValueError if no group is selected"""
+    """find_entry_by_uuid should raise NoServersGroupError if the group of the servers isn't known"""
     servers = Servers(mock_kee)
     servers.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoServersGroupError):
         servers.find_entry_by_uuid("12345678-1234-1234-1234-123456789012")
 
 
@@ -1102,7 +1103,7 @@ def test_server_save_rejects_duplicate_id(mock_kee):
     server = Server(servers)
     server.id = "DUPLICATE"
 
-    with pytest.raises(ValueError, match="est déjà utilisé"):
+    with pytest.raises(ValueError, match="The id 'DUPLICATE' is already used"):
         server.save()
 
 
@@ -1116,7 +1117,7 @@ def test_server_save_rejects_non_numeric_timeout(mock_kee):
     server.id = "NEW_SERVER"
     server.timeout = "not_a_number"  # type: ignore
 
-    with pytest.raises(ValueError, match="timeout doit être un nombre"):
+    with pytest.raises(ValueError, match="of timeout must be a number"):
         server.save()
 
 
@@ -1130,13 +1131,13 @@ def test_server_save_rejects_non_numeric_login_timeout(mock_kee):
     server.id = "NEW_SERVER"
     server.login_timeout = "not_a_number"  # type: ignore
 
-    with pytest.raises(ValueError, match="login_timeout doit être un nombre"):
+    with pytest.raises(ValueError, match="login_timeout must be a number"):
         server.save()
 
 
 @pytest.mark.unit
 def test_server_save_raises_if_db_not_opened(mock_kee):
-    """save should raise RuntimeError if the KeePass db isn't opened"""
+    """save should raise DbNotOpenedError if the KeePass db isn't opened"""
     from Pytre_Core.servers import Server
 
     servers = Servers(mock_kee)
@@ -1144,7 +1145,7 @@ def test_server_save_raises_if_db_not_opened(mock_kee):
     server.id = "NEW_SERVER"
     mock_kee.db = None
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         server.save()
 
 
@@ -1205,14 +1206,14 @@ def test_server_delete_raises_if_not_found(mock_kee):
 
 @pytest.mark.unit
 def test_server_delete_raises_if_db_not_opened(mock_kee):
-    """delete should raise RuntimeError if the KeePass db isn't opened"""
+    """delete should raise DbNotOpenedError if the KeePass db isn't opened"""
     from Pytre_Core.servers import Server
 
     servers = Servers(mock_kee)
     server = Server(servers)
     mock_kee.db = None
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         server.delete()
 
 
@@ -1825,7 +1826,7 @@ def test_csv_import_without_the_trust_column_keeps_the_stored_trust_for_the_targ
 def test_csv_import_refuses_a_file_without_a_required_column(mock_kee, tmp_path):
     mock_kee.grp_servers.entries = [_stored_entry("SRV")]
 
-    with pytest.raises(ValueError, match="Missing columns in file to import : timeout"):
+    with pytest.raises(ValueError, match="Missing columns in the file to import: timeout"):
         Servers(mock_kee).csv_import(_import_file(tmp_path, {}, without=("timeout",)))
 
 

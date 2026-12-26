@@ -312,7 +312,7 @@ def test_creating_the_updater_writes_no_pref(today, running):
 
 
 def test_ignoring_a_release_remembers_its_version(ui, updater_cls):
-    ui.dialog.ask.return_value = "Ignorer cette version"
+    ui.dialog.ask.return_value = "Skip this version"
     app_updater = _app_updater()
 
     app_updater._propose(_release("9.0.0"))
@@ -320,7 +320,7 @@ def test_ignoring_a_release_remembers_its_version(ui, updater_cls):
     cast(Mock, app_updater._user_prefs).set.assert_called_once_with(PrefEnum.UPDATE_SKIPPED, "9.0.0")
 
 
-@pytest.mark.parametrize("answer, downloaded", [("Mettre à jour", True), ("Plus tard", False)])
+@pytest.mark.parametrize("answer, downloaded", [("Update now", True), ("Later", False)])
 def test_a_release_is_downloaded_only_when_the_user_asks(ui, updater_cls, answer, downloaded):
     ui.dialog.ask.return_value = answer
     app_updater = _app_updater()
@@ -345,7 +345,7 @@ def test_no_download_while_a_query_runs(ui, updater_cls):
     release.download_update.assert_not_called()
 
 
-@pytest.mark.parametrize("answer, opened", [("Oui", True), ("Non", False)])
+@pytest.mark.parametrize("answer, opened", [("Yes", True), ("No", False)])
 def test_an_executable_that_cant_be_replaced_offers_the_release_page(ui, updater_cls, answer, opened):
     updater_cls.can_replace_exe.return_value = False
     ui.dialog.ask.return_value = answer
@@ -357,7 +357,7 @@ def test_an_executable_that_cant_be_replaced_offers_the_release_page(ui, updater
     assert ui.browser.open_new_tab.called is opened
 
 
-@pytest.mark.parametrize("answer, restarted", [("Oui", True), ("Non", False)])
+@pytest.mark.parametrize("answer, restarted", [("Yes", True), ("No", False)])
 def test_a_downloaded_executable_is_kept_for_the_closing_and_restarts_when_asked(ui, updater_cls, answer, restarted):
     ui.dialog.ask.return_value = answer
     app_updater = _app_updater()
@@ -393,7 +393,7 @@ def test_a_failed_download_is_shown_and_keeps_nothing(ui, updater_cls):
 
     assert app_updater.pending is None
     ui.messagebox.showerror.assert_called_once()
-    assert "Le téléchargement a échoué" in ui.messagebox.showerror.call_args.args[1]
+    assert "The download failed" in ui.messagebox.showerror.call_args.args[1]
     cast(Mock, app_updater._user_prefs).set.assert_not_called()  # not a version Windows refused
     ui.overlay.display.return_value.hide.assert_called_once_with(callback=app_updater._unlock_ui)
 
@@ -408,9 +408,9 @@ def test_a_new_version_that_does_not_start_is_told_apart_and_keeps_nothing(ui, u
 
     assert app_updater.pending is None
     msg = ui.messagebox.showerror.call_args.args[1]
-    assert "sécurité Windows" in msg
+    assert "Windows security" in msg
     assert "Access is denied" in msg
-    assert "téléchargement" not in msg
+    assert "download" not in msg
     ui.overlay.display.return_value.hide.assert_called_once_with(callback=app_updater._unlock_ui)
 
 

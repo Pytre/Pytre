@@ -144,6 +144,6 @@ def test_refusal_of_the_server_is_shown_when_saving(parent, monkeypatch):
         time.sleep(0.01)
 
     [message] = errors
-    assert message.startswith("Remote enregistrée")
+    assert message.startswith("Remote saved")
     assert "No account 'alice' can sign in locally on this server" in message
     assert dialog.winfo_exists()

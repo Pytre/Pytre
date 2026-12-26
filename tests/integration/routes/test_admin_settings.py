@@ -163,7 +163,7 @@ def test_settings_save_invalid_queries_folder_shows_error_without_corrupting_set
     )
 
     assert response.status_code == 200
-    assert "Folder doesn&#39;t exist" in response.text or "Folder doesn't exist" in response.text
+    assert "The folder doesn&#39;t exist" in response.text or "The folder doesn't exist" in response.text
     assert "/does/not/exist" in response.text  # redisplays what was submitted, for correction
 
     # the shared settings singleton must still hold the last known-good value, not the bad one
@@ -197,7 +197,7 @@ def test_settings_save_invalid_logs_folder_raises_only_when_logs_enabled(isolate
     )
 
     assert response.status_code == 200
-    assert "Folder doesn&#39;t exist" in response.text or "Folder doesn't exist" in response.text
+    assert "The folder doesn&#39;t exist" in response.text or "The folder doesn't exist" in response.text
 
 
 def test_settings_save_invalid_logs_folder_ok_when_logs_disabled(isolated_local_admin_client, tmp_path):

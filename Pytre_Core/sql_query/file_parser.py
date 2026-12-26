@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from Pytre_Core.i18n import N_, translatable_err
+
 
 class FileParser:
     def __init__(self, filename: Path = Path(), encoding: str = "utf-8"):
@@ -8,39 +10,28 @@ class FileParser:
         self.content: str = self._read_file(encoding)
 
     def _read_file(self, encoding: str) -> str:
-        file_content = ""
-
-        # if filename has not been set then immediatly return without error
+        # if filename has not been set then immediately return without error
         if self.filename == Path():
-            return file_content
+            return ""
 
-        # set alternative encoding to try if failing to decode
-        encodings: list = ["utf-8", "cp1252", "ansi"]
-        encodings.remove(encoding) if encoding in encodings else None
-        encodings.insert(0, encoding)
+        # the requested encoding first, then try with alternative ones as fallback
+        encodings: list[str] = [encoding, *(other for other in ("utf-8", "cp1252", "ansi") if other != encoding)]
 
         # test all possible decoding formats
-        decoded: bool = False
-        for encoding in encodings:
+        for encoding_to_test in encodings:
             try:
-                with open(self.filename, encoding=encoding) as f:
-                    file_content = f.read()
-                decoded = True
-                break
-            except UnicodeDecodeError, LookupError:  # LookupError if format doesn't exist (eg : ansi on linux)
+                with open(self.filename, encoding=encoding_to_test) as f:
+                    return f.read()
+            except UnicodeDecodeError, LookupError:  # LookupError if format doesn't exist (e.g. ansi on Linux)
                 pass
 
-        # if all try failed raise an exception
-        if not decoded:
-            raise TypeError(f"couldn't decode file using {', '.join(encodings)}")
-
-        return file_content
+        msg = N_("couldn't decode the file with {encodings}")
+        raise translatable_err(UnicodeError, msg, encodings=", ".join(encodings))
 
     def extract_header_infos(self) -> dict:
         infos = {}
-        regex_match = re.search(
-            r"^\/\*[^\n]*?\n(.*?)\n^\*\/", self.content, re.MULTILINE | re.DOTALL
-        )  # récupération des infos d'entête de la requete (premier bloc de commentaires)
+        # the query's header infos: its first comment block
+        regex_match = re.search(r"^\/\*[^\n]*?\n(.*?)\n^\*\/", self.content, re.MULTILINE | re.DOTALL)
 
         if regex_match is not None:
             for line in regex_match.group(1).splitlines():
@@ -54,7 +45,7 @@ class FileParser:
                     else:
                         info_value = regex_infos.group(2)
 
-                    infos[info_key] = info_value  # rajout dans un dictionnaire de l'info
+                    infos[info_key] = info_value
 
         return infos
 

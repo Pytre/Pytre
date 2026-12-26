@@ -18,6 +18,7 @@ from Pytre_Client.sso_login import prompt_sso_login
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import i18n, utils
 from Pytre_Core.context import AppMode
+from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
@@ -125,7 +126,7 @@ class QueryExecution:
                 self._check_queue()
                 return
         except RuntimeError as e:
-            log(f"Erreur lors du lancement de la requête : {e}", logging.ERROR)
+            log(f"Error while starting the query: {e}", logging.ERROR)
 
         if not self._runner.creating_process:
             self._runner.create_process()
@@ -133,14 +134,13 @@ class QueryExecution:
         # otherwise wait for the process to be created
         if try_counter == 0:
             self._start_time = datetime.now()
-            self._output.output_msg("En attente de la création d'un nouveau sous processus...", "end")
+            self._output.output_msg(_("Waiting for a new subprocess to be created..."), "end")
             self._timer(wait_in_sec=TIMER_WAIT_SECS)
 
         # ask to stop if the wait is unusually long
         if try_counter == PROCESS_WAIT_TRIES:
-            self._output.output_msg(
-                "\nEchec ! Le sous processus ne semble pas disponible...\nLancement de la requête annulée !", "end"
-            )
+            msg = _("Failed! The subprocess doesn't seem to be available...\nThe query execution has been cancelled!")
+            self._output.output_msg("\n" + msg, "end")
             self._runner.stop_requested.set()
 
         # stop if asked
@@ -199,7 +199,7 @@ class QueryExecution:
     def _abort_remote_query(self, error: RemoteError) -> None:
         """Ends an execution that couldn't start, its remote unable to give a session long enough"""
         log(f"UI - Execution aborted: {error}", logging.WARNING)
-        msg = f"Exécution annulée, connexion à la remote impossible :\n{error}"
+        msg = _("Execution cancelled, unable to connect to the remote:\n{error}").format(error=translated_msg(error))
 
         if not self._output.output_at_line_start():
             msg = "\n" + msg
@@ -280,9 +280,8 @@ class QueryExecution:
         elif msg_type == ExecResultMsg.RESULT:
             self.rows_number, self.output_file = data
         elif msg_type == ExecResultMsg.ERROR:
-            msg = f"Erreur non gérée :\n{data}"
-            log(msg, level=logging.ERROR)
-            self._output.output_msg(msg, "end")
+            log(f"Unhandled error of the execution:\n{data}", level=logging.ERROR)
+            self._output.output_msg(_("Unhandled error:\n{error}").format(error=data), "end")
         elif msg_type == ExecResultMsg.CENTRAL_LOG and (logs := self._central_logs()):
             logs.trigger_sync(**data)
         elif msg_type == ExecResultMsg.DONE:
@@ -297,7 +296,7 @@ class QueryExecution:
     def _force_stop(self, kill_worker: bool = True) -> None:
         if kill_worker:
             self._runner.kill_and_restart()
-        msg = datetime.now().strftime(self._user_prefs.display_format.datetime_format) + " - Requête interrompue"
+        msg = datetime.now().strftime(self._user_prefs.display_format.datetime_format) + " - " + _("Query stopped")
         if not self._output.output_at_line_start():
             msg = "\n" + msg
         self._output.output_msg(msg, "end")
@@ -309,42 +308,46 @@ class QueryExecution:
         self._running = False
         log("UI - Execution ending")
 
+        title = _("End of execution")
         if self._runner.task_killed:
-            messagebox.showwarning("Fin execution", "Execution interrompue !", parent=self._parent)
+            messagebox.showwarning(title, _("Execution stopped!"), parent=self._parent)
             return
 
         if self.rows_number == 0 or self.output_file is None:
-            messagebox.showinfo("Fin execution", "Aucune donnée extraite !", parent=self._parent)
+            messagebox.showinfo(title, _("No data extracted!"), parent=self._parent)
             return
 
         # if rows extracted ask to open the file or to save a copy elsewhere
+        open_txt, save_txt, cancel_txt = _("Open"), _("Save"), _("Cancel")  # the answer is the text of the button
         answer = MsgDialog.ask(
-            "Fin execution",
-            "Le fichier extrait a été enregisté.\nVoulez-vous l'ouvrir ou enregistrer une copie ailleurs ?",
-            buttons_txt=("Ouvrir", "Enregistrer", "Annuler"),
+            title,
+            _("The extracted file has been saved.\nDo you want to open it or save a copy elsewhere?"),
+            buttons_txt=(open_txt, save_txt, cancel_txt),
             parent=self._parent,
         )
 
         # Open extraction
-        if answer == "Ouvrir":
+        if answer == open_txt:
             utils.startfile(self.output_file)
             return
 
         # Save a copy
-        if answer == "Enregistrer":
+        if answer == save_txt:
             file_copy = save_as(self._user_prefs, self._parent, self.output_file)
 
+            title = _("Save file as")
             if not file_copy:
                 return
             if not Path(file_copy).exists():
-                messagebox.showerror("Fichier enregistrer sous", "Erreur copie fichier !", parent=self._parent)
+                messagebox.showerror(title, _("Error copying the file!"), parent=self._parent)
                 return
 
+            yes_txt, no_txt = _("Yes"), _("No")
             answer = MsgDialog.ask(
-                "Fichier enregistrer sous",
-                "La copie du fichier extrait a bien été enregistée.\nVoulez-vous l'ouvrir ?",
-                buttons_txt=("Oui", "Non"),
+                title,
+                _("The copy of the extracted file has been saved.\nDo you want to open it?"),
+                buttons_txt=(yes_txt, no_txt),
                 parent=self._parent,
             )
-            if answer == "Oui":
+            if answer == yes_txt:
                 utils.startfile(file_copy)

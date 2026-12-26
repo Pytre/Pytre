@@ -7,15 +7,16 @@ from tkinter import messagebox
 
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
+from Pytre_Core.i18n import _, translated_msg
 
 
 @dataclass(frozen=True)
 class CsvTaskConfig:
-    """Configuration pour exécuter une opération CSV (import/export) en tâche de fond,
-    avec overlay de chargement et verrouillage de l'UI pendant l'exécution.
+    """Configuration of a CSV operation (import or export) run in the background, with a loading overlay and the UI
+    locked while it runs.
 
-    La fonction csv_process_fn ne prend aucun argument et doit retourne une valeur booléenne
-    La fonction end_fn est toujours appelé et prend en argument la valeur booléenne retournée par csv_process_fn
+    csv_process_fn takes no argument and returns a bool, True on success. It may also raise: its error is then shown.
+    end_fn is always called, with the bool returned by csv_process_fn (False if it raised).
     """
 
     ui_parent: tk.Toplevel
@@ -33,8 +34,8 @@ class CsvTaskConfig:
 
 
 def csv_process_async(cfg: CsvTaskConfig) -> None:
-    """Traite un fichier CSV de manière asynchrone en affichant une fenetre d'overlay le temps du traitement.
-    Une fois le traitement fini et en cas d'erreur end_fn est toujours executé"""
+    """Runs the CSV operation of `cfg` in a thread, showing an overlay meanwhile. Once it's done, end_fn is always
+    called, even on error."""
     overlay = MsgOverlay.display(cfg.ui_parent, cfg.overlay_dialog_msg, cfg.overlay_dialog_wait_ms)
     cfg.ui_lock_fn()
 
@@ -46,15 +47,17 @@ def csv_process_async(cfg: CsvTaskConfig) -> None:
         except Exception as err:
             error = err
         finally:
-            # retour dans le thread principal pour mettre à jour l'UI et finaliser
+            # send the result to the main thread, to update the UI and finish
             result_queue.put((result, error))
 
     def end(result: bool, error: Exception | None) -> None:
         overlay.hide(callback=cfg.ui_unlock_fn)
         if result:
             messagebox.showinfo(title=cfg.end_msgbox_title, message=cfg.end_msgbox_msg, parent=cfg.ui_parent)
+        elif error is None:
+            messagebox.showerror(title=cfg.end_msgbox_title, message=_("Something went wrong"), parent=cfg.ui_parent)
         else:
-            msg = "Quelque chose ne s'est pas bien passé :\n" + str(error)
+            msg = _("Something went wrong:\n{error}").format(error=translated_msg(error))
             messagebox.showerror(title=cfg.end_msgbox_title, message=msg, parent=cfg.ui_parent)
 
         if cfg.end_fn:

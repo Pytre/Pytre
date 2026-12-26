@@ -5,7 +5,7 @@ In French it stands for "**Pyt**hon **Re**queteur" and it's a pun. A "pitre" in 
 
 Pytre is a query tool to allow users to run prepackaged SQL queries on a Microsoft SQL Server or PostgreSQL database. Users don't need to know any SQL.
 
-As it's developed and used for French users a lot of comments or explanations are in french. Internationalization is planned but no ETA.
+The client is available in English and French, see [Language and formats](#language-and-formats).
 It's a personal project and development is slow: I am working on it when I have time, and as it's already good enough for what it is intended for it's not high priority!
 
 I am not looking for contributions but if you have any questions I would be happy to answer them.
@@ -19,7 +19,7 @@ To set up Pytre, start with [Getting started](docs/getting-started.md): the step
 - [Server](docs/server.md): first start, reverse proxy, web administration, options
 - [Administration](docs/administration.md): users, groups and attributes, SQL servers, CSV imports
 - [SSO](docs/sso.md): identity providers, linking accounts, sessions
-- [Security](docs/security.md): sign-in throttling, client sessions, how queries are run, audit log
+- [Server security](docs/server-security.md): sign-in throttling, client sessions, how queries are run, audit log
 
 ## Architecture
 
@@ -43,6 +43,19 @@ The client runs in one of two modes, detected at startup:
 | Sign-in            | Password, SSO, or the Windows session account on the server's machine | The Windows session account                     |
 | Administration     | Web administration                                    | Windows of the client                                           |
 | Client builds      | Official releases, updating themselves unless a policy turns it off | Built from source with your own key, see [Setup from source](#setup-from-source) |
+
+## Language and formats
+
+The client is in English or French. Without a choice in *Preferences > User settings...*, it follows the language of the system. A new choice applies at the next start, and the client offers to restart. The web administration of the server is in English only.
+
+The language sets the formats of the interface, to type the parameters of a query and to show the dates:
+
+|                   | English      | French       |
+|-------------------|--------------|--------------|
+| Dates             | `2026-01-31` | `31/01/2026` |
+| Decimal separator | `.`          | `,`          |
+
+The CSV files of the extractions have their own formats (dates, decimal separator, field separator, encoding), set in the same user settings. Booleans are always written `1` or `0`, and numbers without thousands separator.
 
 ## Download
 
@@ -93,7 +106,7 @@ pip install -r requirements-client.txt
 python -m Pytre_Client
 ```
 
-- Without `Pytre.db` next to the application, the client starts as a pure client: add remotes from *Préférences > Remotes...*.
+- Without `Pytre.db` next to the application, the client starts as a pure client: add remotes from *Preferences > Remotes...*.
 - To set up a new shared (hybrid) installation, copy `templates/credentials_secrets.py` to `Pytre_Core/` and change its key, then launch the client once with `--init-hybrid`: `Pytre.db` and `Pytre.key` (the database password, encrypted with that key) are created and the current user is given admin rights.
 
 Then put the queries and `_version_min.json` in the queries folder, see [Queries folder](docs/queries.md#queries-folder).

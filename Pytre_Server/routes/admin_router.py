@@ -16,7 +16,7 @@ from Pytre_Server.routes.admin_sso import router as admin_sso_router
 from Pytre_Server.routes.admin_users import router as admin_users_router
 from Pytre_Server.templating import templates
 
-# define a protected router : depends on require_admin_session
+# define a protected router: depends on require_admin_session
 protected_router = APIRouter(dependencies=[Depends(require_admin_session)])
 protected_router.include_router(admin_jobs_router)
 protected_router.include_router(admin_logs_router)

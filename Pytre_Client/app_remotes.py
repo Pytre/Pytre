@@ -16,6 +16,7 @@ from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _, ngettext, translated_msg
 from Pytre_Core.remote_address import LOCAL_SIGN_IN_URL, MANAGED_FIELDS, RemoteAddress
 from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteLocalSignInError, RemoteSsoRequiredError
 from Pytre_Core.remotes import Remote, Remotes, plain_http_allowed
@@ -66,10 +67,10 @@ class RemotesWindow(tk.Toplevel):
         self.tree_refresh(notify_end=False)
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        self.title(f"{APP_NAME} - Gestion des remotes")
+        self.title(f"{APP_NAME} - {_('Remotes management')}")
         self.geometry("650x400")
         if self.parent:
             ui_utils.ui_center(self, self.parent)
@@ -96,24 +97,24 @@ class RemotesWindow(tk.Toplevel):
         self.config(menu=self.menubar)
 
         self.menu_remotes = tk.Menu(self.menubar, tearoff=False)
-        self.menu_remotes.add_command(label="Ajouter...", command=self.remote_add)
-        self.menu_remotes.add_command(label="Modifier...", command=self.remote_modify)
-        self.menu_remotes.add_command(label="Supprimer...", command=self.remote_delete)
+        self.menu_remotes.add_command(label=_("Add..."), command=self.remote_add)
+        self.menu_remotes.add_command(label=_("Edit..."), command=self.remote_modify)
+        self.menu_remotes.add_command(label=_("Delete..."), command=self.remote_delete)
         self.menu_remotes.add_separator()
-        self.menu_remotes.add_command(label="Importer...", command=self.import_remotes)
-        self.menu_remotes.add_command(label="Exporter...", command=self.export_remotes)
-        self.menubar.add_cascade(label="Remotes", menu=self.menu_remotes)
+        self.menu_remotes.add_command(label=_("Import..."), command=self.import_remotes)
+        self.menu_remotes.add_command(label=_("Export..."), command=self.export_remotes)
+        self.menubar.add_cascade(label=_("Remotes"), menu=self.menu_remotes)
 
         if theme_is_on():
             menus: list[tk.Menu] = [self.menubar, self.menu_remotes]
             set_menus(menus)
 
     def _setup_ui_ctrl(self):
-        self.btn_add = ttk.Button(self.ctrl_frame, text="Ajouter", command=self.remote_add)
-        self.btn_modify = ttk.Button(self.ctrl_frame, text="Modifier", command=self.remote_modify)
-        self.btn_delete = ttk.Button(self.ctrl_frame, text="Supprimer", command=self.remote_delete)
+        self.btn_add = ttk.Button(self.ctrl_frame, text=_("Add"), command=self.remote_add)
+        self.btn_modify = ttk.Button(self.ctrl_frame, text=_("Edit"), command=self.remote_modify)
+        self.btn_delete = ttk.Button(self.ctrl_frame, text=_("Delete"), command=self.remote_delete)
 
-        filter_label = ttk.Label(self.ctrl_frame, text="Filtre :")
+        filter_label = ttk.Label(self.ctrl_frame, text=_("Filter:"))
         self.filter_var = tk.StringVar()
         self.filter = ttk.Entry(self.ctrl_frame, textvariable=self.filter_var)
 
@@ -144,17 +145,17 @@ class RemotesWindow(tk.Toplevel):
 
     def _tree_cols(self) -> dict:
         cols = {
-            "description": {"text": "Libellé", "minwidth": 125, "stretch": False},
-            "url": {"text": "URL", "minwidth": 200, "stretch": True},
-            "port": {"text": "Port", "minwidth": 50, "stretch": False},
-            "username": {"text": "Login", "minwidth": 100, "stretch": False},
-            "managed": {"text": "Gérée", "minwidth": 50, "stretch": False},
+            "description": {"text": _("Label"), "minwidth": 125, "stretch": False},
+            "url": {"text": _("URL"), "minwidth": 200, "stretch": True},
+            "port": {"text": _("Port"), "minwidth": 50, "stretch": False},
+            "username": {"text": _("Login"), "minwidth": 100, "stretch": False},
+            "managed": {"text": _("Managed"), "minwidth": 50, "stretch": False},
         }
 
         return cols
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
         self.filter.bind("<KeyRelease>", lambda _: self.tree_filter())
@@ -166,18 +167,18 @@ class RemotesWindow(tk.Toplevel):
         self.tree.bind("<Double-Button-1>", lambda e: self.remote_modify())
         self.tree.bind("<Button-3>", lambda e: self.menu_remotes.tk_popup(e.x_root, e.y_root))
 
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # closing the window goes through app_exit()
 
     # ------------------------------------------------------------------------------------------
-    # Mise à jour interface
+    # UI update
     # ------------------------------------------------------------------------------------------
     def tree_cols_config(self):
         cols = self._tree_cols()
 
-        # mettre à jour la configuration des colonnes
+        # update the configuration of the columns
         self.tree.configure(columns=list(cols.keys()))
 
-        # configurer chaque colonne et son entête
+        # configure each column and its heading
         for col, attr in cols.items():
             self.tree.heading(col, text=attr["text"], command=lambda c=col: self.tree_header_click(c))
             self.tree.column(col, width=attr["minwidth"], minwidth=attr["minwidth"], stretch=attr["stretch"])
@@ -189,7 +190,7 @@ class RemotesWindow(tk.Toplevel):
         i = 0
         while i < len(cols):
             if cols[i] not in self.tree["columns"]:
-                log(f'Error when filtering : "{cols[i]}" do not exists in tree columns', logging.WARNING)
+                log(f"Error when filtering: '{cols[i]}' doesn't exist in the tree columns", logging.WARNING)
                 cols.pop(i)
             else:
                 i += 1
@@ -218,13 +219,13 @@ class RemotesWindow(tk.Toplevel):
     def tree_sort(self, sort_col: str = "", reverse: bool = False):
         sort_col = self.default_sort_col if sort_col == "" else sort_col
 
-        # tri de la colonne
+        # sort the column
         items = list(self.tree.get_children(""))
         items.sort(reverse=reverse, key=lambda k: self.tree.set(k, sort_col))
         for i, item in enumerate(items):
             self.tree.move(item, "", i)
 
-        # mise à jour nom des colonnes avec indication du tri
+        # update the column headings with the sort indicator
         cols = {sort_col, old_col} if (old_col := self.sort_info["col"]) else {sort_col}
         for col in cols:
             title = self._tree_cols()[col]["text"]
@@ -233,7 +234,7 @@ class RemotesWindow(tk.Toplevel):
                 title = f"{title} {sort_symbols[0]}" if not reverse else f"{title} {sort_symbols[1]}"
             self.tree.heading(col, text=title)
 
-        # mise à jour info du dernier tri
+        # remember the last sort
         self.sort_info["col"] = sort_col
         self.sort_info["reverse"] = reverse
 
@@ -247,7 +248,7 @@ class RemotesWindow(tk.Toplevel):
     def tree_refresh(self, sort_col: str = "", notify_end: bool = True):
         sort_col = self.default_sort_col if sort_col == "" else sort_col
 
-        overlay = MsgOverlay.display(self, "Chargement des remotes...", 1500)
+        overlay = MsgOverlay.display(self, _("Loading the remotes..."), 1500)
         self.lock_ui()
 
         def worker():
@@ -255,7 +256,7 @@ class RemotesWindow(tk.Toplevel):
             try:
                 remotes = self.remotes.get_all_remotes()
             finally:
-                # envoi message de fin pour mettre à jour l'UI et finaliser dans le thread principal
+                # send the end message, to update the UI and finish in the main thread
                 result_queue.put(remotes)
 
         def refresh_end(remotes: dict[str, Remote]):
@@ -279,7 +280,7 @@ class RemotesWindow(tk.Toplevel):
                 try:
                     self.tree.insert("", tk.END, iid=uuid, values=values)
                 except Exception as e:
-                    messagebox.showerror("Erreur chargement liste", str(e))
+                    messagebox.showerror(_("Error loading the list"), translated_msg(e))
 
             self.tree_sort(sort_col)
             self.tree_filter()
@@ -287,20 +288,20 @@ class RemotesWindow(tk.Toplevel):
             overlay.hide(callback=self.unlock_ui)
 
             if notify_end:
-                messagebox.showinfo("Rechargement", "Ok liste des remotes rechargées", parent=self)
+                messagebox.showinfo(_("Reloading"), _("Remotes list reloaded"), parent=self)
 
         result_queue = Queue()
         Thread(target=worker, daemon=True).start()
         tk_call_when_ready(self, result_queue, refresh_end)
 
     def tree_select_pos(self, pos: int, e: Event | None = None):
-        if e is not None and e.widget is self.filter:  # désactivation si le filtre est en saisi
+        if e is not None and e.widget is self.filter:  # disabled while typing in the filter
             return
 
         ui_utils.tree_select_pos(self.tree, pos)
 
     def tree_select_move(self, offset: int, e: Event | None = None):
-        if e is not None and e.widget is self.filter:  # désactivation si le filtre est en saisi
+        if e is not None and e.widget is self.filter:  # disabled while typing in the filter
             return
 
         ui_utils.tree_select_move(self.tree, offset)
@@ -311,7 +312,7 @@ class RemotesWindow(tk.Toplevel):
             self.quit()
 
     # ------------------------------------------------------------------------------------------
-    # Verrouillage / Déverrouillage de l'UI
+    # Lock / Unlock UI
     # ------------------------------------------------------------------------------------------
     def menu_commands(self, menu: tk.Menu) -> Iterator[tuple[tk.Menu, int]]:
         end_index = menu.index("end")
@@ -361,7 +362,7 @@ class RemotesWindow(tk.Toplevel):
                 self.tree["selectmode"] = "extended"
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def remote_add(self):
         RemoteDialog(self)
@@ -389,7 +390,8 @@ class RemotesWindow(tk.Toplevel):
                 self.tree.delete(item)
                 nb_ok += 1
             except (LookupError, ValueError) as e:
-                errors.append(f"{remote.address.description_for_ui if remote else item} : {e}")
+                description = remote.address.description_for_ui if remote else item
+                errors.append(_("{description}: {error}").format(description=description, error=translated_msg(e)))
 
         self._delete_after_msg(nb_ok, errors)
 
@@ -401,31 +403,36 @@ class RemotesWindow(tk.Toplevel):
             url = item_vals[list(self._tree_cols()).index("url")]
             port = item_vals[list(self._tree_cols()).index("port")]
             username = item_vals[list(self._tree_cols()).index("username")]
-            msg = f"Confirmation de la suppression de :\n{url};{port}\navec login : {username}"
+            msg = _("Confirm the deletion of:\n{url};{port}\nwith login: {username}").format(
+                url=url, port=port, username=username
+            )
         else:
-            msg = f"Confirmation de la suppression de {len(items)} remotes"
+            msg = ngettext(
+                "Confirm the deletion of {count} remote", "Confirm the deletion of {count} remotes", len(items)
+            ).format(count=len(items))
 
-        return messagebox.askokcancel(title="Suppression", message=msg, parent=self, icon=messagebox.WARNING)
+        return messagebox.askokcancel(title=_("Deletion"), message=msg, parent=self, icon=messagebox.WARNING)
 
     def _delete_after_msg(self, nb_ok: int, errors: list[str]):
+        details = f"\n{errors[0]}" if len(errors) == 1 else "".join(f"\n- {error}" for error in errors)
+
         if nb_ok == 0:
-            msg = "Aucune remote n'a pu être supprimée"
-        elif nb_ok == 1:
-            msg = "1 remote a été supprimée"
+            msg = _("No remote could be deleted:") + details if errors else _("No remote could be deleted")
         else:
-            msg = f"{nb_ok} remotes ont été supprimées"
+            msg = ngettext("{count} remote has been deleted", "{count} remotes have been deleted", nb_ok).format(
+                count=nb_ok
+            )
+            if errors:
+                msg = ngettext(
+                    "{deleted} and {count} couldn't be:", "{deleted} and {count} couldn't be:", len(errors)
+                ).format(deleted=msg, count=len(errors))
+                msg += details
 
-        if len(errors) == 1:
-            msg = msg + f" :\n{errors[0]}" if not nb_ok else msg + f" et 1 n'a pas pu l'être :\n{errors[0]}"
-        elif len(errors) > 1:
-            details = "\n- " + "\n- ".join(errors)
-            msg = msg + f" :{details}" if not nb_ok else msg + f" et {len(errors)} n'ont pas pu l'être :{details}"
-
-        messagebox.showinfo(title="Suppression", message=msg, parent=self)
+        messagebox.showinfo(title=_("Deletion"), message=msg, parent=self)
 
     def import_remotes(self):
-        title = "Fichier à importer"
-        types = (("Fichier csv", "*.csv"), ("Tous les fichiers", "*.*"))
+        title = _("File to import")
+        types = ((_("CSV file"), "*.csv"), (_("All files"), "*.*"))
         filename = filedialog.askopenfilename(title=title, filetypes=types, parent=self)
         if not filename:
             return
@@ -439,23 +446,23 @@ class RemotesWindow(tk.Toplevel):
             ui_parent=self,
             ui_lock_fn=self.lock_ui,
             ui_unlock_fn=self.unlock_ui,
-            overlay_dialog_msg="Import des remotes...",
+            overlay_dialog_msg=_("Importing the remotes..."),
             overlay_dialog_wait_ms=1500,
             csv_process_fn=lambda: self.remotes.csv_import(filename),
-            end_msgbox_title="Import",
-            end_msgbox_msg="Fin de l'import des remotes",
+            end_msgbox_title=_("Import"),
+            end_msgbox_msg=_("Import of the remotes ended"),
             end_fn=import_end,
         )
 
         csv_process_async(csv_task_cfg)
 
     def export_remotes(self):
-        title = "Fichier à exporter"
+        title = _("File to export")
 
-        msg = "Voulez-vous que les mots de passe soit encryptés ?"
+        msg = _("Do you want the passwords to be encrypted?")
         encrypt_pwd = messagebox.askyesno(title=title, message=msg, parent=self)
 
-        types = (("Fichier csv", "*.csv"),)
+        types = ((_("CSV file"), "*.csv"),)
         filename = filedialog.asksaveasfilename(title=title, filetypes=types, defaultextension=".csv", parent=self)
         if not filename:
             return
@@ -464,11 +471,11 @@ class RemotesWindow(tk.Toplevel):
             ui_parent=self,
             ui_lock_fn=self.lock_ui,
             ui_unlock_fn=self.unlock_ui,
-            overlay_dialog_msg="Export des remotes...",
+            overlay_dialog_msg=_("Exporting the remotes..."),
             overlay_dialog_wait_ms=1500,
             csv_process_fn=lambda: self.remotes.csv_export(filename, overwrite=True, encrypt=encrypt_pwd),
-            end_msgbox_title="Export",
-            end_msgbox_msg="Fin de l'export des remotes",
+            end_msgbox_title=_("Export"),
+            end_msgbox_msg=_("Export of the remotes ended"),
             end_fn=None,
         )
 
@@ -500,15 +507,15 @@ class RemoteDialog(tk.Toplevel):
                 self._setup_managed_fields_state()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
         if not self.remote:
-            self.title(f"{APP_NAME} - Ajout remote")
+            self.title(f"{APP_NAME} - {_('Add a remote')}")
         elif self.remote.managed:
-            self.title(f"{APP_NAME} - Modification remote (déployée par votre administrateur)")
+            self.title(f"{APP_NAME} - {_('Edit a remote (deployed by your administrator)')}")
         else:
-            self.title(f"{APP_NAME} - Modification remote")
+            self.title(f"{APP_NAME} - {_('Edit a remote')}")
 
         self.minsize(width=400, height=100)
         self.geometry(f"+{self.parent.winfo_x() + 200}+{self.parent.winfo_y() + 150}")
@@ -532,20 +539,20 @@ class RemoteDialog(tk.Toplevel):
         self.entries_frame.columnconfigure(1, weight=1)
 
         entries_caption: dict[str, str] = {
-            "description": "Description",
-            "url": "URL",
-            "port": "Port",
-            "auth_method": "Connexion",
-            "username": "Login",
-            "password": "Mot de passe",
-            "allow_unsecure_channel": "Autoriser sur un canal non sécurisé",
-            "ask_for_login": "Demander de se connecter au démarrage",
+            "description": _("Label"),
+            "url": _("URL"),
+            "port": _("Port"),
+            "auth_method": _("Auth type"),
+            "username": _("Login"),
+            "password": _("Password"),
+            "allow_unsecure_channel": _("Allow over an unsecure channel"),
+            "ask_for_login": _("Ask to log in at startup"),
         }
         self.entries: dict[str, WidgetGroup] = {}
 
         num_row = 0
         for key, caption in entries_caption.items():
-            my_label = ttk.Label(self.entries_frame, text=caption + " : ")
+            my_label = ttk.Label(self.entries_frame, text=_("{description}:").format(description=caption) + " ")
 
             label_col, entry_col = 0, 1
             label_span, entry_span = 1, 3
@@ -592,8 +599,8 @@ class RemoteDialog(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        self.btn_save = ttk.Button(self.buttons_frame, text="Enregistrer", command=self.remote_save)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.close)
+        self.btn_save = ttk.Button(self.buttons_frame, text=_("Save"), command=self.remote_save)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.close)
 
         self.btn_save.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
@@ -606,10 +613,10 @@ class RemoteDialog(tk.Toplevel):
                 widget.configure(state="disabled")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     def _update_auth_method_fields_state(self, *_args) -> None:
         """Disable username/password when auth_method isn't basic. A Local remote signs in to the server of this
@@ -640,11 +647,11 @@ class RemoteDialog(tk.Toplevel):
             entry.configure(state=state)
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def set_entries(self):
         if self.remote is None:
-            raise RuntimeError("No remote selected !")
+            raise RuntimeError("No remote selected!")
 
         for key, w_group in self.entries.items():
             val = getattr(self.remote.address, key, "")
@@ -668,11 +675,11 @@ class RemoteDialog(tk.Toplevel):
         On `retry` the credentials prompt applies corrected values directly to `remote.address` and a `login()` is
         always attempted since credentials were just re-entered."""
 
-        overlay = MsgOverlay.display(self, "Enregistrement en cours...", 0)
+        overlay = MsgOverlay.display(self, _("Saving..."), 0)
         address = remote.address
         original_address = (address.url, address.port, address.auth_method, address.username, address.password)
 
-        # mise à jour des infos de la remote
+        # update the infos of the remote
         if not retry:
             for key, w_group in self.entries.items():
                 val = w_group.var.get()
@@ -680,7 +687,7 @@ class RemoteDialog(tk.Toplevel):
                     val = AuthType.from_value(val) or AuthType.BASIC
                 setattr(remote.address, key, val)
 
-        # enregistrement des infos
+        # save the infos
         def worker():
             msg: str = ""
             invalid_credentials: bool = False
@@ -697,11 +704,11 @@ class RemoteDialog(tk.Toplevel):
             except RemoteAuthError:
                 invalid_credentials = True
             except RemoteLocalSignInError as e:
-                msg = f"Remote enregistrée, mais refus de la connexion par le serveur :\n{e}"
+                msg = _("Remote saved, but the server refused the sign-in:\n{error}").format(error=translated_msg(e))
             except RemoteError:
                 pass  # ignore other login error
             except Exception as e:
-                msg = "Erreur inattendue lors de l'enregistrement :\n" + str(e)
+                msg = _("Unexpected error while saving:\n{error}").format(error=translated_msg(e))
 
             result_queue.put((msg, invalid_credentials, sso_required))
 
@@ -711,13 +718,13 @@ class RemoteDialog(tk.Toplevel):
             if sso_required:
                 prompt_sso_login(self, remote, on_done=lambda _: self._abandon_and_close())
             elif invalid_credentials:
-                prompt = "Login ou mot de passe invalide.\nCorriger le pour pouvoir vous connecter :"
+                prompt = _("Invalid login or password.\nCorrect them to be able to log in:")
                 if prompt_remote_credentials(remote, parent=self, prompt=prompt, save=False):
                     self._save_and_test(remote, retry=True)  # retry with new credentials
                 else:
                     self._abandon_and_close()
             elif error_msg:
-                messagebox.showerror(title="Erreur Enregistrement", message=error_msg, parent=self)
+                messagebox.showerror(title=_("Saving error"), message=error_msg, parent=self)
             else:
                 self._abandon_and_close()
 

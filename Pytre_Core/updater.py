@@ -15,6 +15,7 @@ import httpx2
 
 from Pytre_Core.about import REPO, AppStage, AppVersion
 from Pytre_Core.credentials import secret_key_available
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.utils import log as _log
 
 CHECKSUMS_ASSET: str = "SHA256SUMS.txt"  # published with every release by the build workflow
@@ -63,7 +64,8 @@ class Release:
             if len(parts) == 2 and parts[1].lstrip("*") == self.asset_name:
                 return parts[0].lower()
 
-        raise UpdateError(f"{self.asset_name} missing from checksums asset: {self.checksums_url}")
+        msg = N_("{asset} is missing from the checksums file: {url}")
+        raise translatable_err(UpdateError, msg, asset=self.asset_name, url=self.checksums_url)
 
     def download_update(self, current_exe: Path, on_progress: Callable[[int, int], None] | None = None) -> Path:
         """Downloads the release and puts the new version next to `current_exe`. Returns the executable that
@@ -109,17 +111,19 @@ class Release:
                             on_progress(received, self.asset_size)
 
             if received != self.asset_size:
-                raise UpdateError(f"Unexpected file bytes size: {received} received, {self.asset_size} expected")
+                msg = N_("Unexpected file size: {received} bytes received, {expected} expected")
+                raise translatable_err(UpdateError, msg, received=received, expected=self.asset_size)
             if digest.hexdigest() != expected_hash:
-                raise UpdateError("Hash from downloaded file does not match expected hash")
+                msg = N_("The hash of the downloaded file doesn't match the expected one")
+                raise translatable_err(UpdateError, msg)
         except (httpx2.HTTPError, OSError, UpdateError) as e:
             new_file.unlink(missing_ok=True)
             if isinstance(e, UpdateError):
                 log(f"{e}", logging.DEBUG)
                 raise
-            msg = f"Failed to download app update: {e}"
-            log(msg, logging.DEBUG)
-            raise UpdateError(msg) from e
+            error = translatable_err(UpdateError, N_("Downloading the update failed: {error}"), error=e)
+            log(error, logging.DEBUG)
+            raise error from e
 
         log(f"Update {self.version} downloaded and verified: {new_file}")
         return new_file
@@ -175,7 +179,8 @@ class Updater:
             response.raise_for_status()
             return response.json()
         except (httpx2.HTTPError, ValueError) as e:
-            raise UpdateError(f"Couldn't retrieve available versions: {e}") from e
+            msg = N_("Couldn't retrieve the available versions: {error}")
+            raise translatable_err(UpdateError, msg, error=e) from e
 
     def _candidates(self, data: list[dict[str, Any]], skipped: AppVersion | None = None) -> list[Release]:
         """Releases newer than the running version, at least as stable as the channel allows
@@ -248,7 +253,8 @@ class Updater:
             old_file.unlink(missing_ok=True)  # leftover of a previous update
             current_exe.rename(old_file)
         except OSError as e:
-            raise UpdateError(f"Failed to rename {current_exe.name}: {e}") from e
+            msg = N_("Renaming {file} failed: {error}")
+            raise translatable_err(UpdateError, msg, file=current_exe.name, error=e) from e
 
         try:
             new_exe.rename(current_exe)
@@ -256,10 +262,15 @@ class Updater:
             try:
                 old_file.rename(current_exe)
             except OSError as rollback_err:
-                msg = f"Couldn't install new version ({install_err}) and rollback failed: {rollback_err}"
-                log(msg, logging.ERROR)
-                raise UpdateError(msg) from rollback_err
-            raise UpdateError(f"Couldn't install new version, rolled back to current: {install_err}") from install_err
+                msg = N_(
+                    "Couldn't install the new version ({error}) and going back to the current one failed:"
+                    " {rollback_error}"
+                )
+                error = translatable_err(UpdateError, msg, error=install_err, rollback_error=rollback_err)
+                log(error, logging.ERROR)
+                raise error from rollback_err
+            msg = N_("Couldn't install the new version, the current one was put back: {error}")
+            raise translatable_err(UpdateError, msg, error=install_err) from install_err
 
         log(f"Executable replaced: {new_exe.name} -> {current_exe.name}")
 
@@ -278,22 +289,26 @@ class Updater:
         try:
             Updater.remove_quietly(contents_folder, new_exe)  # leftovers of a failed attempt
             if contents_folder.exists() or new_exe.exists():
-                raise UpdateError(f"Couldn't delete the leftovers of a previous attempt in {current_exe.parent}")
+                msg = N_("Couldn't delete the leftovers of a previous attempt in {folder}")
+                raise translatable_err(UpdateError, msg, folder=current_exe.parent)
 
             with zipfile.ZipFile(zip_file) as archive:
                 zip_entries = [entry for entry in archive.infolist() if entry.filename != root_entry]
                 zip_exe_entry = next((entry for entry in zip_entries if entry.filename == exe_entry), None)
                 if zip_exe_entry is None:
-                    raise UpdateError(f"{exe_entry} missing from {zip_file.name}")
+                    msg = N_("{entry} is missing from {file}")
+                    raise translatable_err(UpdateError, msg, entry=exe_entry, file=zip_file.name)
                 zip_entries.remove(zip_exe_entry)
 
                 for zip_entry in zip_entries:
                     if not zip_entry.filename.startswith(contents_entry):
-                        raise UpdateError(f"Unexpected entry in {zip_file.name}: {zip_entry.filename}")
+                        msg = N_("Unexpected entry in {file}: {entry}")
+                        raise translatable_err(UpdateError, msg, file=zip_file.name, entry=zip_entry.filename)
 
                     target = contents_folder / zip_entry.filename.removeprefix(contents_entry)
                     if not target.resolve().is_relative_to(contents_folder.resolve()):
-                        raise UpdateError(f"Entry leaving its folder in {zip_file.name}: {zip_entry.filename}")
+                        msg = N_("Entry leaving its folder in {file}: {entry}")
+                        raise translatable_err(UpdateError, msg, file=zip_file.name, entry=zip_entry.filename)
 
                     if zip_entry.is_dir():
                         target.mkdir(parents=True, exist_ok=True)
@@ -310,9 +325,9 @@ class Updater:
             if isinstance(e, UpdateError):
                 log(f"{e}", logging.DEBUG)
                 raise
-            msg = f"Failed to extract app update: {e}"
-            log(msg, logging.DEBUG)
-            raise UpdateError(msg) from e
+            error = translatable_err(UpdateError, N_("Extracting the update failed: {error}"), error=e)
+            log(error, logging.DEBUG)
+            raise error from e
 
         log(f"Update {version} extracted: {contents_folder.name}, {new_exe.name}")
         return new_exe
@@ -333,18 +348,21 @@ class Updater:
                 timeout=_STARTUP_CHECK_TIMEOUT,
             )
         except subprocess.TimeoutExpired as e:
-            msg = f"{exe_path.name} didn't end its startup check within {_STARTUP_CHECK_TIMEOUT} seconds"
-            log(msg, logging.DEBUG)
-            raise UpdateStartError(msg) from e
+            msg = N_("{file} didn't pass the startup check within {secs} seconds")
+            error = translatable_err(UpdateStartError, msg, file=exe_path.name, secs=_STARTUP_CHECK_TIMEOUT)
+            log(error, logging.DEBUG)
+            raise error from e
         except OSError as e:
-            msg = f"{exe_path.name} couldn't be started: {e}"
-            log(msg, logging.DEBUG)
-            raise UpdateStartError(msg) from e
+            msg = N_("{file} couldn't be started: {error}")
+            error = translatable_err(UpdateStartError, msg, file=exe_path.name, error=e)
+            log(error, logging.DEBUG)
+            raise error from e
 
         if result.returncode != 0:
-            msg = f"{exe_path.name} failed its startup check with exit code {result.returncode}"
-            log(msg, logging.DEBUG)
-            raise UpdateStartError(msg)
+            msg = N_("{file} failed the startup check with exit code {code}")
+            error = translatable_err(UpdateStartError, msg, file=exe_path.name, code=result.returncode)
+            log(error, logging.DEBUG)
+            raise error
 
         log(f"Startup check passed: {exe_path.name}")
 

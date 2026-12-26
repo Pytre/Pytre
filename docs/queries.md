@@ -78,7 +78,7 @@ DECLARE
 - `DECLARE` must start a line, and the block ends at the first `;`: no `;` may appear inside it, comments included.
 - Each parameter is on its own line, starting with `@` at the very beginning of the line.
 - The name is `@` followed by letters, digits, `_`, `#`, `$` or `@`. A name starting with `@!` is an inlined parameter, see [Inlined parameters](#inlined-parameters).
-- The default value is quoted, or unquoted up to the next comma or space. Dates are written in SQL format: `'2026-01-31'`.
+- The default value is quoted, or unquoted up to the next comma or space. Dates are written in SQL format, `'2026-01-31'`, and decimal numbers with a `.`, `12.5`.
 - The comma between two declarations is only needed for the file to stay valid T-SQL.
 - Everything Pytre needs about the parameter is in the `--` comment of its line: its label, then optional parts separated by `|`. The label and the options can't contain `|`.
 
@@ -92,15 +92,17 @@ The type decides how the value typed by the user is checked and sent to the data
 |---|---|
 | `int` | A whole number |
 | `bit` | `0` or `1` |
-| `date` | A date in the user's date format, or as `ddmmyy`, `ddmmyyyy`, `dd/mm/yy`, `dd/mm/yyyy`, sent as `YYYY-MM-DD` |
+| `date` | A date in the order of the date format of the user's language: day, month, year in French (`31/01/2026`), year, month, day in English (`2026-01-31`). The year may have 2 or 4 digits and the separators may be left out (`310126`, `260131`). Sent as `YYYY-MM-DD` |
 | `datetime` | The same followed by ` HH:MM:SS`, sent as `YYYY-MM-DD HH:MM:SS` |
+| `decimal(p, s)`, `numeric(p, s)` | A number with the decimal separator of the user's language (`12,5` in French, `12.5` in English), `.` being always accepted, without thousands separator. Refused with more than `s` decimals or more than `p - s` digits before the separator. Sent with a `.` |
+| `decimal`, `numeric` without size, `float`, `real`, `money`, `smallmoney` | The same, without size check |
 | `char(n)`, `nchar(n)` | Exactly `n` characters |
 | `varchar(n)`, `nvarchar(n)`, `text`, `ntext` | At most `n` characters, 255 without size or with `max` |
 | any other type | Sent as typed, without check |
 
 Use these type names in PostgreSQL queries too, for instance `int` rather than `integer`: only known types are checked.
 
-An empty value is refused, unless the parameter is optional. An empty optional value is sent as `0` for an `int`, and as a single space otherwise: test it with `@site = ' '`, as in the example.
+An empty value is refused, unless the parameter is optional. An empty optional value is sent as `0` for an `int` or a decimal number, and as a single space otherwise: test it with `@site = ' '`, as in the example.
 
 ### Options
 
@@ -118,7 +120,7 @@ Through a server, the value of a hidden parameter is always computed by the serv
 
 ### Pattern
 
-The third part of the comment is an optional regular expression the value is expected to match, for instance `^[A-Z0-9]+$`. It may contain `|`. A value that doesn't match is only flagged: its field turns orange and a message shows the expected pattern, but the query can still be run. Use allowed values to enforce a value.
+The third part of the comment is an optional regular expression the value is expected to match, for instance `^[A-Z0-9]+$`. It may contain `|`. The pattern is checked against the value as the user types it, in the format of their language: a pattern on a date or a decimal number only fits one language. A value that doesn't match is only flagged: its field turns orange and a message shows the expected pattern, but the query can still be run. Use allowed values to enforce a value.
 
 ### Computed values
 
@@ -179,7 +181,7 @@ As its value becomes part of the SQL, an inlined parameter can only use `list` o
 - The `DECLARE` block and everything before it are left out: only the command after the block is sent.
 - Parameters, except inlined ones, are sent to the database as query parameters, never written into the SQL text. This works the same way for SQL Server and PostgreSQL.
 - In a PostgreSQL query, write `%%` for a `%` character, as in `LIKE 'abc%%'`: the PostgreSQL drivers would read a single `%` as a parameter marker. In a SQL Server query, write a single `%`.
-- Through a server, the client only sends the query identifier and the parameter values: the server reads the query from its own folder and checks the values again. See [Running queries](security.md#running-queries).
+- Through a server, the client only sends the query identifier and the parameter values: the server reads the query from its own folder and checks the values again. See [Running queries](server-security.md#running-queries).
 
 Query files are read as UTF-8, or as Windows-1252 when they aren't valid UTF-8.
 

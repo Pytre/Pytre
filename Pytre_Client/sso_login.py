@@ -8,6 +8,7 @@ from tkinter import Event, messagebox, ttk
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
+from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.remote_http import RemoteInsecureChannelError
 from Pytre_Core.remotes import Remote
 from Pytre_Core.sso import LoopbackListener, SsoLoginCancelled, SsoLoginError, login_via_browser
@@ -39,7 +40,7 @@ class SsoWaitDialog(tk.Toplevel):
     def _setup_ui(self, remote_label: str):
         self.minsize(width=360, height=25)
         self.resizable(False, False)
-        self.title("Connexion SSO")
+        self.title(_("SSO sign-in"))
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -50,10 +51,10 @@ class SsoWaitDialog(tk.Toplevel):
         self._setup_msg_frame(remote_label)
 
     def _setup_msg_frame(self, remote_label: str):
-        msg = f"Connexion à {remote_label}...\nMerci de terminer la connexion dans le navigateur."
+        msg = _("Logging in to {remote}...\nPlease complete the login in the browser.").format(remote=remote_label)
 
         label = ttk.Label(self.msg_frame, text=msg, justify="center", wraplength=340)
-        btn_cancel = ttk.Button(self.msg_frame, text="Annuler", command=self.cancel)
+        btn_cancel = ttk.Button(self.msg_frame, text=_("Cancel"), command=self.cancel)
 
         label.grid(row=0, column=0, pady=(0, 20), sticky="ns")
         btn_cancel.grid(row=1, column=0, sticky="ns")
@@ -101,7 +102,7 @@ def prompt_sso_login(
     try:
         remote.check_channel()  # a code is traded for tokens: the same rule as a password login
     except RemoteInsecureChannelError as e:
-        messagebox.showerror("Connexion SSO", str(e), parent=parent)
+        messagebox.showerror(_("SSO sign-in"), translated_msg(e), parent=parent)
         on_done(False)
         return
 
@@ -117,7 +118,7 @@ def prompt_sso_login(
         except SsoLoginCancelled:
             result_queue.put({"status": "cancelled"})
         except SsoLoginError as e:
-            result_queue.put({"status": "error", "msg": str(e)})
+            result_queue.put({"status": "error", "msg": translated_msg(e)})
 
     def sso_end(result: dict):
         dialog.close()
@@ -133,7 +134,7 @@ def prompt_sso_login(
         elif status == "cancelled":
             on_done(False)
         else:
-            messagebox.showerror("Connexion SSO", result["msg"], parent=parent)
+            messagebox.showerror(_("SSO sign-in"), result["msg"], parent=parent)
             on_done(False)
 
     result_queue: Queue = Queue()

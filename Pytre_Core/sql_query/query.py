@@ -15,7 +15,7 @@ class Query:
         """source can be a Path (it will be read and parsed)
         or an already-built FileParser (reused as-is without disk read)"""
         parser = source if isinstance(source, FileParser) else FileParser(source)
-        self.remote_server: RemoteServer | None = None  # initialisé en direct ou avec deserialize
+        self.remote_server: RemoteServer | None = None  # set afterwards by the caller, or by deserialize()
 
         self.app_ctx: AppContext = app_ctx
         self.user_ctx: UserContext = user_ctx
@@ -42,7 +42,7 @@ class Query:
 
     @property
     def display_format(self) -> DisplayFormat:
-        """Format display parameters are using."""
+        """Format the parameters' display values are written in"""
         return self.parameters.display_format
 
     def _set_hide_level(self) -> int:
@@ -57,38 +57,34 @@ class Query:
         return description
 
     # ------------------------------------------------------------------------------------------
-    # Gestion des paramètres avec SqlParameters
+    # Parameters, handled by SqlParameters
     # ------------------------------------------------------------------------------------------
     def reset_values(self):
         self.parameters.reset_values()
 
     def set_display_values(self, values: dict[str, str]) -> None:
-        """
-        Set display values from a dict with param_id as key and validate them.
-        Raise KeyError if key does not exists and ValueError if value is not valid.
-        """
+        """Set display values from a dict with param_id as key and validate them.
+        Raise KeyError if key doesn't exist and ValueError if value is not valid."""
         self.parameters.set_display_values(values)
 
     def update_values(self, key: str | None = None) -> bool:
-        """
-        If key is none then update all key
-        """
+        """Update the SQL value of the `key` parameter, of every parameter when `key` is None. False if `key` is
+        unknown"""
         return self.parameters.update_values(key)
 
     def values_ok(self, key: str | None = None) -> bool:
-        """
-        If key is none then update all key
-        """
+        """Whether the value of the `key` parameter is valid, of every parameter when `key` is None. False if `key`
+        is unknown"""
         return self.parameters.validate(key)
 
     # ------------------------------------------------------------------------------------------
-    # Construction requête à executer avec SqlCmdBuilder
+    # Command to execute, built by CmdBuilder
     # ------------------------------------------------------------------------------------------
     def get_cmd_for_debug(self) -> str:
         return self.cmd_builder.build_debug_command()
 
     def get_params_for_debug(self, only_inlined: bool = False) -> dict[int, int]:
-        """position et longueur des paramètres après remplacement par leurs valeurs"""
+        """Position and length of the parameters once replaced by their values"""
         return self.cmd_builder.params_pos_for_debug(only_inlined)
 
     def get_exec_config(self, server_id: str = "", file_output: bool = True) -> LocalExecuteCfg | RemoteExecuteCfg:

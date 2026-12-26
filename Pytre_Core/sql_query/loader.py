@@ -4,6 +4,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from Pytre_Core.context import AppContext, UserContext
+from Pytre_Core.i18n import N_, _, make_translatable, translatable_err, translated_msg
 from Pytre_Core.remote_http import RemoteError
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.servers import Server, Servers
@@ -27,26 +28,38 @@ class QuerySource(StrEnum):
     REMOTE = "remote"  # the catalog of a remote server
 
 
-@dataclass(frozen=True)
-class QueryBuildError:
-    """A query that couldn't be built: where it comes from, and why"""
+class QueryBuildError(Exception):
+    """A query that couldn't be built: where it comes from, and why. Collected rather than raised, so that the
+    other queries are still built"""
 
-    src_type: QuerySource
-    src_id: str  # its file name, or the id of its remote
-    cause: str  # e.g. "ValueError, paramètre obligatoire pour @site"
+    def __init__(self, src_type: QuerySource, src_id: str, error: Exception) -> None:
+        if src_type is QuerySource.REMOTE:
+            msgid = N_("Error creating the remote query of '{source}': {type}, {error}")
+        else:
+            msgid = N_("Error creating the query of '{source}': {type}, {error}")
 
-    def __str__(self) -> str:
-        kind = {QuerySource.FILE: "Query", QuerySource.REMOTE: "Query remote"}[self.src_type]
-        return f"Erreur création {kind} pour '{self.src_id}' : {self.cause}"
+        values = {"source": src_id, "type": type(error).__name__, "error": error}
+
+        super().__init__(msgid.format(**values))
+        make_translatable(self, msgid, **values)
+
+        self.src_type = src_type
+        self.src_id = src_id  # its file name, or the id of its remote
+        self.error = error
+
+    @property
+    def cause(self) -> str:
+        """Why it failed, in English: the same for the queries failing for the same reason"""
+        return f"{type(self.error).__name__}, {self.error}"
 
 
 @dataclass(frozen=True)
 class QueriesLoad:
     """Queries loaded from a source and the errors of the loading: the queries that couldn't be built, or the
-    loading itself failing"""
+    loading itself failing. Their text is in English, translated_msg() gives the one to show"""
 
     queries: list[Query]
-    errors: list[str]
+    errors: list[Exception]
 
 
 @dataclass(frozen=True)
@@ -63,36 +76,34 @@ class RemoteQueriesLoad(QueriesLoad):
             return ""
 
         remote_id = self.remote_server.description or self.remote_server.id_on_remote
-        return f"La remote n'a pas réussi à se connecter à {remote_id} :\n{self.remote_error}"
+        error = translated_msg(self.remote_error)
+        return _("The remote couldn't connect to {remote}:\n{error}").format(remote=remote_id, error=error)
 
 
 # ------------------------------------------------------------------------------------------
 # Loading and building of the queries
 # ------------------------------------------------------------------------------------------
-def load_files(folder: Path) -> tuple[list[FileParser], list[str]]:
+def load_files(folder: Path) -> tuple[list[FileParser], list[Exception]]:
     """Parses every .sql file in `folder` into a FileParser.
-    Files failing to parse are ignored and their error are collected instead."""
+    Files failing to parse are ignored and their errors are collected instead."""
 
     if not Path(folder).is_dir():
-        raise ValueError(f"Erreur : le répertoire {Path(folder)} n'a pas été trouvé ou n'est pas accessible !")
+        msg = N_("Error: the folder {folder} wasn't found or isn't accessible!")
+        raise translatable_err(ValueError, msg, folder=Path(folder))
 
     parsers: list[FileParser] = []
-    errors: list[str] = []
+    errors: list[Exception] = []
 
     files = list(Path(folder).glob("*.sql"))
     for file in files:
         try:
             parser = FileParser(Path(file))
-        except ValueError as e:
-            error = f"Erreur chrgmt '{Path(file).name}' : ValueError, {e}"
-            errors.append(error)
-            log(error, level=logging.WARNING)
-            continue
         except Exception as e:
-            error = f"Erreur chrgmt '{Path(file).name}' : {e.__class__.__name__}, {e}"
+            msg = N_("Error loading '{file}': {type}, {error}")
+            error = translatable_err(Exception, msg, file=Path(file).name, type=e.__class__.__name__, error=e)
             errors.append(error)
             log(error, level=logging.WARNING)
-            continue  # si erreur, ne pas bloquer et ignorer la requête
+            continue  # skipped, others are still loaded
 
         parsers.append(parser)
 
@@ -112,8 +123,7 @@ def build_queries_from_parsers(
         try:
             my_query = Query(app_ctx, user_ctx, parser)
         except Exception as e:
-            cause = f"{e.__class__.__name__}, {e}"
-            errors.append(QueryBuildError(src_type=QuerySource.FILE, src_id=parser.filename.name, cause=cause))
+            errors.append(QueryBuildError(src_type=QuerySource.FILE, src_id=parser.filename.name, error=e))
             continue  # skipped, others are still built
 
         queries.append(my_query)
@@ -136,8 +146,7 @@ def build_queries_from_remote(
         try:
             my_query = Query.deserialize(app_ctx, user_ctx, data, remote_server=remote_server)
         except (KeyError, ValueError) as e:
-            cause = f"{e.__class__.__name__}, {e}"
-            errors.append(QueryBuildError(src_type=QuerySource.REMOTE, src_id=remote_server.id_on_remote, cause=cause))
+            errors.append(QueryBuildError(src_type=QuerySource.REMOTE, src_id=remote_server.id_on_remote, error=e))
             continue  # skipped, others are still built
 
         queries.append(my_query)
@@ -154,13 +163,12 @@ def load_local_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path)
         parsers, load_errors = load_files(folder)
         queries, build_errors = build_queries_from_parsers(app_ctx, user_ctx, parsers)
     except Exception as e:
-        return QueriesLoad(queries=[], errors=[str(e)])
+        return QueriesLoad(queries=[], errors=[e])
 
-    build_msgs = [str(error) for error in build_errors]
-    for msg in build_msgs:
-        log(msg, level=logging.WARNING)
+    for error in build_errors:
+        log(error, level=logging.WARNING)
 
-    return QueriesLoad(queries=queries, errors=load_errors + build_msgs)
+    return QueriesLoad(queries=queries, errors=load_errors + build_errors)
 
 
 def load_remote_queries(app_ctx: AppContext, user_ctx: UserContext, remote_server: RemoteServer) -> RemoteQueriesLoad:
@@ -171,14 +179,13 @@ def load_remote_queries(app_ctx: AppContext, user_ctx: UserContext, remote_serve
         remote_server.get_serialized_queries(user_ctx.display_format)
         queries, build_errors = build_queries_from_remote(app_ctx, user_ctx, remote_server)
     except Exception as e:
-        return RemoteQueriesLoad(queries=[], errors=[str(e)], remote_server=remote_server, remote_error=None)
+        return RemoteQueriesLoad(queries=[], errors=[e], remote_server=remote_server, remote_error=None)
 
-    build_msgs = [str(error) for error in build_errors]
-    for msg in build_msgs:
-        log(msg, level=logging.WARNING)
+    for error in build_errors:
+        log(error, level=logging.WARNING)
 
     return RemoteQueriesLoad(
-        queries=queries, errors=build_msgs, remote_server=remote_server, remote_error=remote_server.last_error
+        queries=queries, errors=list(build_errors), remote_server=remote_server, remote_error=remote_server.last_error
     )
 
 
@@ -233,7 +240,8 @@ def orphan_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path) -> 
     """Returns .sql files in `folder` with declared servers no longer existing in app_ctx"""
 
     if not Path(folder).is_dir():
-        raise ValueError(f"Erreur : le répertoire {folder} n'a pas été trouvé ou n'est pas accessible !")
+        msg = N_("Error: the folder {folder} wasn't found or isn't accessible!")
+        raise translatable_err(ValueError, msg, folder=folder)
 
     orphan_files: list[Path] = []
 
@@ -245,10 +253,10 @@ def orphan_queries(app_ctx: AppContext, user_ctx: UserContext, folder: Path) -> 
             query = Query(app_ctx, user_ctx, Path(file))
             if not set(query.servers_id) & set(all_ids):
                 orphan_files.append(Path(file))
-                log(f"Aucun serveur existant pour : {Path(file).name}", logging.WARNING)
+                log(f"No existing server for '{Path(file).name}'", logging.WARNING)
         except Exception as e:
-            error = f"Erreur chrgmt '{Path(file).name}' : {e.__class__.__name__}, {e}"
+            error = f"Error loading '{Path(file).name}': {e.__class__.__name__}, {e}"
             log(error, logging.WARNING)
-            continue  # si erreur, ne pas bloquer et ignorer la requête
+            continue  # skipped, others are still checked
 
     return orphan_files

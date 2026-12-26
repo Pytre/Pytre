@@ -11,7 +11,9 @@ from unittest.mock import Mock
 
 import pytest
 
+import Pytre_Core.i18n as i18n
 from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
+from Pytre_Core.i18n import N_, translatable_err
 
 
 def _fake_tk_call_when_ready(window, queue, callback):
@@ -141,10 +143,31 @@ def test_exception_from_csv_process_fn_shows_error_with_exception_text(showinfo,
 
 
 @pytest.mark.unit
+def test_an_error_of_core_is_shown_translated(monkeypatch, showinfo, showerror):
+    """Its text stays in English for the logs: translated_msg() gives the one shown"""
+    error = translatable_err(ValueError, N_("Missing columns in the file to import: {columns}"), columns="id")
+    monkeypatch.setattr(i18n, "_", lambda text: f"<{text}>")
+
+    cfg = CsvTaskConfig(
+        ui_parent=Mock(),
+        ui_lock_fn=Mock(),
+        ui_unlock_fn=Mock(),
+        overlay_dialog_msg="Chargement...",
+        overlay_dialog_wait_ms=500,
+        csv_process_fn=Mock(side_effect=error),
+        end_msgbox_title="Titre",
+        end_msgbox_msg="Message ok",
+    )
+
+    csv_process_async(cfg)
+
+    _, kwargs = showerror.call_args
+    assert kwargs["message"].endswith("\n<Missing columns in the file to import: id>")
+
+
+@pytest.mark.unit
 def test_result_false_without_exception_still_shows_error(showinfo, showerror):
-    """Documents current behaviour: csv_process_fn returning False (no exception raised)
-    takes the same error branch as a real exception - the message then just shows "None"
-    for the missing error, since `error` stays None in that case."""
+    """csv_process_fn may return False without raising: an error is shown all the same, without any detail"""
     cfg = CsvTaskConfig(
         ui_parent=Mock(),
         ui_lock_fn=Mock(),
@@ -158,8 +181,9 @@ def test_result_false_without_exception_still_shows_error(showinfo, showerror):
 
     csv_process_async(cfg)
 
+    showinfo.assert_not_called()
     _, kwargs = showerror.call_args
-    assert "None" in kwargs["message"]
+    assert kwargs["message"] == "Something went wrong"
 
 
 @pytest.mark.unit

@@ -24,7 +24,7 @@ tags=$(for tag in "${!tag_dates[@]}"; do echo "$tag ${tag_dates[$tag]}"; done | 
 # Without any tag, build the changelog from every commit
 if [ -z "$tags" ]; then
   echo "" >> $CHANGELOG_FILE
-  echo "Version initiale" >> $CHANGELOG_FILE
+  echo "Initial version" >> $CHANGELOG_FILE
   echo "" >> $CHANGELOG_FILE
   git log --pretty=format:"- %s" >> $CHANGELOG_FILE
 else
@@ -49,4 +49,4 @@ else
   done
 fi
 
-echo "Changelog généré dans $CHANGELOG_FILE"
+echo "Changelog generated in $CHANGELOG_FILE"

@@ -12,7 +12,9 @@ from unittest.mock import MagicMock, Mock, patch
 import pymssql
 import pytest
 
+import Pytre_Core.i18n as i18n
 from Pytre_Core.context import AppContext, AppMode
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.remote_http import (
     RemoteExecutionError,
     RemoteHTTPStatusError,
@@ -243,7 +245,7 @@ def test_load_exec_config_remote_sets_remote_and_skips_local_lookup(qe, mock_que
 def test_check_exec_config_raises_if_config_missing(exec_app_ctx, exec_user_ctx):
     qe = QueryExecute(exec_app_ctx, exec_user_ctx)
 
-    with pytest.raises(ValueError, match="manquante"):
+    with pytest.raises(ValueError, match="config missing"):
         qe._check_exec_config()
 
 
@@ -262,7 +264,7 @@ def test_check_exec_config_raises_if_local_server_not_set(qe, base_config):
     qe.config = base_config
     qe.server = None
 
-    with pytest.raises(ValueError, match="serveur"):
+    with pytest.raises(ValueError, match="no server set"):
         qe._check_exec_config()
 
 
@@ -875,16 +877,31 @@ def test_execute_remote_stopped_while_executing_is_reported(qe_with_queue, mock_
     )
 
     assert qe_with_queue.execute() == (-1, None)
-    assert any(m.endswith(" - Exécution interrompue") for m in _messages(qe_with_queue))
+    assert any(m.endswith(" - Execution stopped") for m in _messages(qe_with_queue))
+
+
+@pytest.mark.unit
+def test_execute_remote_error_is_shown_translated(qe_with_queue, mock_query, remote_config, monkeypatch):
+    """Its text stays in English for the logs: the console shows the one translated_msg() gives"""
+    msgid = N_("Execution lost by {remote}: the server restarted, or the job was abandoned")
+    error = translatable_err(RemoteExecutionError, msgid, remote="REMOTE1")
+    mock_query.get_exec_config.return_value = replace(
+        remote_config, remote_server=_FakeRemote(columns=(), rows=[], error=error)
+    )
+    monkeypatch.setattr(i18n, "_", lambda text: f"<{text}>")
+
+    assert qe_with_queue.execute() == (-1, None)
+    expected = " - Remote server error: <Execution lost by REMOTE1: the server restarted, or the job was abandoned>"
+    assert any(m.endswith(expected) for m in _messages(qe_with_queue))
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "error, message",
     [
-        (RemoteStopped("stopped"), "Extraction interrompue"),
-        (RemoteExecutionError("Execution lost by the remote"), "Erreur de la remote : Execution lost by the remote"),
-        (RemoteRequestError("Connection lost"), "Erreur de la remote : Connection lost"),
+        (RemoteStopped("stopped"), "Extraction stopped"),
+        (RemoteExecutionError("Execution lost by the remote"), "Remote error: Execution lost by the remote"),
+        (RemoteRequestError("Connection lost"), "Remote error: Connection lost"),
     ],
     ids=["stopped", "lost", "network"],
 )
@@ -913,5 +930,5 @@ def test_execute_stopped_between_two_rows_removes_the_partial_file_and_logs_noth
 
     assert qe_with_queue.execute() == (-1, None)
     assert not extract_file.exists()
-    assert any(m.endswith(" - Extraction interrompue") for m in _messages(qe_with_queue))
+    assert any(m.endswith(" - Extraction stopped") for m in _messages(qe_with_queue))
     qe_with_queue.user_ctx.user_logs.insert_exec.assert_not_called()

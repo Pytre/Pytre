@@ -1,0 +1,1610 @@
+#, python-brace-format
+msgid "(r: {remote})"
+msgstr ""
+
+msgid "A query is running, start the update again once it has ended."
+msgstr ""
+
+msgid "A type must be chosen!"
+msgstr ""
+
+msgid "About"
+msgstr ""
+
+#, python-brace-format
+msgid "About {app}..."
+msgstr ""
+
+msgid ""
+"Access restored.\n"
+"The application will close, please open it again."
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Add a remote"
+msgstr ""
+
+msgid "Add a user"
+msgstr ""
+
+msgid "Add an attribute..."
+msgstr ""
+
+msgid "Add..."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Adding the administrator failed:\n"
+"{error}"
+msgstr ""
+
+msgid "Admin"
+msgstr ""
+
+msgid "Administration"
+msgstr ""
+
+msgid "All files"
+msgstr ""
+
+msgid "Allow over an unsecure channel"
+msgstr ""
+
+msgid "An execution is running: the language will apply at the next start."
+msgstr ""
+
+msgid "Ask to log in at startup"
+msgstr ""
+
+msgid "Assign"
+msgstr ""
+
+#, python-brace-format
+msgid "Assign groups ({count} user)"
+msgid_plural "Assign groups ({count} users)"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Assign groups..."
+msgstr ""
+
+msgid "Assigning groups"
+msgstr ""
+
+msgid "Attribute to add:"
+msgstr ""
+
+msgid "Auth"
+msgstr ""
+
+msgid "Auth type"
+msgstr ""
+
+msgid "Authentication required"
+msgstr ""
+
+msgid "Automatic update, channel:"
+msgstr ""
+
+#, python-brace-format
+msgid "Back to {query}"
+msgstr ""
+
+msgid "CSV date format"
+msgstr ""
+
+msgid "CSV decimal separator"
+msgstr ""
+
+msgid "CSV encoding"
+msgstr ""
+
+msgid "CSV field separator"
+msgstr ""
+
+msgid "CSV file"
+msgstr ""
+
+msgid "CSV text qualifier"
+msgstr ""
+
+msgid "Cache folder..."
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Changes saved"
+msgstr ""
+
+#, python-brace-format
+msgid "Changing the host, port, instance or type of a server, or whether its certificate is checked, requires its password: missing on line(s) {lines}. Nothing was imported."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Changing the password failed:\n"
+"{error}"
+msgstr ""
+
+msgid "Charset"
+msgstr ""
+
+msgid "Check for updates..."
+msgstr ""
+
+msgid "Checking for updates..."
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Code"
+msgstr ""
+
+#, python-brace-format
+msgid "Confirm the deletion of {count} remote"
+msgid_plural "Confirm the deletion of {count} remotes"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "Confirm the deletion of {count} user"
+msgid_plural "Confirm the deletion of {count} users"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid ""
+"Confirm the deletion of:\n"
+"{url};{port}\n"
+"with login: {username}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Confirm the deletion of:\n"
+"{username}"
+msgstr ""
+
+msgid "Connecting to the database..."
+msgstr ""
+
+msgid "Connecting to the remote..."
+msgstr ""
+
+#, python-brace-format
+msgid "Connection to {remote} lost during the execution: {error}"
+msgstr ""
+
+msgid "Console"
+msgstr ""
+
+msgid "Copy (Ctrl+C)"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't delete the leftovers of a previous attempt in {folder}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't exchange the code for tokens: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't install the new version ({error}) and going back to the current one failed: {rollback_error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't install the new version, the current one was put back: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't reach {remote}: {detail}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't retrieve the available versions: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't retrieve the queries of {server}: {detail}"
+msgstr ""
+
+#, python-brace-format
+msgid "Couldn't retrieve the servers of {remote}: {detail}"
+msgstr ""
+
+msgid "Database"
+msgstr ""
+
+msgid "Database created"
+msgstr ""
+
+msgid "Date"
+msgstr ""
+
+msgid "Days of cache to keep"
+msgstr ""
+
+msgid "Debug"
+msgstr ""
+
+msgid "Debug Cmd"
+msgstr ""
+
+msgid "Debug..."
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Delete an attribute..."
+msgstr ""
+
+msgid "Delete attributes"
+msgstr ""
+
+msgid "Delete..."
+msgstr ""
+
+msgid "Deletion"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+msgid "Display name"
+msgstr ""
+
+msgid "Do you want the passwords to be encrypted?"
+msgstr ""
+
+msgid "Don't ask again"
+msgstr ""
+
+#, python-brace-format
+msgid "Downloading the update failed: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Downloading the version {version}..."
+msgstr ""
+
+msgid "Duration"
+msgstr ""
+
+#, python-brace-format
+msgid "Duration: {duration}"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Edit a remote"
+msgstr ""
+
+msgid "Edit a remote (deployed by your administrator)"
+msgstr ""
+
+msgid "Edit a user"
+msgstr ""
+
+msgid "Edit attributes"
+msgstr ""
+
+msgid "Edit..."
+msgstr ""
+
+msgid "Editing error"
+msgstr ""
+
+msgid "End of execution"
+msgstr ""
+
+#, python-brace-format
+msgid "End: {date}"
+msgstr ""
+
+#, python-brace-format
+msgid "Entry leaving its folder in {file}: {entry}"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Error adding the attribute"
+msgstr ""
+
+msgid "Error copying the file!"
+msgstr ""
+
+#, python-brace-format
+msgid "Error creating the query of '{source}': {type}, {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Error creating the remote query of '{source}': {type}, {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Error loading '{file}': {type}, {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Error loading the execution config: {error}"
+msgstr ""
+
+msgid "Error loading the list"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Error opening: {file}\n"
+"Detail: {error}"
+msgstr ""
+
+msgid "Error reading the minimum versions"
+msgstr ""
+
+#, python-brace-format
+msgid "Error reading the minimum versions: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Error, license unavailable: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Error: the folder {folder} wasn't found or isn't accessible!"
+msgstr ""
+
+msgid "Execute"
+msgstr ""
+
+#, python-brace-format
+msgid "Execution cancelled on {remote}"
+msgstr ""
+
+#, python-brace-format
+msgid "Execution cancelled on {remote}: {detail}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Execution cancelled, unable to connect to the remote:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Execution lost by {remote}: the server restarted, or the job was abandoned"
+msgstr ""
+
+#, python-brace-format
+msgid "Execution on {remote} stopped: it lasted more than {hours} h, the maximum"
+msgstr ""
+
+msgid "Execution stopped"
+msgstr ""
+
+msgid "Execution stopped!"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "Export of the remotes ended"
+msgstr ""
+
+msgid "Export of the servers ended"
+msgstr ""
+
+msgid "Export of the users ended"
+msgstr ""
+
+msgid "Export..."
+msgstr ""
+
+msgid "Exporting the remotes..."
+msgstr ""
+
+msgid "Exporting the servers..."
+msgstr ""
+
+msgid "Exporting the users..."
+msgstr ""
+
+#, python-brace-format
+msgid "Extracted row: {count}"
+msgid_plural "Extracted rows: {count}"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "Extracting the update failed: {error}"
+msgstr ""
+
+msgid "Extraction stopped"
+msgstr ""
+
+msgid "Extractions"
+msgstr ""
+
+#, python-brace-format
+msgid "Failed to save the settings database '{file}', check write access: {error}"
+msgstr ""
+
+msgid "Failed to save the settings database with its new password"
+msgstr ""
+
+msgid ""
+"Failed! The subprocess doesn't seem to be available...\n"
+"The query execution has been cancelled!"
+msgstr ""
+
+msgid "Fetching the rows..."
+msgstr ""
+
+msgid "File to export"
+msgstr ""
+
+msgid "File to import"
+msgstr ""
+
+msgid "Filter:"
+msgstr ""
+
+msgid "Folder"
+msgstr ""
+
+msgid "Folder..."
+msgstr ""
+
+msgid "General settings"
+msgstr ""
+
+msgid "General settings..."
+msgstr ""
+
+msgid "Group to add:"
+msgstr ""
+
+msgid "Groups"
+msgstr ""
+
+msgid "Groups and attributes"
+msgstr ""
+
+msgid "Groups restriction:"
+msgstr ""
+
+msgid "Groups:"
+msgstr ""
+
+msgid "Hash"
+msgstr ""
+
+msgid "Hide"
+msgstr ""
+
+msgid "Host"
+msgstr ""
+
+msgid "Id"
+msgstr ""
+
+msgid "Ignore"
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+msgid "Import of the remotes ended"
+msgstr ""
+
+msgid "Import of the servers ended"
+msgstr ""
+
+msgid "Import of the users ended"
+msgstr ""
+
+msgid "Import..."
+msgstr ""
+
+msgid "Importing the remotes..."
+msgstr ""
+
+msgid "Importing the servers..."
+msgstr ""
+
+msgid "Importing the users..."
+msgstr ""
+
+#, python-brace-format
+msgid "Information of the server not found, id: {server_id}"
+msgstr ""
+
+#, python-brace-format
+msgid "Installing the version {version}..."
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid CSV character: '{value}' must be a single character and not a line break"
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid date format: '{format}'"
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid days of cache to keep: '{days}' must be a whole number"
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid decimal separator: '{separator}' must be a single character"
+msgstr ""
+
+msgid ""
+"Invalid login or password.\n"
+"Correct them to be able to log in:"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Invalid password!\n"
+"{remaining} try left."
+msgid_plural ""
+"Invalid password!\n"
+"{remaining} tries left."
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "Invalid regex for {name}: {pattern}"
+msgstr ""
+
+msgid "Label"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+#, python-brace-format
+msgid "Last run: {date} at {time}"
+msgstr ""
+
+msgid "Later"
+msgstr ""
+
+msgid "List of the orphan queries:"
+msgstr ""
+
+msgid "Loading the queries..."
+msgstr ""
+
+msgid "Loading the remotes..."
+msgstr ""
+
+msgid "Loading the users..."
+msgstr ""
+
+#, python-brace-format
+msgid "Local sign-in to {remote} failed: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Local sign-in to {remote} refused: its address isn't this machine's"
+msgstr ""
+
+#, python-brace-format
+msgid "Local sign-in to {remote} refused: {error}"
+msgstr ""
+
+msgid "Log in"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Logging in to {remote}...\n"
+"Please complete the login in the browser."
+msgstr ""
+
+msgid "Login"
+msgstr ""
+
+msgid "Login Timeout in secs"
+msgstr ""
+
+msgid "Login at startup turned off, can be turned on again in Preferences -> Remotes..."
+msgstr ""
+
+msgid "Login to the remotes"
+msgstr ""
+
+msgid "Login:"
+msgstr ""
+
+msgid "Logs..."
+msgstr ""
+
+msgid "Managed"
+msgstr ""
+
+msgid "Master key"
+msgstr ""
+
+msgid "Master key..."
+msgstr ""
+
+msgid "Max"
+msgstr ""
+
+#, python-brace-format
+msgid "Maximum duration: {duration}"
+msgstr ""
+
+msgid "Messages / Execution window"
+msgstr ""
+
+msgid "Min"
+msgstr ""
+
+#, python-brace-format
+msgid "Minimum duration: {duration}"
+msgstr ""
+
+#, python-brace-format
+msgid "Missing columns in the file to import: {columns}"
+msgstr ""
+
+msgid "Missing folder"
+msgstr ""
+
+msgid "Nb Runs"
+msgstr ""
+
+msgid "New"
+msgstr ""
+
+msgid "New attribute"
+msgstr ""
+
+msgid "New group"
+msgstr ""
+
+msgid "New..."
+msgstr ""
+
+msgid "No"
+msgstr ""
+
+msgid ""
+"No administrator exists!\n"
+"You will be added as the default administrator.\n"
+"Remember to update the password and the users afterwards."
+msgstr ""
+
+msgid "No attribute to add selected!"
+msgstr ""
+
+msgid "No attribute to remove selected!"
+msgstr ""
+
+msgid "No code received from the server"
+msgstr ""
+
+msgid "No data extracted!"
+msgstr ""
+
+msgid "No group to assign selected!"
+msgstr ""
+
+msgid "No group to remove selected!"
+msgstr ""
+
+msgid "No orphan query!"
+msgstr ""
+
+msgid "No parameter to enter for this query"
+msgstr ""
+
+msgid ""
+"No password entered.\n"
+"The application will close."
+msgstr ""
+
+#, python-brace-format
+msgid "No password saved for {remote}, signing in is required"
+msgstr ""
+
+msgid "No query selected!"
+msgstr ""
+
+msgid "No remote could be deleted"
+msgstr ""
+
+msgid "No remote could be deleted:"
+msgstr ""
+
+msgid "No remote, add one: Preferences -> Remotes..."
+msgstr ""
+
+msgid "No size declared for the CHAR variable"
+msgstr ""
+
+msgid "No user could be deleted"
+msgstr ""
+
+msgid "No user could be deleted:"
+msgstr ""
+
+msgid "Num"
+msgstr ""
+
+#, python-brace-format
+msgid "Number of runs: {count}"
+msgstr ""
+
+msgid "OK"
+msgstr ""
+
+msgid "Open"
+msgstr ""
+
+msgid "Open the console..."
+msgstr ""
+
+msgid "Open..."
+msgstr ""
+
+msgid "Opening the folder"
+msgstr ""
+
+msgid "Orphan list"
+msgstr ""
+
+msgid "Parameters"
+msgstr ""
+
+msgid "Parameters input"
+msgstr ""
+
+#, python-brace-format
+msgid "Parameters input for {query}"
+msgstr ""
+
+msgid "Password"
+msgstr ""
+
+msgid "Password:"
+msgstr ""
+
+#, python-brace-format
+msgid "Plain HTTP to {remote} is disabled by your organization: its address must start with https://"
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "Preferences"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Problem reading the information of the minimum versions required:\n"
+"  - Minimum version of the app: {min_app}\n"
+"  - Minimum version of the settings: {min_settings}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Problem while deleting:\n"
+"{error}"
+msgstr ""
+
+msgid "Problem while saving!"
+msgstr ""
+
+msgid "Queries"
+msgstr ""
+
+msgid "Queries folder"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Queries folder not found:\n"
+"{folder}"
+msgstr ""
+
+msgid "Queries reloaded"
+msgstr ""
+
+msgid "Queries view"
+msgstr ""
+
+msgid "Query"
+msgstr ""
+
+msgid "Query Logs folder"
+msgstr ""
+
+msgid "Query execution logs"
+msgstr ""
+
+msgid "Query running..."
+msgstr ""
+
+msgid "Query stopped"
+msgstr ""
+
+msgid "Quit"
+msgstr ""
+
+msgid "Reload"
+msgstr ""
+
+msgid "Reloading"
+msgstr ""
+
+msgid "Remember the size and position"
+msgstr ""
+
+#, python-brace-format
+msgid "Remote error: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Remote saved, but the server refused the sign-in:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Remote server error: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Remote unreachable: {error}"
+msgstr ""
+
+msgid "Remotes"
+msgstr ""
+
+msgid "Remotes list reloaded"
+msgstr ""
+
+msgid "Remotes management"
+msgstr ""
+
+msgid "Remotes..."
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+#, python-brace-format
+msgid "Remove groups ({count} user)"
+msgid_plural "Remove groups ({count} users)"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Remove groups..."
+msgstr ""
+
+msgid "Removing groups"
+msgstr ""
+
+#, python-brace-format
+msgid "Renaming {file} failed: {error}"
+msgstr ""
+
+msgid "Restrict queries to the selected groups"
+msgstr ""
+
+msgid "Rows"
+msgstr ""
+
+#, python-brace-format
+msgid "SQL error: {error}"
+msgstr ""
+
+msgid "SSO linked"
+msgstr ""
+
+msgid "SSO login"
+msgstr ""
+
+msgid "SSO sign-in"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Save as"
+msgstr ""
+
+msgid "Save as..."
+msgstr ""
+
+msgid "Save file as"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Saving '{key}' failed:\n"
+"{error}"
+msgstr ""
+
+msgid "Saving error"
+msgstr ""
+
+#, python-brace-format
+msgid "Saving failed, key '{key}' unknown in PrefEnum"
+msgstr ""
+
+msgid "Saving..."
+msgstr ""
+
+msgid "Select all (Ctrl+A)"
+msgstr ""
+
+msgid "Select the attributes to add:"
+msgstr ""
+
+msgid "Select the attributes to delete:"
+msgstr ""
+
+msgid "Select the groups to assign:"
+msgstr ""
+
+msgid "Select the groups to remove:"
+msgstr ""
+
+msgid "Server"
+msgstr ""
+
+msgid "Server deleted"
+msgstr ""
+
+msgid "Server deletion"
+msgstr ""
+
+msgid "Server update"
+msgstr ""
+
+msgid "Server:"
+msgstr ""
+
+msgid "Servers"
+msgstr ""
+
+msgid "Servers list reloaded"
+msgstr ""
+
+msgid "Servers management"
+msgstr ""
+
+msgid "Servers..."
+msgstr ""
+
+#, python-brace-format
+msgid "Session on {remote} ended during the execution: sign in again and run it again"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Settings update"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
+msgid "Show all"
+msgstr ""
+
+#, python-brace-format
+msgid "Signing in to a non-local remote isn't allowed over plain HTTP: {remote}"
+msgstr ""
+
+#, python-brace-format
+msgid "Signing in to {remote} failed, check the username and password: {detail}"
+msgstr ""
+
+#, python-brace-format
+msgid "Signing in to {remote} failed: {error}"
+msgstr ""
+
+msgid "Skip this version"
+msgstr ""
+
+msgid "Something went wrong"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Something went wrong:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Start: {date}"
+msgstr ""
+
+msgid "State mismatch: the answer didn't come from the sign-in that was started"
+msgstr ""
+
+msgid "Stats"
+msgstr ""
+
+msgid "Stats view"
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+#, python-brace-format
+msgid "System ({language})"
+msgstr ""
+
+msgid "Template"
+msgstr ""
+
+#, python-brace-format
+msgid "The CSV field separator '{delimiter}' and text qualifier '{quotechar}' can't be used together: {error}"
+msgstr ""
+
+msgid "The Id is required!"
+msgstr ""
+
+#, python-brace-format
+msgid "The SSO login '{sso_login}' is already used by '{owner}'"
+msgstr ""
+
+#, python-brace-format
+msgid "The SSO session of {remote} expired, an interactive sign-in is required"
+msgstr ""
+
+msgid "The SSO sign-in failed, contact your administrator."
+msgstr ""
+
+msgid "The SSO sign-in failed."
+msgstr ""
+
+msgid "The SSO sign-in isn't available for now, contact your administrator."
+msgstr ""
+
+msgid "The URL and port must be filled in"
+msgstr ""
+
+msgid "The URL, port and login must be filled in"
+msgstr ""
+
+msgid "The account of the session couldn't be read"
+msgstr ""
+
+msgid ""
+"The copy of the extracted file has been saved.\n"
+"Do you want to open it?"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The download failed:\n"
+"{error}"
+msgstr ""
+
+msgid ""
+"The extracted file has been saved.\n"
+"Do you want to open it or save a copy elsewhere?"
+msgstr ""
+
+msgid "The file doesn't exist"
+msgstr ""
+
+msgid "The file to import can't have both a password and a password_hash column"
+msgstr ""
+
+msgid "The file to import can't have both a password and an encrypted_pwd column"
+msgstr ""
+
+#, python-brace-format
+msgid "The folder doesn't exist: '{folder}'"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The folder of the user's data couldn't be prepared:\n"
+"{error}\n"
+"\n"
+"Your data stays in {folder} for this session. The move will be tried again at the next start: check that no other window of {app} is open and that you can write in these folders."
+msgstr ""
+
+msgid "The group of servers couldn't be found in the settings database"
+msgstr ""
+
+msgid "The group of users couldn't be found in the settings database"
+msgstr ""
+
+msgid "The hash of the downloaded file doesn't match the expected one"
+msgstr ""
+
+msgid ""
+"The hybrid mode is not available. Use a version built with the key of your installation to use it.\n"
+"You can also start the application from a folder without Pytre.db to use it as a pure client."
+msgstr ""
+
+#, python-brace-format
+msgid "The id '{id}' is already used"
+msgstr ""
+
+msgid "The identity provider refused the sign-in."
+msgstr ""
+
+msgid ""
+"The language will apply at the next start.\n"
+"Restart now?"
+msgstr ""
+
+#, python-brace-format
+msgid "The number of values doesn't match the header on line(s) {lines}. Nothing was imported."
+msgstr ""
+
+msgid "The password can't be empty."
+msgstr ""
+
+msgid "The port can't be 0"
+msgstr ""
+
+#, python-brace-format
+msgid "The port must be a whole number: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The remote couldn't connect to {remote}:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "The remote {remote} is unreachable, retrieving its servers failed: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "The remote {remote} is unreachable: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "The remote {server} is unreachable, retrieving its queries failed: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "The remotes file is busy, signing in to {remote} failed: {error}"
+msgstr ""
+
+msgid ""
+"The settings can't be opened!\n"
+"Password:"
+msgstr ""
+
+msgid ""
+"The settings can't be opened.\n"
+"The application will close."
+msgstr ""
+
+msgid "The settings database isn't opened"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The settings.db file used is not up to date:\n"
+"  - Version used: {version}\n"
+"  - Minimum version: {min_version}\n"
+"\n"
+"Please use an up to date settings file"
+msgstr ""
+
+msgid "The sign-in expired, please start again."
+msgstr ""
+
+msgid "The source file doesn't exist"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The update couldn't be installed:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The update has been installed but the restart failed:\n"
+"{error}"
+msgstr ""
+
+msgid "The user must have an id"
+msgstr ""
+
+#, python-brace-format
+msgid "The value of login_timeout must be a number: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "The value of max_concurrency must be at least 1: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "The value of timeout must be a number: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The version {version} fails to start on this computer, the Windows security has probably blocked it. The current version is kept.\n"
+"\n"
+"Detail: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "The version {version} is ready, it will be installed when the application closes."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The version {version} is ready.\n"
+"Restart now to install it?\n"
+"\n"
+"(otherwise, it will be installed when the application closes)"
+msgstr ""
+
+msgid "This remote already exists"
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "Timed out waiting for the sign-in in the browser"
+msgstr ""
+
+msgid "Timeout in secs"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "URL"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Unable to check for updates:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Unable to connect to {remote}\n"
+"Please log in:"
+msgstr ""
+
+#, python-brace-format
+msgid "Unable to detect the encoding of: {file}"
+msgstr ""
+
+msgid "Unable to execute, as long as some parameters are not valid:"
+msgstr ""
+
+msgid "Unable to execute, some parameters are not valid"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Unable to open:\n"
+"{folder}\n"
+"\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Unexpected batch {n} from {remote}"
+msgstr ""
+
+#, python-brace-format
+msgid "Unexpected entry in {file}: {entry}"
+msgstr ""
+
+msgid "Unexpected error"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Unexpected error while saving:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Unexpected error: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Unexpected execution error ({type}):\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Unexpected file size: {received} bytes received, {expected} expected"
+msgstr ""
+
+#, python-brace-format
+msgid "Unexpected response from {remote}"
+msgstr ""
+
+#, python-brace-format
+msgid "Unexpected status {status} from {remote}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Unhandled error:\n"
+"{error}"
+msgstr ""
+
+#, python-brace-format
+msgid "Unknown encoding: '{encoding}'"
+msgstr ""
+
+msgid "Update"
+msgstr ""
+
+msgid "Update now"
+msgstr ""
+
+msgid "Updates managed by your organization"
+msgstr ""
+
+msgid "User settings"
+msgstr ""
+
+msgid "User settings..."
+msgstr ""
+
+msgid "Users"
+msgstr ""
+
+msgid "Users list reloaded"
+msgstr ""
+
+msgid "Users management"
+msgstr ""
+
+msgid "Users..."
+msgstr ""
+
+msgid "Version of settings.db"
+msgstr ""
+
+msgid "Version of the settings"
+msgstr ""
+
+#, python-brace-format
+msgid "Version of {app}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Version {version} available.\n"
+"Version used: {current}"
+msgstr ""
+
+#, python-brace-format
+msgid "Version: {version}"
+msgstr ""
+
+msgid "Waiting for a new subprocess to be created..."
+msgstr ""
+
+msgid "Warning"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Warning '{key}':\n"
+"{warning}\n"
+"\n"
+"Continue?"
+msgstr ""
+
+msgid "Writing done"
+msgstr ""
+
+#, python-brace-format
+msgid "Writing refused for: {file}"
+msgstr ""
+
+#, python-brace-format
+msgid "Writing row: {count}..."
+msgstr ""
+
+msgid "Writing the last rows..."
+msgstr ""
+
+#, python-brace-format
+msgid "Wrong value, {value} can only be 0 or 1"
+msgstr ""
+
+msgid "Yes"
+msgstr ""
+
+#, python-brace-format
+msgid "You already use the latest version available ({version})."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"You are not in the list of the authorized users!\n"
+"Identification:\n"
+"- User: {username}"
+msgstr ""
+
+#, python-brace-format
+msgid "You can close this window and return to {app}."
+msgstr ""
+
+msgid "You must select at least 1 user to use this function"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Your version of {app} is not up to date:\n"
+"  - Version used: {version}\n"
+"  - Minimum version: {min_version}\n"
+"\n"
+"Please use an up to date version"
+msgstr ""
+
+#, python-brace-format
+msgid "couldn't decode the file with {encodings}"
+msgstr ""
+
+#, python-brace-format
+msgid "required parameter for {name}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"{app} couldn't be restarted automatically:\n"
+"{error}\n"
+"\n"
+"Please start the application again yourself."
+msgstr ""
+
+#, python-brace-format
+msgid "{asset} is missing from the checksums file: {url}"
+msgstr ""
+
+#, python-brace-format
+msgid "{attribute} already exists."
+msgstr ""
+
+#, python-brace-format
+msgid "{attribute} is reserved internally."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"{count} remote asks for a login:\n"
+"{names}"
+msgid_plural ""
+"{count} remotes ask for a login:\n"
+"{names}"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{count} remote has been deleted"
+msgid_plural "{count} remotes have been deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{count} user has been deleted"
+msgid_plural "{count} users have been deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{deleted} and {count} couldn't be:"
+msgid_plural "{deleted} and {count} couldn't be:"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{description}:"
+msgstr ""
+
+#, python-brace-format
+msgid "{description}: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "{description}: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "{description}: {value} doesn't match the expected format: {pattern}"
+msgstr ""
+
+#, python-brace-format
+msgid "{entry} is missing from {file}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"{exe} can't be replaced in its folder.\n"
+"Open the download page to install the update by hand?"
+msgstr ""
+
+#, python-brace-format
+msgid "{file} couldn't be started: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid "{file} didn't pass the startup check within {secs} seconds"
+msgstr ""
+
+#, python-brace-format
+msgid "{file} failed the startup check with exit code {code}"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is not parameterized. Only {controls} controls can be used."
+msgstr ""
+
+#, python-brace-format
+msgid "{remote} is deployed by your administrator and can't be deleted"
+msgstr ""
+
+#, python-brace-format
+msgid "{remote} requires HTTPS: its address must start with https://"
+msgstr ""
+
+#, python-brace-format
+msgid "{title} {percent}%"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} doesn't have the right size ({size})"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} has more characters than allowed (max: {max})"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} has too many decimals ({max} at most)"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} has too many digits before the decimal separator ({max} at most)"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} is not a valid date (e.g. {example})"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} is not a valid decimal number"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} is not a valid integer"
+msgstr ""
+
+#, python-brace-format
+msgid "{value} is not one of the authorized values: {values}"
+msgstr ""
+

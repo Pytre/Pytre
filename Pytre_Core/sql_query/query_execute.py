@@ -7,6 +7,7 @@ from typing import Any
 
 from Pytre_Core import logs_user, users
 from Pytre_Core.context import AppContext, UserContext
+from Pytre_Core.i18n import _, ngettext, translated_msg
 from Pytre_Core.remote_http import RemoteError, RemoteRequestError, RemoteStopped
 from Pytre_Core.remote_job import RemoteCursor
 from Pytre_Core.remotes import RemoteServer
@@ -58,7 +59,7 @@ class QueryExecute:
         try:
             self.server = self.app_ctx.servers.servers_dict[server_id]
         except KeyError:
-            error_msg = f"Infos du serveur non trouvé, id : {server_id}"
+            error_msg = _("Information of the server not found, id: {server_id}").format(server_id=server_id)
             self._broadcast(self._time_log() + f" - {error_msg}")
             return None
 
@@ -69,35 +70,35 @@ class QueryExecute:
         Raises a FileExistsError or ValueError if something is wrong."""
         # validate that a config exists
         if self.config is None:
-            raise ValueError("Config d'execution manquante")
+            raise ValueError("Execution config missing")
 
         # validate the extraction file
         if self.config.extract_file != Path() and self.config.extract_file.exists():
-            raise FileExistsError(f"Le fichier {self.config.extract_file} existe déjà.")
+            raise FileExistsError(f"The file {self.config.extract_file} already exists")
 
         # validation checks for a RemoteServer
         if isinstance(self.config, RemoteExecuteCfg):
             if self.remote is None:
-                raise ValueError("Config d'execution remote mais pas de serveur remote initialisée.")
+                raise ValueError("Remote execution config, but no remote server set")
             if self.config.template_hash == "":
-                raise ValueError("Config d'execution remote incomplète : template_hash manquant.")
+                raise ValueError("Remote execution config incomplete: template_hash missing")
         # validation checks for a LocalServer
         else:
             if self.server is None:
-                raise ValueError("Config d'execution local mais pas de serveur initialisé.")
+                raise ValueError("Local execution config, but no server set")
             if self.config.cmd_template == "":
-                raise ValueError("Config d'execution local incomplète : cmd_template manquant.")
+                raise ValueError("Local execution config incomplete: cmd_template missing")
 
     def _broadcast_operational_error(self, err: ServerConnectionError):
         """Broadcasts an operational error"""
-        err_msg = "=" * 50 + "\n" + str(err)
+        err_msg = "=" * 50 + "\n" + translated_msg(err)
         if err_msg[-1] != "\n":
             err_msg += "\n"
         err_msg += "=" * 50
         self._broadcast(err_msg)
 
     # ------------------------------------------------------------------------------------------
-    # Execution functions : executions are dispatched to _execute_local / _execute_remote
+    # Execution functions: executions are dispatched to _execute_local / _execute_remote
     # then both converge on _extract_records then _execute_log_results() on successful extraction
     # ------------------------------------------------------------------------------------------
     def execute(self, server_id: str = "", file_output: bool = True) -> tuple[int, Path | list[list[str]] | None]:
@@ -112,8 +113,7 @@ class QueryExecute:
         # Update query parameters to current values
         self.query.update_values()
         if not self.query.values_ok():
-            err_msg = "\nImpossible d'executer des paramètres sont invalides"
-            self._broadcast(err_msg)
+            self._broadcast("\n" + _("Unable to execute, some parameters are not valid"))
             return (-1, None)
 
         # Load and check execution config
@@ -121,8 +121,7 @@ class QueryExecute:
             self._load_exec_config(server_id, file_output)
             self._check_exec_config()
         except Exception as e:
-            err_msg = f"\nErreur chargement config d'execution : {e}"
-            self._broadcast(err_msg)
+            self._broadcast("\n" + _("Error loading the execution config: {error}").format(error=translated_msg(e)))
             return (-1, None)
 
         # Start query execution
@@ -134,7 +133,7 @@ class QueryExecute:
             self._broadcast_operational_error(err)
             return (-1, None)
         except Exception as err:
-            self._broadcast(f"Erreur inattendue : {err}")
+            self._broadcast(_("Unexpected error: {error}").format(error=translated_msg(err)))
             return (-1, None)
 
     def _execute_dispatch(self, start_date: datetime) -> tuple[int, Path | list[list[str]] | None]:
@@ -159,10 +158,10 @@ class QueryExecute:
         assert isinstance(self.config, LocalExecuteCfg)
         cfg: LocalExecuteCfg = self.config
 
-        self._broadcast(start_date.strftime(self.print_date_format) + " - Connexion à la base de données...")
+        self._broadcast(start_date.strftime(self.print_date_format) + " - " + _("Connecting to the database..."))
         self.cannot_stop.set()
         with get_connection(self.server) as conn, conn.cursor() as cursor:
-            self._broadcast(self._time_log() + " - Requête en cours d'execution...")
+            self._broadcast(self._time_log() + " - " + _("Query running..."))
             self.queue.put((ExecResultMsg.START_TIMER, ""))
             try:
                 # execute query
@@ -172,11 +171,13 @@ class QueryExecute:
                 # extract records
                 return self._extract_records(cursor, start_date)
             except DriverErrors.ProgrammingError as err:
-                self._broadcast(self._time_log() + f" - Erreur SQL : {err!s}")
+                self._broadcast(self._time_log() + " - " + _("SQL error: {error}").format(error=translated_msg(err)))
                 return (-1, None)
             except DriverErrors.Error as err:
-                error_type = type(err).__name__
-                self._broadcast(self._time_log() + f" - Erreur d'execution inattendue ({error_type}) :\n{err!s}")
+                msg = _("Unexpected execution error ({type}):\n{error}").format(
+                    type=type(err).__name__, error=translated_msg(err)
+                )
+                self._broadcast(self._time_log() + " - " + msg)
                 return (-1, None)
 
     def _execute_remote(self, start_date: datetime) -> tuple[int, Path | list[list[str]] | None]:
@@ -190,8 +191,8 @@ class QueryExecute:
         assert isinstance(self.config, RemoteExecuteCfg)
         cfg: RemoteExecuteCfg = self.config
 
-        self._broadcast(start_date.strftime(self.print_date_format) + " - Connexion à la remote...")
-        self._broadcast(self._time_log() + " - Requête en cours d'execution...")
+        self._broadcast(start_date.strftime(self.print_date_format) + " - " + _("Connecting to the remote..."))
+        self._broadcast(self._time_log() + " - " + _("Query running..."))
         self.queue.put((ExecResultMsg.START_TIMER, ""))
         try:
             # execute query, a stop is looked for while waiting for execution on the remote
@@ -206,13 +207,15 @@ class QueryExecute:
                 # extract records
                 return self._extract_records(cursor, start_date)
         except RemoteStopped:
-            self._broadcast(self._time_log() + " - Exécution interrompue")
+            self._broadcast(self._time_log() + " - " + _("Execution stopped"))
             return (-1, None)
         except RemoteRequestError as e:
-            self._broadcast(self._time_log() + f" - Remote injoignable : {e}")
+            msg = _("Remote unreachable: {error}").format(error=translated_msg(e))
+            self._broadcast(self._time_log() + " - " + msg)
             return (-1, None)
         except RemoteError as e:
-            self._broadcast(self._time_log() + f" - Erreur du serveur remote : {e}")
+            msg = _("Remote server error: {error}").format(error=translated_msg(e))
+            self._broadcast(self._time_log() + " - " + msg)
             return (-1, None)
 
     def _execute_log_results(self, starting_date: datetime, ending_date: datetime, rows_count: int):
@@ -245,18 +248,20 @@ class QueryExecute:
             self.queue.put((ExecResultMsg.CENTRAL_LOG, log_infos))
 
         # notify end result
-        elapsed_time = (ending_date - starting_date).total_seconds()
-        self._broadcast(
-            "=" * 50
-            + f"\nLigne(s) extraite(s) : {rows_count:,}".replace(",", " ")
-            + f"\nDébut : {starting_date.strftime(self.print_date_format)}"
-            + f"\nFin : {ending_date.strftime(self.print_date_format)}"
-            + f"\nDurée : {int(elapsed_time) // 60:02d}:{int(elapsed_time) % 60:02d}"
-            + f"\n{'=' * 50}"
-        )
+        elapsed_time = int((ending_date - starting_date).total_seconds())
+        count = f"{rows_count:,}".replace(",", " ")
+        summary = [
+            "=" * 50,
+            ngettext("Extracted row: {count}", "Extracted rows: {count}", rows_count).format(count=count),
+            _("Start: {date}").format(date=starting_date.strftime(self.print_date_format)),
+            _("End: {date}").format(date=ending_date.strftime(self.print_date_format)),
+            _("Duration: {duration}").format(duration=f"{elapsed_time // 60:02d}:{elapsed_time % 60:02d}"),
+            "=" * 50,
+        ]
+        self._broadcast("\n".join(summary))
 
     # ------------------------------------------------------------------------------------------
-    # Extraction functions : _extract_records dispatches to _extract_to_list / _extract_to_file
+    # Extraction functions: _extract_records dispatches to _extract_to_list / _extract_to_file
     # which convert each row via _convert_sql_record
     # ------------------------------------------------------------------------------------------
     def _extract_records(self, cursor: Cursor, start_date: datetime) -> tuple[int, Path | list[list[str]] | None]:
@@ -273,7 +278,7 @@ class QueryExecute:
 
         # else extract rows to a file
         try:
-            self._broadcast(self._time_log() + " - Début récupération des lignes...")
+            self._broadcast(self._time_log() + " - " + _("Fetching the rows..."))
             rows_count, execute_output = self._extract_to_file(cursor)
             if execute_output is None:
                 raise InterruptedError()
@@ -281,18 +286,18 @@ class QueryExecute:
             self._execute_log_results(start_date, ending_date, rows_count)
             return rows_count, execute_output
         except InterruptedError, RemoteStopped:
-            self._broadcast(self._time_log() + " - Extraction interrompue")
+            self._broadcast(self._time_log() + " - " + _("Extraction stopped"))
         except RemoteError as e:
-            self._broadcast(self._time_log() + f" - Erreur de la remote : {e}")
+            self._broadcast(self._time_log() + " - " + _("Remote error: {error}").format(error=translated_msg(e)))
         except PermissionError:
-            self._broadcast(self._time_log() + f" - Ecriture refusée pour : {self.config.extract_file}")
+            msg = _("Writing refused for: {file}").format(file=self.config.extract_file)
+            self._broadcast(self._time_log() + " - " + msg)
         except (FileNotFoundError, OSError) as e:
             error_msg = str(e).split("]")[1].strip() if "]" in str(e) else str(e)
-            self._broadcast(
-                self._time_log()
-                + f" - Erreur ouverture de : {self.config.extract_file.name}\n"
-                + f"Détail : {error_msg}"
+            msg = _("Error opening: {file}\nDetail: {error}").format(
+                file=self.config.extract_file.name, error=error_msg
             )
+            self._broadcast(self._time_log() + " - " + msg)
 
         # if complete write failed then remove partial file
         if self.config.extract_file != Path():
@@ -357,17 +362,18 @@ class QueryExecute:
 
                 # flush buffer if full
                 if (row_num + 1) % buffer_max_size == 0:
-                    self._broadcast(self._time_log() + f" - Ecriture ligne : {row_num + 1:,}...".replace(",", " "))
+                    count = f"{row_num + 1:,}".replace(",", " ")
+                    self._broadcast(self._time_log() + " - " + _("Writing row: {count}...").format(count=count))
                     csv_writer.writerows(buffer)
                     buffer.clear()
 
             # write remaining buffer if not empty and not only the header
             if buffer and row_num != -1:
-                self._broadcast(self._time_log() + " - Ecriture des dernières lignes...")
+                self._broadcast(self._time_log() + " - " + _("Writing the last rows..."))
                 csv_writer.writerows(buffer)
                 buffer.clear()
 
-        self._broadcast(self._time_log() + " - Ecriture finie")
+        self._broadcast(self._time_log() + " - " + _("Writing done"))
 
         if row_num == -1:
             self.config.extract_file.unlink(missing_ok=True)

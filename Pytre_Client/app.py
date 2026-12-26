@@ -29,7 +29,7 @@ from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
-from Pytre_Client.ui_utils import show_msg_alone
+from Pytre_Client.ui_utils import menu_last_entry_idx, show_msg_alone
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Client.ui_window_state import RememberedWindow
 from Pytre_Core import i18n, utils
@@ -37,7 +37,7 @@ from Pytre_Core.about import APP_NAME, AppImage, AppVersion
 from Pytre_Core.app_folders import UserFolderError, get_cache_folder, get_config_folder, prepare_user_folders
 from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
 from Pytre_Core.credentials import secret_key_available
-from Pytre_Core.i18n import Language
+from Pytre_Core.i18n import Language, _, ngettext, translated_msg
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.old_files import delete_files, list_old_files
 from Pytre_Core.remote_http import RemoteAuthError, RemoteSsoRequiredError
@@ -87,7 +87,7 @@ class App(tk.Toplevel):
 
         self.setup_app_identity()
         self.check_database_access()
-        self.ensure_admin_exists()  # on hybrid mode create an admin if none exists
+        self.ensure_admin_exists()  # in hybrid mode, create an admin if none exists
 
         self.query_exec: QueryExecution = QueryExecution(
             parent=self,
@@ -131,7 +131,7 @@ class App(tk.Toplevel):
         """Handles and exposes an error no callback handled."""
         details = "".join(traceback.format_exception(exc_type, exc, tb))
         log(f"Unhandled error in a callback:\n{details}", logging.ERROR)
-        messagebox.showerror(title="Erreur inattendue", message=str(exc))
+        messagebox.showerror(title=_("Unexpected error"), message=translated_msg(exc))
 
     def check_database_access(self, max_attempts=5) -> None:
         if not self.app_ctx.acts_as_server:
@@ -142,40 +142,41 @@ class App(tk.Toplevel):
             return
 
         remaining = max_attempts
-        title = "Mot de passe"
-        for _ in range(max_attempts):
-            pwd = InputDialog.ask(title, "Accès aux paramètres impossible !\nMot de passe :", is_pwd=True)
+        title = _("Password")
+        for _attempt in range(max_attempts):
+            pwd = InputDialog.ask(title, _("The settings can't be opened!\nPassword:"), is_pwd=True)
 
-            # si aucun mot de passe saisi, on quitte
+            # if no password entered: quit
             if not pwd:
-                messagebox.showerror(title, "Aucun mot de passe saisie.\nFermeture de l'application.")
+                messagebox.showerror(title, _("No password entered.\nThe application will close."))
                 break
-            # si réussite ouverture de la base, on sort
+            # on database opened: done
             if kee.pwd_try(pwd):
-                messagebox.showinfo(title, "Accès restauré.\nL'application va fermer, merci de la réouvrir.")
+                messagebox.showinfo(title, _("Access restored.\nThe application will close, please open it again."))
                 break
 
-            # si échéc l'utilisateur peut réessayer jusqu'à épuisement des essais
+            # on failure, the user can try again until no attempt is left
             remaining -= 1
-            msg_singular = "Mot de passe invalide !\n1 essai restant."
-            msg_plural = f"Mot de passe invalide !\n{remaining} essais restants."
             if remaining > 0:
-                msg = msg_singular if remaining == 1 else msg_plural
+                msg = ngettext(
+                    "Invalid password!\n{remaining} try left.", "Invalid password!\n{remaining} tries left.", remaining
+                ).format(remaining=remaining)
                 messagebox.showerror(title=title, message=msg)
             else:
-                messagebox.showerror(title, "Ouverture impossible des paramètres.\nFermeture de l'application.")
+                messagebox.showerror(title, _("The settings can't be opened.\nThe application will close."))
 
         self.app_exit()
         raise SystemExit
 
     def ensure_admin_exists(self) -> None:
         if self.app_ctx.acts_as_server and not self.app_ctx.users.users_admin_exists():
-            msg = (
-                "Aucun administrateur n'existe !\n"
-                + "Vous allez être ajouté en tant qu'administrateur par défaut.\n"
-                + "Pensez à mettre à jour le mot de passe et les utilisateurs après."
+            title = _("Database created")
+            msg = _(
+                "No administrator exists!\n"
+                "You will be added as the default administrator.\n"
+                "Remember to update the password and the users afterwards."
             )
-            messagebox.showinfo(title="Base créée", message=msg)
+            messagebox.showinfo(title=title, message=msg)
 
             self.user_ctx.user.admin = True
 
@@ -183,15 +184,16 @@ class App(tk.Toplevel):
                 self.user_ctx.user.save()
             except OSError as e:
                 self.user_ctx.user.admin = False
-                messagebox.showerror(title="Base créée", message=f"Echec de l'ajout de l'administrateur :\n{e}")
+                msg = _("Adding the administrator failed:\n{error}").format(error=translated_msg(e))
+                messagebox.showerror(title=title, message=msg)
 
     def check_user_access(self) -> None:
         if not self.user_ctx.user.is_authorized:
             messagebox.showerror(
-                "Erreur",
-                "Vous n'êtes pas dans liste des utilisateurs autorisées !"
-                + "\nDonnées d'identification :"
-                + f"\n- User : {self.user_ctx.user.username}",
+                _("Error"),
+                _("You are not in the list of the authorized users!\nIdentification:\n- User: {username}").format(
+                    username=self.user_ctx.user.username
+                ),
                 parent=self,
             )
             self.app_exit()
@@ -204,8 +206,8 @@ class App(tk.Toplevel):
         queries_folder = Path(self.app_ctx.settings.queries_folder)
         if not queries_folder.is_dir():
             messagebox.showerror(
-                "Répertoire inexistant",
-                f"Répertoire des requêtes non trouvée :\n{queries_folder}",
+                _("Missing folder"),
+                _("Queries folder not found:\n{folder}").format(folder=queries_folder),
                 parent=self,
             )
             if not self.user_ctx.user.admin:
@@ -213,52 +215,59 @@ class App(tk.Toplevel):
                 raise SystemExit
             return
 
-        # récupération version minimum exigée pour l'application et les settings
+        # retrieve the minimum versions required for the application and the settings
         try:
             min_app, min_settings, retrieve_failed = self.app_ctx.settings.get_min_version(queries_folder)
         except ValueError as e:
-            messagebox.showerror("Erreur", f"Erreur récupération versions mini : {e}", parent=self)
+            msg = _("Error reading the minimum versions: {error}").format(error=translated_msg(e))
+            messagebox.showerror(_("Error"), msg, parent=self)
             if not self.user_ctx.user.admin:
                 self.app_exit()
                 raise SystemExit from None
             return
 
-        # vérification version settings
+        # check the settings version
         if not self.app_ctx.settings.ctrl_version(self.app_ctx.settings.settings_version, min_settings):
             messagebox.showerror(
-                "Version settings.db",
-                "Le fichier settings.db utilisé n'est pas à jour :"
-                f"\n  - Version utilisée : {self.app_ctx.settings.settings_version}"
-                f"\n  - Version mini : {min_settings}"
-                "\n\nMerci d'utiliser le fichier des settings à jour",
+                _("Version of settings.db"),
+                _(
+                    "The settings.db file used is not up to date:"
+                    "\n  - Version used: {version}"
+                    "\n  - Minimum version: {min_version}"
+                    "\n\nPlease use an up to date settings file"
+                ).format(version=self.app_ctx.settings.settings_version, min_version=min_settings),
                 parent=self,
             )
             if not self.user_ctx.user.admin:
                 self.app_exit()
                 raise SystemExit
 
-        # vérification version application
+        # check the application version
         current_version = AppVersion.current()
         if not self.app_ctx.settings.ctrl_version(current_version.base_version, min_app):
             messagebox.showerror(
-                f"Version {APP_NAME}",
-                f"Votre version de {APP_NAME} n'est pas à jour :"
-                f"\n  - Version utilisée : {current_version.base_version}"
-                f"\n  - Version mini : {min_app}"
-                "\n\nMerci d'utiliser une version à jour",
+                _("Version of {app}").format(app=APP_NAME),
+                _(
+                    "Your version of {app} is not up to date:"
+                    "\n  - Version used: {version}"
+                    "\n  - Minimum version: {min_version}"
+                    "\n\nPlease use an up to date version"
+                ).format(app=APP_NAME, version=current_version.base_version, min_version=min_app),
                 parent=self,
             )
             if not self.user_ctx.user.admin:
                 self.app_exit()
                 raise SystemExit
 
-        # alerter si version mini requises mais non trouvées
+        # warn when the minimum versions are required but couldn't be retrieved
         if retrieve_failed:
             messagebox.showerror(
-                "Erreur récupération versions mini",
-                "Problème lors de la récupération des infos de version mini requises :"
-                f"\n  - Version mini app : {min_app}"
-                f"\n  - Version mini paramètres : {min_settings}",
+                _("Error reading the minimum versions"),
+                _(
+                    "Problem reading the information of the minimum versions required:"
+                    "\n  - Minimum version of the app: {min_app}"
+                    "\n  - Minimum version of the settings: {min_settings}"
+                ).format(min_app=min_app, min_settings=min_settings),
                 parent=self,
             )
 
@@ -324,63 +333,67 @@ class App(tk.Toplevel):
 
         # query menu
         self.menu_query = tk.Menu(menubar, tearoff=False)
-        self.menu_query.add_command(label="Executer", state="disabled", command=self.execute_query)
+        self.menu_query.add_command(label=_("Execute"), state="disabled", command=self.execute_query)
+        self.menu_execute_idx = menu_last_entry_idx(self.menu_query)
         self.menu_query.add_command(
-            label="Recharger", command=lambda: self.refresh_queries(reload_servers=True, reload_remotes=True)
+            label=_("Reload"), command=lambda: self.refresh_queries(reload_servers=True, reload_remotes=True)
         )
+        self.menu_reload_idx = menu_last_entry_idx(self.menu_query)
         self.menu_query.add_separator()
-        self.menu_query.add_command(label="Journal...", command=lambda: self.open_logs(True))
-        self.menu_query.add_command(label="Debug...", state="disabled", command=self.debug_query)
+        self.menu_query.add_command(label=_("Logs..."), command=lambda: self.open_logs(True))
+        self.menu_query.add_command(label=_("Debug..."), state="disabled", command=self.debug_query)
+        self.menu_debug_idx = menu_last_entry_idx(self.menu_query)
         self.menu_query.add_separator()
         self.menu_query.add_command(
-            label="Dossier cache...",
+            label=_("Cache folder..."),
             command=lambda: self.open_folder(get_cache_folder()),
         )
         self.menu_query.add_separator()
-        self.menu_query.add_command(label="Quitter", command=self.app_exit)
-        menubar.add_cascade(label="Requêtes", menu=self.menu_query)
+        self.menu_query.add_command(label=_("Quit"), command=self.app_exit)
+        menubar.add_cascade(label=_("Queries"), menu=self.menu_query)
 
         # user settings menu
         menu_prefs = tk.Menu(menubar, tearoff=False)
-        menu_prefs.add_command(label="Remotes...", command=self.manage_remotes)
-        menu_prefs.add_command(label="Paramètres utilisateur...", command=self.manage_user_prefs)
+        menu_prefs.add_command(label=_("Remotes..."), command=self.manage_remotes)
+        menu_prefs.add_command(label=_("User settings..."), command=self.manage_user_prefs)
         menu_prefs.add_separator()
         self.remember_window_var = tk.BooleanVar(value=self.remembered_window.enabled)
         menu_prefs.add_checkbutton(
-            label="Mémoriser la taille et la position",
+            label=_("Remember the size and position"),
             variable=self.remember_window_var,
             command=self.toggle_remember_window,
         )
-        menubar.add_cascade(label="Préférences", menu=menu_prefs)
+        menubar.add_cascade(label=_("Preferences"), menu=menu_prefs)
 
         # admin menu
         menu_admin = None
         if self.app_ctx.acts_as_server and self.user_ctx.user.admin:
             menu_admin = tk.Menu(menubar, tearoff=False)
-            menu_admin.add_command(label="Utilisateurs...", command=self.manage_users)
-            menu_admin.add_command(label="Serveurs...", command=self.manage_servers)
+            menu_admin.add_command(label=_("Users..."), command=self.manage_users)
+            menu_admin.add_command(label=_("Servers..."), command=self.manage_servers)
             menu_admin.add_separator()
-            menu_admin.add_command(label="Paramètres généraux...", command=self.manage_settings)
-            menu_admin.add_command(label="Paramètres, mot de passe...", command=self.manage_password)
+            menu_admin.add_command(label=_("General settings..."), command=self.manage_settings)
+            menu_admin.add_command(label=_("Master key..."), command=self.manage_password)
             menu_admin.add_separator()
 
             self.menu_admin_queries = tk.Menu(menubar, tearoff=False)
             self.menu_admin_queries.add_command(
-                label="Dossier...",
+                label=_("Folder..."),
                 command=lambda: self.open_folder(self.app_ctx.settings.queries_folder),
             )
-            self.menu_admin_queries.add_command(label="Liste orphelines", command=self.orphan_queries)
+            self.menu_admin_queries.add_command(label=_("Orphan list"), command=self.orphan_queries)
+            self.menu_orphans_idx = menu_last_entry_idx(self.menu_admin_queries)
 
-            menubar.add_cascade(label="Administration", menu=menu_admin)
-            menu_admin.add_cascade(label="Requêtes", menu=self.menu_admin_queries)
+            menubar.add_cascade(label=_("Administration"), menu=menu_admin)
+            menu_admin.add_cascade(label=_("Queries"), menu=self.menu_admin_queries)
 
         # about menu
         menu_about = tk.Menu(menubar, tearoff=False)
-        menu_about.add_command(label="Ouvrir la console...", command=self.console)
+        menu_about.add_command(label=_("Open the console..."), command=self.console)
         menu_about.add_separator()
         if self.app_updater.can_update:
-            menu_about.add_command(label="Recherche de mise à jour...", command=self.app_updater.check_manually)
-        menu_about.add_command(label=f"À propos de {APP_NAME}...", command=self.about_info)
+            menu_about.add_command(label=_("Check for updates..."), command=self.app_updater.check_manually)
+        menu_about.add_command(label=_("About {app}...").format(app=APP_NAME), command=self.about_info)
         menubar.add_cascade(label="?", menu=menu_about)
 
         # apply theme
@@ -398,11 +411,11 @@ class App(tk.Toplevel):
         self.left_frame = ttk.Frame(self.paned_window, padding=1, borderwidth=2)
         self.left_frame.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
 
-        self.servers_label = ttk.Label(self.left_frame, text="Serveur :", justify=tk.LEFT)
+        self.servers_label = ttk.Label(self.left_frame, text=_("Server:"), justify=tk.LEFT)
         self.servers_cb = ttk.Combobox(self.left_frame, width=20, state="readonly")
 
         self.queries_filter_text = tk.StringVar()
-        self.queries_label_filter = ttk.Label(self.left_frame, text="Filtre :", justify=tk.LEFT)
+        self.queries_label_filter = ttk.Label(self.left_frame, text=_("Filter:"), justify=tk.LEFT)
         self.queries_entry_filter = ttk.Entry(self.left_frame, textvariable=self.queries_filter_text, width=25)
         self.queries_btn_refresh = ttk.Button(
             self.left_frame,
@@ -412,8 +425,8 @@ class App(tk.Toplevel):
         )
 
         self.queries_tree = ttk.Treeview(self.left_frame, columns=(1, 2), show="headings", selectmode="browse")
-        self.queries_tree.heading(1, text="Code")
-        self.queries_tree.heading(2, text="Description")
+        self.queries_tree.heading(1, text=_("Code"))
+        self.queries_tree.heading(2, text=_("Description"))
         self.queries_tree.column(1, width=100, stretch=False)
         self.queries_tree.column(2, width=250, stretch=True)
 
@@ -422,7 +435,7 @@ class App(tk.Toplevel):
         )
         self.queries_tree["yscrollcommand"] = self.queries_tree_scrollbar_y.set
 
-        # placement des éléments dans la frame
+        # layout of the widgets in the frame
         self.servers_label.grid(row=0, column=0, padx=2, pady=2, sticky="nswe")
         self.servers_cb.grid(row=0, column=1, padx=2, pady=2, sticky="nswe")
         self.queries_label_filter.grid(row=0, column=2, padx=2, pady=2, sticky="nswe")
@@ -431,7 +444,7 @@ class App(tk.Toplevel):
         self.queries_tree.grid(row=1, column=0, columnspan=8, padx=2, pady=2, sticky="nswe")
         self.queries_tree_scrollbar_y.grid(row=1, column=7, sticky="nse")
 
-        # paramètrage poids lignes et colonnes
+        # weights of the rows and columns
         self.left_frame.rowconfigure(1, weight=1)
         self.left_frame.columnconfigure(1, weight=1)
         self.left_frame.columnconfigure(3, weight=5)
@@ -473,7 +486,7 @@ class App(tk.Toplevel):
 
     def setup_ui_output(self) -> None:
         self.output_frame = ttk.LabelFrame(self.output_and_btn_frame, borderwidth=2)
-        self.output_label = ttk.Label(self.output_frame, text="Messages / Fenêtre d'execution", style=self.s_header)
+        self.output_label = ttk.Label(self.output_frame, text=_("Messages / Execution window"), style=self.s_header)
         self.output_frame.config(labelwidget=self.output_label)
 
         self.output_frame.grid(row=0, column=0, padx=0, pady=0, sticky="nswe")
@@ -510,14 +523,14 @@ class App(tk.Toplevel):
         self.btn_frame.grid(row=1, column=0, padx=0, pady=0, sticky="nswe")
 
         self.btn_log = ttk.Button(self.btn_frame, text="\U0001f56e", width=4, command=self.open_logs)
-        self.btn_execute = ttk.Button(self.btn_frame, text="Executer", state="disable", command=self.execute_query)
-        self.btn_debug = ttk.Button(self.btn_frame, text="Debug", state="disable", command=self.debug_query)
+        self.btn_execute = ttk.Button(self.btn_frame, text=_("Execute"), state="disable", command=self.execute_query)
+        self.btn_debug = ttk.Button(self.btn_frame, text=_("Debug"), state="disable", command=self.debug_query)
 
         self.btn_log.grid(row=0, column=0, padx=2, pady=0, sticky="nswe")
         self.btn_execute.grid(row=0, column=2, padx=2, pady=0, sticky="nswe")
         self.btn_debug.grid(row=0, column=3, padx=2, pady=0, sticky="nswe")
 
-        # paramètrage des poids des lignes et colonnes
+        # weights of the rows and columns
         self.btn_frame.rowconfigure(0, weight=1)
         for column in range(self.btn_frame.grid_size()[0]):
             my_weight = 1 if column == 1 else 0
@@ -539,20 +552,20 @@ class App(tk.Toplevel):
         self.queries_tree.bind("<<TreeviewSelect>>", self.tree_selection_change)
 
         self.bind("<Control-f>", lambda _: self.queries_filter_focus())
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # end the program when the window is closed
 
     # ------------------------------------------------------------------------------------------
     # Lock / Unlock UI
     # ------------------------------------------------------------------------------------------
     def lock_ui(self, query_exec: bool = False) -> None:
         if query_exec:
-            self.menu_query.entryconfig("Executer", label="Interrompre")
-            self.btn_execute["text"] = "Interrompre"
+            self.menu_query.entryconfig(self.menu_execute_idx, label=_("Stop"))
+            self.btn_execute["text"] = _("Stop")
 
-        self.menu_query.entryconfig("Recharger", state="disable")
+        self.menu_query.entryconfig(self.menu_reload_idx, state="disable")
 
         if self.user_ctx.user.admin:
-            self.menu_admin_queries.entryconfig("Liste orphelines", state="disable")
+            self.menu_admin_queries.entryconfig(self.menu_orphans_idx, state="disable")
 
         self.servers_cb["state"] = "disable"
         self.queries_entry_filter["state"] = "disable"
@@ -562,13 +575,13 @@ class App(tk.Toplevel):
 
     def unlock_ui(self, query_exec: bool = False) -> None:
         if query_exec:
-            self.menu_query.entryconfig("Interrompre", label="Executer")
-            self.btn_execute["text"] = "Executer"
+            self.menu_query.entryconfig(self.menu_execute_idx, label=_("Execute"))
+            self.btn_execute["text"] = _("Execute")
 
-        self.menu_query.entryconfig("Recharger", state="normal")
+        self.menu_query.entryconfig(self.menu_reload_idx, state="normal")
 
         if self.user_ctx.user.admin:
-            self.menu_admin_queries.entryconfig("Liste orphelines", state="normal")
+            self.menu_admin_queries.entryconfig(self.menu_orphans_idx, state="normal")
 
         self.servers_cb["state"] = "readonly"
         self.queries_entry_filter["state"] = "enable"
@@ -590,7 +603,7 @@ class App(tk.Toplevel):
         is skipped (the servers list itself isn't touched). Only that remote server's own queries
         are fetched via a HTTP call that always happens regardless of any cache."""
 
-        overlay = MsgOverlay.display(self, "Chargement des requêtes...", 1500)
+        overlay = MsgOverlay.display(self, _("Loading the queries..."), 1500)
 
         self.lock_ui()
         self.params_frame.clear()
@@ -656,7 +669,7 @@ class App(tk.Toplevel):
         self._queries_first_load = False
 
         if not self.app_ctx.acts_as_server and not self.user_ctx.remotes.remotes_dict:
-            self.output_msg("Aucune remote, ajouter en une : Préférences -> Remotes...\n", "end")
+            self.output_msg(_("No remote, add one: Preferences -> Remotes...") + "\n", "end")
 
         self.after_idle(lambda: self._ask_for_remote_logins(on_end=self.app_updater.check_at_startup))
 
@@ -665,10 +678,12 @@ class App(tk.Toplevel):
     ) -> None:
         """Writes in the output what went wrong: the queries not loaded, the remotes unable to give their servers
         when reloaded, the remote server unable to answer"""
-        errors_msg = (local_load.errors if local_load else []) + (remote_load.errors if remote_load else [])
+        errors = (local_load.errors if local_load else []) + (remote_load.errors if remote_load else [])
+        errors_msg = [translated_msg(error) for error in errors]
 
         if reload_remotes:
-            errors_msg += [str(r.last_error) for r in self.user_ctx.remotes.remotes_dict.values() if r.last_error]
+            remotes = self.user_ctx.remotes.remotes_dict.values()
+            errors_msg += [translated_msg(r.last_error) for r in remotes if r.last_error]
 
         if remote_load and remote_load.remote_error:
             errors_msg.append(remote_load.remote_error_msg)
@@ -697,9 +712,9 @@ class App(tk.Toplevel):
             elif isinstance(remote_load.remote_error, RemoteAuthError):
                 self._ask_for_remote_credentials_and_reload(remote_load.remote_server)
             else:
-                messagebox.showerror("Rechargement", remote_load.remote_error_msg, parent=self)
+                messagebox.showerror(_("Reloading"), remote_load.remote_error_msg, parent=self)
         elif not at_startup and not first_remote_load:
-            messagebox.showinfo("Rechargement", "Ok requêtes rechargées", parent=self)
+            messagebox.showinfo(_("Reloading"), _("Queries reloaded"), parent=self)
 
     def _ask_for_remote_credentials_and_reload(self, remote_server: RemoteServer) -> None:
         """Asks for the credentials of the remote of `remote_server`, then reloads its queries unless the dialog was
@@ -716,9 +731,11 @@ class App(tk.Toplevel):
             return
 
         names = "\n".join(f"- {r.address.description_for_ui}" for r in remotes)
-        header = "1 remote demande" if len(remotes) == 1 else f"{len(remotes)} remotes demandent"
-        buttons = ("Se connecter", "Ignorer", "Ne plus demander")
-        answer = MsgDialog.ask("Connexion aux remotes", f"{header} une connexion :\n{names}", buttons, parent=self)
+        msg = ngettext(
+            "{count} remote asks for a login:\n{names}", "{count} remotes ask for a login:\n{names}", len(remotes)
+        ).format(count=len(remotes), names=names)
+        buttons = (_("Log in"), _("Ignore"), _("Don't ask again"))
+        answer = MsgDialog.ask(_("Login to the remotes"), msg, buttons, parent=self)
 
         if answer == buttons[0]:
             self._run_remote_logins(remotes, on_end)
@@ -728,7 +745,8 @@ class App(tk.Toplevel):
             for r in remotes:
                 r.address.ask_for_login = False
             self.user_ctx.remotes.save_remotes()
-            self.output_msg("Connexion au démarrage désactivée, réactivable dans Préférences -> Remotes...\n", "end")
+            msg = _("Login at startup turned off, can be turned on again in Preferences -> Remotes...")
+            self.output_msg(msg + "\n", "end")
 
         on_end()
 
@@ -764,7 +782,7 @@ class App(tk.Toplevel):
         for k, v in self.servers_dict.items():
             name = v.description or k
             if isinstance(v, RemoteServer):
-                name += f" (r : {v.address.description_for_ui})"
+                name += " " + _("(r: {remote})").format(remote=v.address.description_for_ui)  # r for remote
             servers_name.append(name)
 
         servers_id = list(self.servers_dict.keys())
@@ -795,7 +813,7 @@ class App(tk.Toplevel):
     # ------------------------------------------------------------------------------------------
     def execute_query(self) -> None:
         if self.query is None:
-            messagebox.showwarning("Warning", "Aucune requête de sélectionnée !", parent=self)
+            messagebox.showwarning(_("Warning"), _("No query selected!"), parent=self)
             return
 
         if self.query_exec.is_running:  # if a query is already running stop it
@@ -806,7 +824,7 @@ class App(tk.Toplevel):
         if self.params_frame.read_values():
             self.query_exec.start(self.server_id, self.query)
         else:
-            self.output_msg("Impossible d'executer, tant que des paramètres ne sont pas valides :\n", "1.0", "1.0")
+            self.output_msg(_("Unable to execute, as long as some parameters are not valid:") + "\n", "1.0", "1.0")
 
     def get_central_logs(self) -> CentralLogs | None:
         if self._central_logs:
@@ -827,7 +845,7 @@ class App(tk.Toplevel):
         """Ends the app, started again once its window is closed: a language chosen applies from then. Not during
         an execution, which would be stopped: the language then applies at the next start."""
         if self.query_exec.is_running:
-            msg = "Une exécution est en cours : la langue s'appliquera au prochain démarrage."
+            msg = _("An execution is running: the language will apply at the next start.")
             messagebox.showinfo(APP_NAME, msg, parent=self)
             return
 
@@ -870,15 +888,15 @@ class App(tk.Toplevel):
                 utils.showfile(folder)
         except (OSError, ValueError) as e:
             log(f"Couldn't open {folder}: {e}", logging.WARNING)
-            msg = f"Echec ouverture de :\n{folder}\n\n{e}"
-            messagebox.showerror("Ouverture du dossier", msg, parent=self)
+            msg = _("Unable to open:\n{folder}\n\n{error}").format(folder=folder, error=translated_msg(e))
+            messagebox.showerror(_("Opening the folder"), msg, parent=self)
 
     def orphan_queries(self) -> None:
         orphans = orphan_queries(self.app_ctx, self.user_ctx, self.app_ctx.settings.queries_folder)
         if not orphans:
-            self.output_msg("Aucune requête orpheline !")
+            self.output_msg(_("No orphan query!"))
         else:
-            self.output_msg("Liste des requêtes orphelines :\n")
+            self.output_msg(_("List of the orphan queries:") + "\n")
             for orphan in orphans:
                 self.output_msg(f"{orphan.name}\n", "end")
 
@@ -886,7 +904,7 @@ class App(tk.Toplevel):
     # Output area
     # ------------------------------------------------------------------------------------------
     def output_msg(self, txt_message: str, start_pos: str = "1.0", end_pos: str = "end", tag: str = "") -> None:
-        try:  # erreur à l'initialisation quand le ctrl n'existe pas encore
+        try:  # fails at startup while the widget doesn't exist yet
             self.output_textbox["state"] = "normal"
 
             if not tag:
@@ -971,7 +989,7 @@ class App(tk.Toplevel):
                 self.queries_tree.insert("", tk.END, values=(item.name, item.description), iid=id(item), tags=color)
 
     def tree_autosize(self) -> None:
-        cols_to_autosize = (0,)  # uniquement première colonne
+        cols_to_autosize = (0,)  # first column only
         ui_utils.tree_autosize(self.queries_tree, columns=cols_to_autosize)
 
     def tree_selection_change(self, _: tkEvent) -> None:
@@ -981,14 +999,14 @@ class App(tk.Toplevel):
         self.output_msg("")
 
         if selected_values == "":
-            self.menu_query.entryconfig("Executer", state="disable")
-            self.menu_query.entryconfig("Debug...", state="disable")
+            self.menu_query.entryconfig(self.menu_execute_idx, state="disable")
+            self.menu_query.entryconfig(self.menu_debug_idx, state="disable")
             self.btn_execute["state"] = "disable"
             self.btn_debug["state"] = "disable"
             self.params_frame.show(query=None)
         else:
-            self.menu_query.entryconfig("Executer", state="normal")
-            self.menu_query.entryconfig("Debug...", state="normal")
+            self.menu_query.entryconfig(self.menu_execute_idx, state="normal")
+            self.menu_query.entryconfig(self.menu_debug_idx, state="normal")
             self.btn_execute["state"] = "enable"
             self.btn_debug["state"] = "enable"
             for query in self.queries:
@@ -1048,12 +1066,13 @@ def app_start(mode: AppMode | None = None) -> None:
         prepare_user_folders()  # before any user file is opened
     except UserFolderError as e:
         log(f"{e}", logging.WARNING)
+        msg = _(
+            "The folder of the user's data couldn't be prepared:\n{error}"
+            "\n\nYour data stays in {folder} for this session. The move will be tried again at the next start:"
+            " check that no other window of {app} is open and that you can write in these folders."
+        )
         show_msg_alone(
-            f"Le dossier des données utilisateur n'a pas pu être préparé :\n{e}"
-            f"\n\nVos données restent dans {get_config_folder()} pour cette session. Le déplacement sera"
-            f" retenté au prochain démarrage : vérifiez qu'aucune autre fenêtre de {APP_NAME} n'est ouverte"
-            " et que vous avez les droits d'écriture sur ces dossiers.",
-            messagebox.showwarning,
+            msg.format(error=translated_msg(e), folder=get_config_folder(), app=APP_NAME), messagebox.showwarning
         )
 
     i18n.activate_language(UserPrefs.get_language_from_file())  # before loading any prefs so this language is used
@@ -1061,10 +1080,10 @@ def app_start(mode: AppMode | None = None) -> None:
     mode = mode or detect_client_mode()
     if mode == AppMode.HYBRID and not secret_key_available():
         show_msg_alone(
-            "Le mode hybride n'est pas disponible. Utilisez une version compilée avec la clé de votre"
-            " installation pour pouvoir l'utiliser."
-            "\nVous pouvez aussi lancer l'application depuis un dossier sans Pytre.db pour vous en servir"
-            " en tant que client pur.",
+            _(
+                "The hybrid mode is not available. Use a version built with the key of your installation to use it."
+                "\nYou can also start the application from a folder without Pytre.db to use it as a pure client."
+            )
         )
         return
 
@@ -1095,9 +1114,8 @@ def start_new_instance() -> None:
             subprocess.Popen([sys.executable, "-m", "Pytre_Client"], close_fds=True)
     except OSError as e:
         log(f"Restart failed: {e}", logging.ERROR)
-        show_msg_alone(
-            f"{APP_NAME} n'a pas pu être relancé automatiquement :\n{e}\n\nMerci de relancer vous-même l'application."
-        )
+        msg = _("{app} couldn't be restarted automatically:\n{error}\n\nPlease start the application again yourself.")
+        show_msg_alone(msg.format(app=APP_NAME, error=translated_msg(e)))
 
 
 if __name__ == "__main__":

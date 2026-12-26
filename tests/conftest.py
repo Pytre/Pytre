@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
 # ================================================================================
-# Fixtures pour tests de fichiers
+# Fixtures for the file tests
 # ================================================================================
 
 
@@ -111,7 +111,7 @@ def _pristine_logger(name: str):
 
 
 # ================================================================================
-# Fixtures pour tests de cryptage (credentials.py)
+# Fixtures for the encryption tests (credentials.py)
 # ================================================================================
 
 
@@ -132,7 +132,7 @@ def encrypted_test_file(tmp_path, test_encryption_key):
 
 
 # ================================================================================
-# Fixtures pour tests KeePass (mock database)
+# Fixtures for the KeePass tests (mock database)
 # ================================================================================
 
 
@@ -175,7 +175,7 @@ def mock_kee_entry():
 
 
 # ================================================================================
-# Fixtures pour tests SQL query
+# Fixtures for the SQL query tests
 # ================================================================================
 
 

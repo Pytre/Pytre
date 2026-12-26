@@ -68,7 +68,7 @@ def test_remote_address_from_dict_rejects_empty_url():
 
 @pytest.mark.unit
 def test_remote_address_from_dict_rejects_non_numeric_port():
-    with pytest.raises(ValueError, match="integer"):
+    with pytest.raises(ValueError, match="The port must be a whole number"):
         RemoteAddress.from_dict({"url": "http://example.com", "port": "not_a_number"})
 
 

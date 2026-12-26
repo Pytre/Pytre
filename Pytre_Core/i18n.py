@@ -7,6 +7,9 @@ _(), ngettext() and pgettext() look up the translation each time they're called,
 activate_language(). Never call them while a module loads (a module-level constant would keep the English text): mark
 such a text with N_() and translate it with _() where it's used.
 
+An error shown to the user is built by translatable_err(): its text stays in English, as the logs read it, and
+translated_msg() gives the translated one to show.
+
 The formats tied to a language (LanguageProfile) are only read through UserPrefs, never directly.
 """
 
@@ -184,3 +187,32 @@ def pgettext(context: str, message: str) -> str:
 def N_(message: str) -> str:
     """Marks `message` to be extracted to the catalogs without translating it, see the module's docstring"""
     return message
+
+
+# ------------------------------------------------------------------------------------------
+# Errors shown to the user
+# ------------------------------------------------------------------------------------------
+def translatable_err[E: BaseException](err_type: type[E], msgid: str, /, **values: object) -> E:
+    """`err_type` with `msgid`, marked with N_(), its {placeholders} filled with `values`. Its text stays in
+    English, as the logs read it: translated_msg() gives the translated one to show."""
+    return make_translatable(err_type(msgid.format(**values)), msgid, **values)
+
+
+def make_translatable[E: BaseException](error: E, msgid: str, /, **values: object) -> E:
+    """Gives `error` the text translated_msg() translates, for an error class building its own English text"""
+    # setattr: attributes any error type takes, none of them declaring them
+    setattr(error, "_translatable_msgid", msgid)
+    setattr(error, "_translatable_values", values)
+    return error
+
+
+def translated_msg(error: BaseException) -> str:
+    """Text of `error` to show: translated when built by translatable_err() or make_translatable(), its usual text
+    otherwise. An error among its values is shown the same way."""
+    msgid: str | None = getattr(error, "_translatable_msgid", None)
+    if msgid is None:
+        return str(error)
+
+    values: dict[str, object] = getattr(error, "_translatable_values", {})
+    shown = {key: translated_msg(val) if isinstance(val, BaseException) else val for key, val in values.items()}
+    return _(msgid).format(**shown)

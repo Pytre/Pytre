@@ -87,25 +87,25 @@ def test_set_save_as_folder_accepts_valid_directory(tmp_path):
 
 
 # ================================================================================
-# PrefsEnum Validation
+# PrefEnum Validation
 # ================================================================================
 
 
 @pytest.mark.unit
 def test_set_invalid_key_raises_typeerror():
-    """set() should reject non-PrefsEnum keys"""
+    """set() should reject non-PrefEnum keys"""
     prefs = UserPrefs()
 
-    with pytest.raises(TypeError, match="n'est pas un PrefsEnum valide"):
+    with pytest.raises(TypeError, match="is not a valid PrefEnum"):
         prefs.set("not_an_enum", "value", save=False)  # type: ignore
 
 
 @pytest.mark.unit
 def test_get_invalid_key_raises_typeerror():
-    """get() should reject non-PrefsEnum keys"""
+    """get() should reject non-PrefEnum keys"""
     prefs = UserPrefs()
 
-    with pytest.raises(TypeError, match="n'est pas un PrefsEnum valide"):
+    with pytest.raises(TypeError, match="is not a valid PrefEnum"):
         prefs.get("not_an_enum")  # type: ignore
 
 
@@ -747,7 +747,7 @@ def test_validate_csv_char_valid(value):
 @pytest.mark.unit
 @pytest.mark.parametrize("value", ["", ";;", "\n", "\r", None, 1])
 def test_validate_csv_char_invalid_raises_error(value):
-    with pytest.raises(ValueError, match="Invalid csv character"):
+    with pytest.raises(ValueError, match="Invalid CSV character"):
         CsvFormat.validate_char(value)
 
 
@@ -760,7 +760,7 @@ def test_validate_csv_dialect_valid(delimiter, quotechar):
 @pytest.mark.unit
 @pytest.mark.parametrize(("delimiter", "quotechar"), [(";", ";"), ("'", "'"), ("\n", '"'), (";", "\r"), (";;", '"')])
 def test_validate_csv_dialect_invalid_raises_error(delimiter, quotechar):
-    with pytest.raises(ValueError, match="Invalid csv delimiter"):
+    with pytest.raises(ValueError, match="can't be used together"):
         CsvFormat.validate_dialect(delimiter, quotechar)
 
 
@@ -773,7 +773,7 @@ def test_validate_csv_encoding_valid(encoding):
 @pytest.mark.unit
 @pytest.mark.parametrize("encoding", ["not-a-real-encoding", "", None])
 def test_validate_csv_encoding_invalid_raises_error(encoding):
-    with pytest.raises(ValueError, match="Unknown encoding format"):
+    with pytest.raises(ValueError, match="Unknown encoding"):
         CsvFormat.validate_encoding(encoding)
 
 
@@ -786,7 +786,7 @@ def test_validate_cache_expiration_days_valid(days, expected):
 @pytest.mark.unit
 @pytest.mark.parametrize("days", [-1, "-1", "abc", "", "1.5", 1.5, None, True])
 def test_validate_cache_expiration_days_invalid_raises_error(days):
-    with pytest.raises(ValueError, match="Invalid cache expiration"):
+    with pytest.raises(ValueError, match="Invalid days of cache to keep"):
         UserPrefs.validate_cache_expiration_days(days)
 
 
@@ -1050,7 +1050,7 @@ def test_set_update_check_accepts_booleans(value):
 def test_set_update_check_rejects_non_booleans(value):
     prefs = UserPrefs()
 
-    with pytest.raises(TypeError, match="Booléen attendu"):
+    with pytest.raises(TypeError, match="Boolean expected"):
         prefs.set(PrefEnum.UPDATE_CHECK, value, save=False)
 
     assert prefs.get(PrefEnum.UPDATE_CHECK) is True

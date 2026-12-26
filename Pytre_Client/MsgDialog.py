@@ -86,12 +86,12 @@ class MsgDialog(tk.Toplevel):
         self.bind("<Right>", lambda _: self.select_btn_move(1))
         self.bind("<Return>", lambda _: self.on_click(None))
         self.bind("<Escape>", self.close)
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     def select_btn_move(self, move: int):
         widget_with_focus = self.focus_displayof()
 
-        # détermination de la position du bouton à sélectionner
+        # position of the button to select
         if widget_with_focus in self.buttons_widgets:
             pos = self.buttons_widgets.index(widget_with_focus) + move  # type: ignore
         elif move < 0:
@@ -99,7 +99,7 @@ class MsgDialog(tk.Toplevel):
         else:
             pos = 0
 
-        # gestion de la position si en dehors de la borne début / fin
+        # past the first or last button: go round to the other end
         if pos >= len(self.buttons_widgets):
             pos = 0
         if pos < 0:
@@ -122,17 +122,17 @@ class MsgDialog(tk.Toplevel):
         if self.parent:
             ui_utils.ui_undisable_parent(self, self.parent)
             self.parent.focus_set()
-            self.destroy()  # doit se faire après avoir rendu le focus
+            self.destroy()  # only after the focus is given back to the parent
         else:
             self.destroy()
             self.quit()
 
 
 if __name__ == "__main__":
-    buttons = ("Ouvrir", "Enregistrer", "Annuler")
+    buttons = ("Open", "Save", "Cancel")
     answer = MsgDialog.ask(
-        "Fin execution",
-        "Le fichier extrait a été enregisté.\nVoulez-vous l'ouvrir ou enregistrer une copie ailleurs ?",
+        "End of execution",
+        "The extracted file has been saved.\nDo you want to open it or save a copy elsewhere?",
         buttons,
     )
     print(answer)

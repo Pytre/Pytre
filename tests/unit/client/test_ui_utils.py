@@ -17,6 +17,7 @@ import pytest
 
 from Pytre_Client.ui_utils import (
     listbox_add_sorted,
+    menu_last_entry_idx,
     show_msg_alone,
     toggle_password,
     tree_select_move,
@@ -190,6 +191,26 @@ def test_move_beyond_bounds_clamps_to_last(tree):
 
 
 # ------------------------------------------------------------------------------
+# menu_last_entry_idx
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("tearoff", [0, 1], ids=["without_tearoff", "with_tearoff"])
+def test_menu_last_entry_idx_finds_the_entry_just_added_whatever_its_label(root, tearoff):
+    """An entry is found again by its position, its label being translated: the tearoff line takes a position too"""
+    menu = tk.Menu(root, tearoff=tearoff)
+    menu.add_command(label="Exécuter")
+    menu.add_separator()
+    menu.add_command(label="Recharger")
+
+    index = menu_last_entry_idx(menu)
+
+    assert index == 2 + tearoff
+    assert menu.entrycget(index, "label") == "Recharger"
+
+
+# ------------------------------------------------------------------------------
 # toggle_password
 # ------------------------------------------------------------------------------
 
@@ -202,7 +223,7 @@ def test_toggles_from_visible_to_hidden(root):
     toggle_password(button, entry)
 
     assert entry["show"] == "\U000025cf"
-    assert button["text"] == "Voir"
+    assert button["text"] == "Show"
 
 
 @pytest.mark.unit
@@ -213,7 +234,7 @@ def test_toggles_from_hidden_to_visible(root):
     toggle_password(button, entry)
 
     assert entry["show"] == ""
-    assert button["text"] == "Masquer"
+    assert button["text"] == "Hide"
 
 
 @pytest.mark.unit

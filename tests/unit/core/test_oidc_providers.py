@@ -279,7 +279,7 @@ def test_save_accepts_a_draft_without_client_secret_but_it_is_not_usable(kee, oi
 def test_save_refuses_a_duplicate_issuer(oidcs):
     _new_oidc(oidcs).save()
 
-    with pytest.raises(ValueError, match="déjà défini"):
+    with pytest.raises(ValueError, match="is already defined"):
         _new_oidc(oidcs).save()
 
 

@@ -74,11 +74,3 @@ def crypted_file_pwd_get() -> str:
 
     pwd_from_file = decrypt_from_file(KEY_FILE, _secret_key())
     return pwd_from_file.split("\n")[0] if pwd_from_file else ""
-
-
-if __name__ == "__main__":
-    if (new_pwd := input("Changer mot de passe (vide pour non) : ")) != "":
-        crypted_file_pwd_change(new_pwd)
-
-    pwd = crypted_file_pwd_get()
-    print(f"{'=' * 50}\nMot de passe courant : {pwd}")

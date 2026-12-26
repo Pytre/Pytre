@@ -68,7 +68,7 @@ def test_languages_are_listed_system_first_then_in_alphabetical_order(open_windo
 
     labels = list(language_combobox(window).cget("values"))
 
-    assert labels[0] == f"Système ({Language.SYSTEM.effective().native_name})"
+    assert labels[0] == f"System ({Language.SYSTEM.effective().native_name})"
     assert labels[1:] == sorted(labels[1:], key=str.casefold)
     assert set(labels[1:]) == {language.native_name for language in Language if language is not Language.SYSTEM}
 

@@ -9,7 +9,7 @@ from Pytre_Core.app_folders import USER_DB_FILENAME, get_config_folder
 from Pytre_Core.logs_base import BaseLogs
 from Pytre_Core.utils import log as _log, setup_standalone_logging
 
-LATEST_VERSION: int = 2  # latest version model of user database
+LATEST_VERSION: int = 2  # latest schema version of the user database
 LOG_MAX: int = 2500
 
 
@@ -177,18 +177,18 @@ class UserLogs(BaseLogs):
         log_start: str = start.isoformat()
         log_duration: float | None = (end - start).total_seconds() if end else None
         log_params = json.dumps(params, indent=4, ensure_ascii=False) if params else None
-        log_file = str(file) if file else None  # si un objet Path est retourné il ne peut pas être insérer
+        log_file = str(file) if file else None  # sqlite3 can't bind a Path
 
         try:
             with closing(sqlite3.connect(f"{self.db_uri}?mode=rw", uri=True)) as conn:
-                # insertion infos
+                # record the execution
                 conn.execute(
                     """INSERT INTO QUERIES_EXEC (SERVER_ID, QUERY, START, DURATION_SECS, NB_ROWS, PARAMETERS, FILE)
                         VALUES (?, ?, ?, ?, ?, ?, ?);""",
                     (server_id, query, log_start, log_duration, nb_rows, log_params, log_file),
                 )
 
-                # nettoyage pour ne garder que les requêtes les plus récentes
+                # clean-up: keep only the log_max most recent executions
                 conn.execute(
                     """DELETE FROM QUERIES_EXEC
                     WHERE START IN (SELECT START FROM QUERIES_EXEC ORDER BY START DESC LIMIT -1 OFFSET :log_max)""",
@@ -197,7 +197,7 @@ class UserLogs(BaseLogs):
 
                 conn.commit()
         except sqlite3.OperationalError as e:
-            log(f"SQLite operational error : {e}", logging.ERROR)
+            log(f"SQLite operational error: {e}", logging.ERROR)
 
     # ------------------------------------------------------------------------------------------
     # select methods

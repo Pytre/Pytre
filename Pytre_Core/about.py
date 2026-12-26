@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from Pytre_Core.app_folders import get_images_folder, get_resources_folder
+from Pytre_Core.i18n import _
 
 
 class AppStage(IntEnum):
@@ -37,7 +38,7 @@ REPO: str = "Pytre/Pytre"
 HOMEPAGE_LINK: str = f"https://github.com/{REPO}"
 
 APP_VERSION: tuple[int, int, int] = (2, 0, 0)  # major, minor, patch numbers
-APP_STAGE: AppStage = AppStage.RC  # build flagged as pre-release when different than RELEASE
+APP_STAGE: AppStage = AppStage.RC  # build flagged as pre-release when different from RELEASE
 APP_STAGE_NUMBER: int = 3  # 0 when the stage has no number or for RELEASE
 
 # release asset names: <basename>_<version>.exe
@@ -102,9 +103,9 @@ class AppVersion:
 
 def get_license_text() -> str:
     try:
-        return (get_resources_folder() / "about_license.txt").read_text()
+        return (get_resources_folder() / "about_license.txt").read_text(encoding="utf-8")
     except OSError as e:
-        return f"Error, license unavailable : {e}"
+        return _("Error, license unavailable: {error}").format(error=e)
 
 
 def full_version() -> str:

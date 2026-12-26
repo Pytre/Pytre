@@ -15,7 +15,7 @@ def tk_call_when_ready(tk_window: tk.Toplevel, result_queue: Queue, callback, ch
 
     Args:
         result_queue: queue to retrieve arguments, a tuple will be unpacked else it will be treated as a single arg
-        callback : function to execute with the results
+        callback: function to execute with the results
         check_interval_ms: interval to check the queue in ms
     """
 

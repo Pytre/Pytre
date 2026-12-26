@@ -153,7 +153,7 @@ def test_a_busy_remotes_file_stops_the_renewal_before_any_request(address, remot
     remote.remotes.file_lock.timeout = 0.2
 
     with FileLock(_lock_file(remotes_file)):  # held by another instance
-        with pytest.raises(RemoteRequestError, match="Remotes file busy"):
+        with pytest.raises(RemoteRequestError, match="The remotes file is busy"):
             remote.login()
         assert remote.remotes.save_remotes() is False
         assert remote.remotes.load_remotes() is False
@@ -179,7 +179,7 @@ def test_the_lock_held_by_another_process_is_released_when_it_ends(address, remo
         assert process.stdout is not None
         assert process.stdout.readline().strip() == b"locked"
 
-        with pytest.raises(RemoteRequestError, match="Remotes file busy"):
+        with pytest.raises(RemoteRequestError, match="The remotes file is busy"):
             remote.login()
     finally:
         process.kill()  # never released by the process itself: by the system once it's ended

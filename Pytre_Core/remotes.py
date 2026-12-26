@@ -20,6 +20,7 @@ import httpx2
 from filelock import FileLock
 
 from Pytre_Core.app_folders import REMOTES_FILENAME, get_config_folder, get_install_folder
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.local_channel import request_local_session
 from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, LocalSignInError
 from Pytre_Core.policy import PlainHttpRemotesPolicy
@@ -150,7 +151,7 @@ class Remotes:
                 with open(json_file, encoding="utf-8-sig") as f:
                     json_dict = json.load(f)
             except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
-                log(f"Error while loading remotes json file : {e}", logging.WARNING)
+                log(f"Error while loading remotes json file: {e}", logging.WARNING)
                 load_issues = True
 
             if not isinstance(json_dict, dict):
@@ -265,7 +266,7 @@ class Remotes:
         if not (quotechar) or len(quotechar) != 1:
             raise ValueError("Quote character must be a single character")
         if not Path(filepath).exists():
-            raise FileNotFoundError(f"File to import users does not exist : {filepath}")
+            raise FileNotFoundError(f"File to import remotes does not exist: {filepath}")
 
         self.get_all_remotes(reload=True)
 
@@ -276,7 +277,7 @@ class Remotes:
         # detect encoding format
         encoding = detect_encoding(filepath)
         if not encoding:
-            raise ValueError(f"Unable to detect encoding for: {filepath}")
+            raise translatable_err(ValueError, N_("Unable to detect the encoding of: {file}"), file=filepath)
 
         # load file to import
         with open(filepath, encoding=encoding) as csv_file:
@@ -288,12 +289,14 @@ class Remotes:
             # control no required columns is missing
             missing_cols = [col for col in cols_required if col not in csv_reader.fieldnames]
             if missing_cols:
-                raise ValueError(f"Missing columns in file to import : {', '.join(missing_cols)}")
+                msg = N_("Missing columns in the file to import: {columns}")
+                raise translatable_err(ValueError, msg, columns=", ".join(missing_cols))
 
             # control that there is not both a password and an encrypted_pwd column
             pwd_cols = [col for col in cols_optional_pwd if col in csv_reader.fieldnames]
             if len(pwd_cols) > 1:
-                raise ValueError("Import file can't have both a password and an encrypted_pwd column")
+                msg = N_("The file to import can't have both a password and an encrypted_pwd column")
+                raise translatable_err(ValueError, msg)
 
             # create remotes from file rows
             for row_num, row in enumerate(csv_reader, start=2):
@@ -307,13 +310,13 @@ class Remotes:
                     remote_address = RemoteAddress.from_dict(row)
                     remote_address.managed = False  # only the administrator's file deploys remotes
                 except ValueError as err:
-                    log(f"Row {row_num} ignored : incomplete data : {err}", logging.WARNING)
+                    log(f"Row {row_num} ignored, incomplete data: {err}", logging.WARNING)
                     continue
 
                 existing_remote = self.find_remote_from_id(remote_address.id)
 
                 if existing_remote and existing_remote.address.managed:
-                    msg = f"Row {row_num} ignored : {remote_address.id} is deployed by your administrator"
+                    msg = f"Row {row_num} ignored: {remote_address.id} is deployed by your administrator"
                     log(msg, logging.WARNING)
                     continue
 
@@ -339,7 +342,7 @@ class Remotes:
         if not delimiter or len(delimiter) != 1 or delimiter == quotechar:
             raise ValueError(f"Delimiter must be a single character and different from quote character ({quotechar})")
         if Path(filepath).exists() and not overwrite:
-            raise FileExistsError(f"File to export users already exists and overwrite is set to False : {filepath}")
+            raise FileExistsError(f"File to export remotes already exists and overwrite is set to False: {filepath}")
 
         pwd_col_name = "encrypted_pwd" if encrypt else "password"
         rows: list = [["url", "port", "username", pwd_col_name, "allow_unsecure_channel", "description"]]
@@ -431,14 +434,15 @@ class Remote:
             response.raise_for_status()
         except httpx2.HTTPStatusError as e:
             self._raise_if_https_required(e)
-            msg = f"Couldn't reach {self.id} : {detail_from_response(e.response, str(e))}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteHTTPStatusError(msg)
+            msg = N_("Couldn't reach {remote}: {detail}")
+            detail = detail_from_response(e.response, str(e))
+            self.last_error = translatable_err(RemoteHTTPStatusError, msg, remote=self.id, detail=detail)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
         except httpx2.RequestError as e:
-            msg = f"Remote unreachable : {self.id} : {e}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg)
+            msg = N_("The remote {remote} is unreachable: {error}")
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
 
         self.last_error = None
@@ -453,13 +457,12 @@ class Remote:
             return
 
         if not allowed:
-            msg = f"Plain HTTP to {self.id} is disabled by your organization: its address must start with https://"
+            msg = N_("Plain HTTP to {remote} is disabled by your organization: its address must start with https://")
         else:
-            msg = f"Login to a non-local remote is not allowed over plain HTTP: {self.id}"
+            msg = N_("Signing in to a non-local remote isn't allowed over plain HTTP: {remote}")
 
-        log(msg, logging.ERROR)
-
-        self.last_error = RemoteInsecureChannelError(msg)
+        self.last_error = translatable_err(RemoteInsecureChannelError, msg, remote=self.id)
+        log(self.last_error, logging.ERROR)
         raise self.last_error
 
     def _raise_if_https_required(self, error: httpx2.HTTPStatusError) -> None:
@@ -482,9 +485,9 @@ class Remote:
         try:
             self.remotes.file_lock.acquire()
         except TimeoutError as e:  # filelock.Timeout
-            msg = f"Remotes file busy, signing in to {self.id} failed: {e}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg)
+            msg = N_("The remotes file is busy, signing in to {remote} failed: {error}")
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
 
         try:
@@ -560,7 +563,7 @@ class Remote:
             except (httpx2.RequestError, httpx2.HTTPStatusError) as e:
                 if isinstance(e, httpx2.HTTPStatusError):
                     self._raise_if_https_required(e)  # don't send the password to /login if https is required
-                log(f"Failed to retrieve an acces token for {self.id} : {e}", logging.DEBUG)
+                log(f"Failed to retrieve an access token for {self.id}: {e}", logging.DEBUG)
                 self.address.access_token = ""
 
         # a local remote signs in again through the channel of the server, for the account of this session
@@ -569,16 +572,16 @@ class Remote:
 
         # control: with an SSO remote an expired session requires an interactive browser to login
         if self.address.auth_method is AuthType.OIDC:
-            msg = f"SSO session expired for {self.id}, interactive login required"
-            log(msg, logging.INFO)
-            self.last_error = RemoteSsoRequiredError(msg)
+            msg = N_("The SSO session of {remote} expired, an interactive sign-in is required")
+            self.last_error = translatable_err(RemoteSsoRequiredError, msg, remote=self.id)
+            log(self.last_error, logging.INFO)
             raise self.last_error
 
         # control: without password login is not possible
         if not self.address.password:
-            msg = f"No password saved for {self.id}, login required"
-            log(msg, logging.INFO)
-            self.last_error = RemoteAuthError(msg)
+            msg = N_("No password saved for {remote}, signing in is required")
+            self.last_error = translatable_err(RemoteAuthError, msg, remote=self.id)
+            log(self.last_error, logging.INFO)
             raise self.last_error
 
         # if retrieving access token failed then renew refresh token
@@ -594,16 +597,16 @@ class Remote:
         except httpx2.HTTPStatusError as e:
             self._raise_if_https_required(e)  # not a wrong password: no new prompt for it
             detail = detail_from_response(e.response, str(e))
-            err_msg = f"Login failed for {self.id} - check username/password : {detail}"
+            msg = N_("Signing in to {remote} failed, check the username and password: {detail}")
             self.address.refresh_token, self.address.access_token = "", ""
-            log(err_msg, logging.WARNING)
-            self.last_error = RemoteAuthError(err_msg)
+            self.last_error = translatable_err(RemoteAuthError, msg, remote=self.id, detail=detail)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
         except httpx2.RequestError as e:
-            err_msg = f"Login failed for {self.id} : {e}"
+            msg = N_("Signing in to {remote} failed: {error}")
             self.address.refresh_token, self.address.access_token = "", ""
-            log(err_msg, logging.WARNING)
-            self.last_error = RemoteRequestError(err_msg)
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
 
         self.last_error = None
@@ -615,24 +618,24 @@ class Remote:
         this machine (the tokens would be sent elsewhere), RemoteRequestError if no server answers on the channel."""
 
         if not self.address.is_this_machine:
-            msg = f"Local sign-in to {self.id} refused: its address isn't this machine's"
-            log(msg, logging.ERROR)
-            self.last_error = RemoteLocalSignInError(msg)
+            msg = N_("Local sign-in to {remote} refused: its address isn't this machine's")
+            self.last_error = translatable_err(RemoteLocalSignInError, msg, remote=self.id)
+            log(self.last_error, logging.ERROR)
             raise self.last_error
 
         try:
             session_tokens = request_local_session(self.address.port)
         except LocalChannelUnavailableError as e:
             self.address.refresh_token, self.address.access_token = "", ""
-            msg = f"Local sign-in to {self.id} failed: {e}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg)
+            msg = N_("Local sign-in to {remote} failed: {error}")
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
         except LocalSignInError as e:
             self.address.refresh_token, self.address.access_token = "", ""
-            msg = f"Local sign-in to {self.id} refused: {e}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteLocalSignInError(msg)
+            msg = N_("Local sign-in to {remote} refused: {error}")
+            self.last_error = translatable_err(RemoteLocalSignInError, msg, remote=self.id, error=e)
+            log(self.last_error, logging.WARNING)
             raise self.last_error from e
 
         self.address.refresh_token = session_tokens.refresh_token
@@ -674,9 +677,9 @@ class Remote:
             self.last_error = e
             return self.servers
         except httpx2.RequestError as e:
-            msg = f"Remote unreachable, retrieving servers from {self.id} failed : {e}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg)
+            msg = N_("The remote {remote} is unreachable, retrieving its servers failed: {error}")
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            log(self.last_error, logging.WARNING)
             return self.servers
         except httpx2.HTTPStatusError as e:
             if (https_error := https_required_error(self.id, e.response)) is not None:
@@ -685,9 +688,9 @@ class Remote:
                 return self.servers
 
             detail = detail_from_response(e.response, str(e))
-            msg = f"Couldn't retrieve remote servers from {self.id} : {detail}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteHTTPStatusError(msg)
+            msg = N_("Couldn't retrieve the servers of {remote}: {detail}")
+            self.last_error = translatable_err(RemoteHTTPStatusError, msg, remote=self.id, detail=detail)
+            log(self.last_error, logging.WARNING)
             return self.servers
 
         self.last_error = None
@@ -709,7 +712,7 @@ class Remote:
 
         # controls
         if any((r for uuid, r in self.remotes.remotes_dict.items() if r.id == self.id and uuid != self.uuid)):
-            raise LookupError("Remote already exists")
+            raise translatable_err(LookupError, N_("This remote already exists"))
 
         try:
             RemoteAddress.from_dict(self.address.to_dict())  # check if address can be created from current values
@@ -738,7 +741,8 @@ class Remote:
             raise LookupError("Remote not found")
 
         if self.address.managed:
-            raise ValueError(f"{self.id} is deployed by your administrator and can't be deleted")
+            msg = N_("{remote} is deployed by your administrator and can't be deleted")
+            raise translatable_err(ValueError, msg, remote=self.id)
 
         del self.remotes.remotes_dict[self.uuid]
         self.remotes.save_remotes()
@@ -816,9 +820,9 @@ class RemoteServer:
             self.last_error = e
             return self.serialized_queries
         except httpx2.RequestError as e:
-            msg = f"Remote unreachable, retrieving queries from {id_for_error_msg} failed : {e}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteRequestError(msg)
+            msg = N_("The remote {server} is unreachable, retrieving its queries failed: {error}")
+            self.last_error = translatable_err(RemoteRequestError, msg, server=id_for_error_msg, error=e)
+            log(self.last_error, logging.WARNING)
             return self.serialized_queries
         except httpx2.HTTPStatusError as e:
             if (https_error := https_required_error(self.remote.id, e.response)) is not None:
@@ -827,9 +831,9 @@ class RemoteServer:
                 return self.serialized_queries
 
             detail = detail_from_response(e.response, str(e))
-            msg = f"Couldn't retrieve queries from {id_for_error_msg} : {detail}"
-            log(msg, logging.WARNING)
-            self.last_error = RemoteHTTPStatusError(msg)
+            msg = N_("Couldn't retrieve the queries of {server}: {detail}")
+            self.last_error = translatable_err(RemoteHTTPStatusError, msg, server=id_for_error_msg, detail=detail)
+            log(self.last_error, logging.WARNING)
             return self.serialized_queries
 
         self.last_error = None

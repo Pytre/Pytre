@@ -84,6 +84,18 @@ def test_load_by_file_id_does_not_collide_on_duplicate_code_header(tmp_path):
 
 
 @pytest.mark.unit
+def test_load_keeps_the_files_failing_to_load_as_english_text(tmp_path):
+    """The Queries page of the webui shows them as they are, in English"""
+    (tmp_path / "weird.sql").mkdir()  # a directory named *.sql - FileParser fails to read it
+
+    catalog = QueryCatalog.load(tmp_path)
+
+    [error] = catalog.load_errors
+    assert isinstance(error, str)
+    assert error.startswith("Error loading 'weird.sql': ")
+
+
+@pytest.mark.unit
 def test_load_raises_for_a_missing_folder(tmp_path):
     """Left to the caller: at startup the server goes on with create_empty(), a reload keeps the
     catalog already in place."""
@@ -148,7 +160,7 @@ def test_with_build_errors_logs_them_for_the_user_they_were_built_for(mock_app_c
     [record] = caplog.records
     assert record.getMessage().startswith("Query 'bad.sql' failed to build for 'admin': ValueError, ")
     [error] = validated.build_errors  # as text for the Queries page, as given to the client
-    assert error.startswith("Erreur création Query pour 'bad.sql' : ValueError, ")
+    assert error.startswith("Error creating the query of 'bad.sql': ValueError, ")
 
 
 @pytest.mark.unit
@@ -195,21 +207,22 @@ def test_with_build_errors_keeps_parsers_and_load_errors_identity(mock_app_ctx, 
 # ================================================================================
 
 
-def _build_error(src_id: str, cause: str) -> QueryBuildError:
-    return QueryBuildError(src_type=QuerySource.FILE, src_id=src_id, cause=cause)
+def _build_error(src_id: str, error: Exception) -> QueryBuildError:
+    return QueryBuildError(src_type=QuerySource.FILE, src_id=src_id, error=error)
 
 
 @pytest.mark.unit
 def test_log_build_errors_gives_one_line_per_cause_with_the_user(caplog):
     """The queries failing for the same reason together, in their order, e.g. those needing a user info they lack"""
-    missing = "ValueError, paramètre obligatoire pour @site"
-    errors = [_build_error("a.sql", missing), _build_error("b.sql", "KeyError, 'x'"), _build_error("c.sql", missing)]
+    missing = ValueError("required parameter for @site")
+    errors = [_build_error("a.sql", missing), _build_error("b.sql", KeyError("x")), _build_error("c.sql", missing)]
 
     with caplog.at_level(logging.WARNING):
         log_build_errors("bob", errors)
 
+    cause = "ValueError, required parameter for @site"
     assert [(record.levelno, record.getMessage()) for record in caplog.records] == [
-        (logging.WARNING, f"Queries 'a.sql', 'c.sql' failed to build for 'bob': {missing}"),
+        (logging.WARNING, f"Queries 'a.sql', 'c.sql' failed to build for 'bob': {cause}"),
         (logging.WARNING, "Query 'b.sql' failed to build for 'bob': KeyError, 'x'"),
     ]
 

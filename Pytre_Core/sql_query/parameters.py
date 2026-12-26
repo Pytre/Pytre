@@ -4,6 +4,7 @@ from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.sql_query.converter import DATE_CMD_FORMAT, DECIMAL_TYPES, ParamConverter
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import User
@@ -123,9 +124,8 @@ class SqlParam:
         if self.var_name.startswith("@!"):
             allowed_for_inlined = ("list", "check")
             if self.ui_control not in allowed_for_inlined:
-                raise ValueError(
-                    f"{self.var_name} is not parameterized. " + f"Only {allowed_for_inlined} can be used as control"
-                )
+                msg = N_("{name} is not parameterized. Only {controls} controls can be used.")
+                raise translatable_err(ValueError, msg, name=self.var_name, controls=", ".join(allowed_for_inlined))
 
             self.is_inlined = True
 
@@ -238,15 +238,14 @@ class SqlParam:
 
         if self.authorized_values:
             if val_to_convert not in self.authorized_values.values():
-                raise ValueError(
-                    f"{val_to_convert}, ne fait pas partie des valeurs autorisées : "
-                    + ", ".join(self.authorized_values.values())
-                )
+                msg = N_("{value} is not one of the authorized values: {values}")
+                values = ", ".join(self.authorized_values.values())
+                raise translatable_err(ValueError, msg, value=val_to_convert, values=values)
             else:
                 val_to_convert = next(k for k, v in self.authorized_values.items() if v == val_to_convert)
 
         if not val_to_convert and not self.is_optional:
-            raise ValueError(f"paramètre obligatoire pour {self.var_name}")
+            raise translatable_err(ValueError, N_("required parameter for {name}"), name=self.var_name)
 
         return self.converter.to_cmd(self.type_name, val_to_convert, self.type_args)
 
@@ -260,7 +259,8 @@ class SqlParam:
             if self.ctrl_pattern.match(val_to_test):
                 return True
         except re.error as e:
-            raise ValueError(f"Regex invalide pour {self.var_name} : {self.ctrl_pattern.pattern}") from e
+            msg = N_("Invalid regex for {name}: {pattern}")
+            raise translatable_err(ValueError, msg, name=self.var_name, pattern=self.ctrl_pattern.pattern) from e
 
         return False
 

@@ -632,7 +632,7 @@ def test_create_server_refuses_a_max_concurrency_below_one(isolated_admin_client
     response = isolated_admin_client.post("/admin/servers/new", data={**_CONCURRENCY_FORM, "max_concurrency": "0"})
 
     assert response.status_code == 200
-    assert "max_concurrency doit être d&#39;au moins 1 : 0" in response.text
+    assert "max_concurrency must be at least 1: 0" in response.text
     assert ">conc_srv<" not in isolated_admin_client.get("/admin/servers").text
 
 

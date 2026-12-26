@@ -244,6 +244,21 @@ def test_execute_tells_a_job_cancelled_by_the_server_without_a_message(remote_se
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("path", "status"), [("/jobs/j1", "ok"), ("/jobs/j1/batches/1", "running")], ids=["execution", "batch"]
+)
+def test_execute_tells_a_status_not_expected_at_this_point(remote_server, jobs_server, path, status):
+    """E.g. a server of another version: never shown as a cancellation"""
+    jobs_server.script("GET", path, (200, {"status": status}))
+
+    with pytest.raises(RemoteExecutionError) as exc_info:
+        _run(remote_server)
+
+    assert str(exc_info.value) == f"Unexpected status {status} from {remote_server.remote.id}"
+    assert jobs_server.calls[-1] == ("DELETE", "/jobs/j1")
+
+
+@pytest.mark.unit
 def test_execute_raises_remote_execution_error_for_a_job_lost_by_the_server(remote_server, jobs_server):
     jobs_server.script("GET", "/jobs/j1", (404, {"detail": "Unknown job"}))
 

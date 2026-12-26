@@ -246,7 +246,7 @@ def test_an_unhandled_error_of_the_process_is_shown(env):
 
     env.check()
 
-    assert "Erreur non gérée :\nTraceback ..." in env.output.text
+    assert "Unhandled error:\nTraceback ..." in env.output.text
 
 
 def test_a_log_message_of_the_process_is_logged_with_its_level_and_logger(env, monkeypatch):
@@ -305,7 +305,7 @@ def test_a_stop_asked_kills_the_task_and_tells_it_on_its_own_line(env, before):
 
     assert env.runner.killed == 1
     assert env.output.text.startswith("partial\n") and "\n\n" not in env.output.text
-    assert env.output.text.endswith(" - Requête interrompue")
+    assert env.output.text.endswith(" - Query stopped")
     assert not env.execution.is_running
     env.dialogs.messagebox.showwarning.assert_called_once()
 
@@ -316,7 +316,7 @@ def test_a_stop_is_dated_in_the_display_format(env):
     env.execution.request_stop()
     env.check()
 
-    stamp = env.output.text.removesuffix(" - Requête interrompue").strip()
+    stamp = env.output.text.removesuffix(" - Query stopped").strip()
     assert datetime.strptime(stamp, "%d/%m/%Y %H:%M:%S")
 
 
@@ -362,7 +362,7 @@ def test_a_query_waits_for_the_process_being_created(env):
     env.execution.start("SRV1", env.query)
 
     assert env.runner.created == 1
-    assert "En attente de la création d'un nouveau sous processus..." in env.output.text
+    assert "Waiting for a new subprocess to be created..." in env.output.text
     assert env.parent.is_scheduled("_send_query")
 
     env.runner.process_ready, env.runner.creating_process = True, False
@@ -390,7 +390,7 @@ def test_a_process_never_ready_cancels_the_query(env):
     for _ in range(PROCESS_WAIT_TRIES):
         env.parent.run("_send_query")
 
-    assert "Lancement de la requête annulée !" in env.output.text
+    assert "The query execution has been cancelled!" in env.output.text
     assert env.runner.sent == []
     assert not env.execution.is_running
 
@@ -404,23 +404,23 @@ def test_no_extracted_row_is_told(env):
     _run_to_the_end(env, rows=0)
 
     env.dialogs.messagebox.showinfo.assert_called_once_with(
-        "Fin execution", "Aucune donnée extraite !", parent=env.parent
+        "End of execution", "No data extracted!", parent=env.parent
     )
 
 
 def test_the_extracted_file_can_be_opened(env):
-    env.dialogs.msg_dialog.ask.return_value = "Ouvrir"
+    env.dialogs.msg_dialog.ask.return_value = "Open"
 
     _run_to_the_end(env, rows=12)
 
     env.dialogs.startfile.assert_called_once_with(EXTRACTED)
 
 
-@pytest.mark.parametrize("answer, opened", [("Oui", True), ("Non", False)])
+@pytest.mark.parametrize("answer, opened", [("Yes", True), ("No", False)])
 def test_a_copy_of_the_extracted_file_can_be_saved_then_opened(env, tmp_path, answer, opened):
     copy = tmp_path / "copy.csv"
     copy.write_text("id\n1\n")
-    env.dialogs.msg_dialog.ask.side_effect = ["Enregistrer", answer]
+    env.dialogs.msg_dialog.ask.side_effect = ["Save", answer]
     env.dialogs.save_as.return_value = copy
 
     _run_to_the_end(env, rows=12)
@@ -431,7 +431,7 @@ def test_a_copy_of_the_extracted_file_can_be_saved_then_opened(env, tmp_path, an
 
 
 def test_a_copy_that_was_not_written_is_an_error(env, tmp_path):
-    env.dialogs.msg_dialog.ask.return_value = "Enregistrer"
+    env.dialogs.msg_dialog.ask.return_value = "Save"
     env.dialogs.save_as.return_value = tmp_path / "missing.csv"
 
     _run_to_the_end(env, rows=12)
@@ -485,7 +485,7 @@ def _assert_aborted(env: _Env) -> None:
     assert env.runner.sent == []
     assert not env.execution.is_running
     env.unlock_ui.assert_called_once()
-    assert "Exécution annulée" in env.output.text
+    assert "Execution cancelled" in env.output.text
 
 
 def test_a_remote_query_is_sent_once_its_session_lasts(remote_env):
@@ -567,4 +567,4 @@ def test_a_stop_during_the_check_of_the_session_sends_nothing(remote_env):
     assert env.runner.sent == []
     assert env.runner.killed == 0  # nothing was sent to the process
     assert not env.execution.is_running
-    assert "Requête interrompue" in env.output.text
+    assert "Query stopped" in env.output.text

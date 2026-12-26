@@ -15,6 +15,7 @@ from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _, ngettext, translated_msg
 from Pytre_Core.kee import Kee
 from Pytre_Core.users import AuthType, User, UserField, Users
 
@@ -49,10 +50,10 @@ class UsersWindow(tk.Toplevel):
         self.tree_refresh(notify_end=False)
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        self.title(f"{APP_NAME} - Gestion des utilisateurs")
+        self.title(f"{APP_NAME} - {_('Users management')}")
         self.geometry("1000x800")
         if self.parent:
             ui_utils.ui_center(self, self.parent)
@@ -79,34 +80,34 @@ class UsersWindow(tk.Toplevel):
         self.config(menu=self.menubar)
 
         menu_users = tk.Menu(self.menubar, tearoff=False)
-        menu_users.add_command(label="Ajouter...", command=self.user_add)
-        menu_users.add_command(label="Modifier...", command=self.user_modify)
-        menu_users.add_command(label="Supprimer...", command=self.user_delete)
+        menu_users.add_command(label=_("Add..."), command=self.user_add)
+        menu_users.add_command(label=_("Edit..."), command=self.user_modify)
+        menu_users.add_command(label=_("Delete..."), command=self.user_delete)
         menu_users.add_separator()
-        menu_users.add_command(label="Importer...", command=self.import_users)
-        menu_users.add_command(label="Exporter...", command=self.export_users)
+        menu_users.add_command(label=_("Import..."), command=self.import_users)
+        menu_users.add_command(label=_("Export..."), command=self.export_users)
         menu_users.add_separator()
-        menu_users.add_command(label="Recharger", command=self.tree_refresh)
-        self.menubar.add_cascade(label="Utilisateurs", menu=menu_users)
+        menu_users.add_command(label=_("Reload"), command=self.tree_refresh)
+        self.menubar.add_cascade(label=_("Users"), menu=menu_users)
 
         menu_groups = tk.Menu(self.menubar, tearoff=False)
-        menu_groups.add_command(label="Affecter groupes...", command=self.groups_add)
-        menu_groups.add_command(label="Retirer groupes...", command=self.groups_remove)
+        menu_groups.add_command(label=_("Assign groups..."), command=self.groups_add)
+        menu_groups.add_command(label=_("Remove groups..."), command=self.groups_remove)
         menu_groups.add_separator()
-        menu_groups.add_command(label="Ajouter un champs...", command=self.attribs_add)
-        menu_groups.add_command(label="Supprimer un champs...", command=self.attribs_remove)
-        self.menubar.add_cascade(label="Groupes et champs", menu=menu_groups)
+        menu_groups.add_command(label=_("Add an attribute..."), command=self.attribs_add)
+        menu_groups.add_command(label=_("Delete an attribute..."), command=self.attribs_remove)
+        self.menubar.add_cascade(label=_("Groups and attributes"), menu=menu_groups)
 
         if theme_is_on():
             menus: list[tk.Menu] = [self.menubar, menu_users, menu_groups]
             set_menus(menus)
 
     def _setup_ui_ctrl(self):
-        self.btn_add = ttk.Button(self.ctrl_frame, text="Ajouter", command=self.user_add)
-        self.btn_modify = ttk.Button(self.ctrl_frame, text="Modifier", command=self.user_modify)
-        self.btn_delete = ttk.Button(self.ctrl_frame, text="Supprimer", command=self.user_delete)
+        self.btn_add = ttk.Button(self.ctrl_frame, text=_("Add"), command=self.user_add)
+        self.btn_modify = ttk.Button(self.ctrl_frame, text=_("Edit"), command=self.user_modify)
+        self.btn_delete = ttk.Button(self.ctrl_frame, text=_("Delete"), command=self.user_delete)
 
-        filter_label = ttk.Label(self.ctrl_frame, text="Filtre :")
+        filter_label = ttk.Label(self.ctrl_frame, text=_("Filter:"))
         self.filter_var = tk.StringVar()
         self.filter = ttk.Entry(self.ctrl_frame, textvariable=self.filter_var)
 
@@ -137,10 +138,10 @@ class UsersWindow(tk.Toplevel):
 
     def _tree_cols(self) -> dict:
         cols = {
-            "username": {"text": "Id", "minwidth": 200, "stretch": False},
-            "display_name": {"text": "Libellé", "minwidth": 200, "stretch": False},
-            "admin": {"text": "Admin", "minwidth": 75, "stretch": False},
-            "groups": {"text": "Groupes", "minwidth": 60, "stretch": True},
+            "username": {"text": _("Id"), "minwidth": 200, "stretch": False},
+            "display_name": {"text": _("Display name"), "minwidth": 200, "stretch": False},
+            "admin": {"text": _("Admin"), "minwidth": 75, "stretch": False},
+            "groups": {"text": _("Groups"), "minwidth": 60, "stretch": True},
         }
 
         cust_attribs = self.users.get_cust_attribs_list()
@@ -149,7 +150,7 @@ class UsersWindow(tk.Toplevel):
             cols[attr] = {"text": attr, "minwidth": 60, "stretch": False}
 
         if self.pwd_infos:
-            pwd_related = {"auth_type": {"text": "Auth", "minwidth": 20, "stretch": False}}
+            pwd_related = {"auth_type": {"text": _("Auth"), "minwidth": 20, "stretch": False}}
             items = list(cols.items())
             items[1:1] = list(pwd_related.items())
             cols = dict(items)
@@ -157,7 +158,7 @@ class UsersWindow(tk.Toplevel):
         return cols
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
         self.filter.bind("<KeyRelease>", lambda _: self.tree_filter())
@@ -169,18 +170,18 @@ class UsersWindow(tk.Toplevel):
         self.tree.bind("<Double-Button-1>", lambda e: self.user_modify())
         self.tree.bind("<Button-3>", lambda e: self.menubar.tk_popup(e.x_root, e.y_root))
 
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # closing the window goes through app_exit()
 
     # ------------------------------------------------------------------------------------------
-    # Mise à jour interface
+    # UI update
     # ------------------------------------------------------------------------------------------
     def tree_cols_config(self):
         cols = self._tree_cols()
 
-        # mettre à jour la configuration des colonnes
+        # update the configuration of the columns
         self.tree.configure(columns=list(cols.keys()))
 
-        # configurer chaque colonne et son entête
+        # configure each column and its heading
         for col, attr in cols.items():
             self.tree.heading(col, text=attr["text"], command=lambda c=col: self.tree_header_click(c))
             self.tree.column(col, minwidth=attr["minwidth"], stretch=attr["stretch"])
@@ -214,22 +215,22 @@ class UsersWindow(tk.Toplevel):
     def tree_sort(self, sort_col: str = "", reverse: bool = False):
         sort_col = self.default_sort_col if sort_col == "" else sort_col
 
-        # tri de la colonne
+        # sort the column
         items = list(self.tree.get_children(""))
         items.sort(reverse=reverse, key=lambda k: self.tree.set(k, sort_col))
         for i, item in enumerate(items):
             self.tree.move(item, "", i)
 
-        # mise à jour nom des colonnes avec indication du tri
+        # update the column headings with the sort indicator
         cols = {sort_col, old_col} if (old_col := self.sort_info["col"]) else {sort_col}
         for col in cols:
             title = self._tree_cols()[col]["text"]
             if col == sort_col:
-                self.sort_symbols = ("\U000025b3", "\U000025bd")  # self pour que self.tree_autosize() en tienne compte
+                self.sort_symbols = ("\U000025b3", "\U000025bd")  # on self: tree_autosize() takes them into account
                 title = f"{title} {self.sort_symbols[0]}" if not reverse else f"{title} {self.sort_symbols[1]}"
             self.tree.heading(col, text=title)
 
-        # mise à jour info du dernier tri
+        # remember the last sort
         self.sort_info["col"] = sort_col
         self.sort_info["reverse"] = reverse
 
@@ -243,7 +244,7 @@ class UsersWindow(tk.Toplevel):
     def tree_refresh(self, sort_col: str = "", notify_end: bool = True):
         sort_col = self.default_sort_col if sort_col == "" else sort_col
 
-        overlay = MsgOverlay.display(self, "Chargement des utilisateurs...", 1500)
+        overlay = MsgOverlay.display(self, _("Loading the users..."), 1500)
         self.lock_ui()
 
         def worker():
@@ -251,7 +252,7 @@ class UsersWindow(tk.Toplevel):
             try:
                 users: list[User] = self.users.get_all_users()
             finally:
-                # envoi message de fin pour mettre à jour l'UI et finaliser dans le thread principal
+                # send the end message, to update the UI and finish in the main thread
                 result_queue.put(users)
 
         def refresh_end(users: list[User]):
@@ -279,7 +280,7 @@ class UsersWindow(tk.Toplevel):
                     try:
                         self.tree.insert("", tk.END, iid=u.uuid, values=values)
                     except Exception as e:
-                        messagebox.showerror("Erreur chargement liste", str(e))
+                        messagebox.showerror(_("Error loading the list"), translated_msg(e))
 
                 self.tree_sort(sort_col)
                 self.tree_autosize()
@@ -288,7 +289,7 @@ class UsersWindow(tk.Toplevel):
                 overlay.hide(callback=self.unlock_ui)
 
             if notify_end:
-                messagebox.showinfo("Rechargement", "Ok liste des utilisateurs rechargées", parent=self)
+                messagebox.showinfo(_("Reloading"), _("Users list reloaded"), parent=self)
 
         result_queue = Queue()
         Thread(target=worker, daemon=True).start()
@@ -299,13 +300,13 @@ class UsersWindow(tk.Toplevel):
         ui_utils.tree_autosize(self.tree, extra_width=sort_max_width)
 
     def tree_select_pos(self, pos: int, e: Event | None = None):
-        if e is not None and e.widget is self.filter:  # désactivation si le filtre est en saisi
+        if e is not None and e.widget is self.filter:  # disabled while typing in the filter
             return
 
         ui_utils.tree_select_pos(self.tree, pos)
 
     def tree_select_move(self, offset: int, e: Event | None = None):
-        if e is not None and e.widget is self.filter:  # désactivation si le filtre est en saisi
+        if e is not None and e.widget is self.filter:  # disabled while typing in the filter
             return
 
         ui_utils.tree_select_move(self.tree, offset)
@@ -316,7 +317,7 @@ class UsersWindow(tk.Toplevel):
             self.quit()
 
     # ------------------------------------------------------------------------------------------
-    # Verrouillage / Déverrouillage de l'UI
+    # Lock / Unlock UI
     # ------------------------------------------------------------------------------------------
     def menu_commands(self, menu: tk.Menu) -> Iterator[tuple[tk.Menu, int]]:
         end_index = menu.index("end")
@@ -366,7 +367,7 @@ class UsersWindow(tk.Toplevel):
                 self.tree["selectmode"] = "extended"
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def user_add(self):
         UserDialog(self)
@@ -383,6 +384,7 @@ class UsersWindow(tk.Toplevel):
         if not self._delete_confirm(items):
             return
 
+        username_pos = list(self._tree_cols()).index("username")
         nb_ok, errors = 0, []
         for item in items:
             try:
@@ -391,8 +393,9 @@ class UsersWindow(tk.Toplevel):
                     user.delete()
                 self.tree.delete(item)
                 nb_ok += 1
-            except LookupError:
-                errors.append(item)
+            except (OSError, RuntimeError, LookupError) as e:
+                username = self.tree.item(item, "values")[username_pos]
+                errors.append(_("{description}: {error}").format(description=username, error=translated_msg(e)))
 
         self._delete_after_msg(nb_ok, errors)
 
@@ -403,40 +406,44 @@ class UsersWindow(tk.Toplevel):
             item_vals = self.tree.item(items[0], "values")
             username_pos = list(self._tree_cols()).index("username")
             username = item_vals[username_pos]
-            msg = f"Confirmation de la suppression de :\n{username}"
+            msg = _("Confirm the deletion of:\n{username}").format(username=username)
         else:
-            msg = f"Confirmation de la suppression de {len(items)} utilisateurs"
+            msg = ngettext(
+                "Confirm the deletion of {count} user", "Confirm the deletion of {count} users", len(items)
+            ).format(count=len(items))
 
-        return messagebox.askokcancel(title="Suppression", message=msg, parent=self, icon=messagebox.WARNING)
+        return messagebox.askokcancel(title=_("Deletion"), message=msg, parent=self, icon=messagebox.WARNING)
 
     def _delete_after_msg(self, nb_ok: int, errors: list[str]):
+        details = f"\n{errors[0]}" if len(errors) == 1 else "".join(f"\n- {error}" for error in errors)
+
         if nb_ok == 0:
-            msg = "Aucun utilisateur n'a pu être supprimé"
-        elif nb_ok == 1:
-            msg = "1 utilisateur a été supprimé"
+            msg = _("No user could be deleted:") + details if errors else _("No user could be deleted")
         else:
-            msg = f"{nb_ok} utilisateurs ont été supprimés"
+            msg = ngettext("{count} user has been deleted", "{count} users have been deleted", nb_ok).format(
+                count=nb_ok
+            )
+            if errors:
+                msg = ngettext(
+                    "{deleted} and {count} couldn't be:", "{deleted} and {count} couldn't be:", len(errors)
+                ).format(deleted=msg, count=len(errors))
+                msg += details
 
-        if len(errors) == 1 and nb_ok:
-            msg = msg + f" et {len(errors)} n'a pas pu l'être :\n{errors[0]}"
-        elif len(errors) > 1 and nb_ok:
-            msg = msg + f" et {len(errors)} n'ont pas pas pu l'être :\n- " + "\n- ".join(errors)
-
-        messagebox.showinfo(title="Suppression", message=msg, parent=self)
+        messagebox.showinfo(title=_("Deletion"), message=msg, parent=self)
 
     def groups_add(self):
         items = self.tree.selection()
         if not items:
-            msg = "Vous devez sélectionner au moins 1 utilisateur pour utiliser cette fonction"
-            messagebox.showwarning(title="Affectation groupes", message=msg, parent=self)
+            msg = _("You must select at least 1 user to use this function")
+            messagebox.showwarning(title=_("Assigning groups"), message=msg, parent=self)
         else:
             GroupsDialog.add(self, items)
 
     def groups_remove(self):
         items = self.tree.selection()
         if not items:
-            msg = "Vous devez sélectionner au moins 1 utilisateur pour utiliser cette fonction"
-            messagebox.showwarning(title="Retirer groupes", message=msg, parent=self)
+            msg = _("You must select at least 1 user to use this function")
+            messagebox.showwarning(title=_("Removing groups"), message=msg, parent=self)
         else:
             GroupsDialog.remove(self, items)
 
@@ -447,8 +454,8 @@ class UsersWindow(tk.Toplevel):
         AttribsDialog.remove(self)
 
     def import_users(self):
-        title = "Fichier à importer"
-        types = (("Fichier csv", "*.csv"), ("Tous les fichiers", "*.*"))
+        title = _("File to import")
+        types = ((_("CSV file"), "*.csv"), (_("All files"), "*.*"))
         filename = filedialog.askopenfilename(title=title, filetypes=types, parent=self)
         if not filename:
             return
@@ -457,19 +464,19 @@ class UsersWindow(tk.Toplevel):
             ui_parent=self,
             ui_lock_fn=self.lock_ui,
             ui_unlock_fn=self.unlock_ui,
-            overlay_dialog_msg="Import des utilisateurs...",
+            overlay_dialog_msg=_("Importing the users..."),
             overlay_dialog_wait_ms=1500,
             csv_process_fn=lambda: self.users.csv_import(filename),
-            end_msgbox_title="Import",
-            end_msgbox_msg="Fin de l'import des utilisateurs",
+            end_msgbox_title=_("Import"),
+            end_msgbox_msg=_("Import of the users ended"),
             end_fn=lambda _: self.tree_refresh(),
         )
 
         csv_process_async(csv_task_cfg)
 
     def export_users(self):
-        title = "Fichier à exporter"
-        types = (("Fichier csv", "*.csv"),)
+        title = _("File to export")
+        types = ((_("CSV file"), "*.csv"),)
         filename = filedialog.asksaveasfilename(title=title, filetypes=types, defaultextension=".csv", parent=self)
         if not filename:
             return
@@ -478,11 +485,11 @@ class UsersWindow(tk.Toplevel):
             ui_parent=self,
             ui_lock_fn=self.lock_ui,
             ui_unlock_fn=self.unlock_ui,
-            overlay_dialog_msg="Export des utilisateurs...",
+            overlay_dialog_msg=_("Exporting the users..."),
             overlay_dialog_wait_ms=1500,
             csv_process_fn=lambda: self.users.csv_export(filename, overwrite=True, with_hashes=self.pwd_infos),
-            end_msgbox_title="Export",
-            end_msgbox_msg="Fin de l'export des utilisateurs",
+            end_msgbox_title=_("Export"),
+            end_msgbox_msg=_("Export of the users ended"),
             end_fn=None,
         )
 
@@ -528,13 +535,13 @@ class UserDialog(tk.Toplevel):
         self.update_auth_fields()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
         if not self.user:
-            self.title(f"{APP_NAME} - Ajout utilisateur")
+            self.title(f"{APP_NAME} - {_('Add a user')}")
         else:
-            self.title(f"{APP_NAME} - Modification utilisateur")
+            self.title(f"{APP_NAME} - {_('Edit a user')}")
 
         self.minsize(width=400, height=425)
         self.geometry(f"+{self.parent.winfo_x() + 200}+{self.parent.winfo_y() + 150}")
@@ -567,27 +574,27 @@ class UserDialog(tk.Toplevel):
 
         # default entries
         entries_caption: dict[str, str] = {
-            "username": "Id",
-            "display_name": "Libellé",
-            "admin": "Admin",
+            "username": _("Id"),
+            "display_name": _("Display name"),
+            "admin": _("Admin"),
         }
         entries_caption |= {attr: attr for attr in self.users.attribs_cust}
 
         # authentication related fields: label, and the auth type they're only meaningful with (None: always shown)
         auth_related: dict[str, tuple[str, AuthType | None]] = {
-            "auth_type": ("Auth", None),
-            "password_hash": ("Hash", AuthType.BASIC),
-            "sso_login": ("SSO login", AuthType.OIDC),
-            "sso_linked": ("Lié SSO", AuthType.OIDC),
+            "auth_type": (_("Auth type"), None),
+            "password_hash": (_("Hash"), AuthType.BASIC),
+            "sso_login": (_("SSO login"), AuthType.OIDC),
+            "sso_linked": (_("SSO linked"), AuthType.OIDC),
         }
         if self.parent.pwd_infos:
             items_list = list(entries_caption.items())
-            items_list[1:1] = [(key, caption) for key, (caption, _) in auth_related.items()]
+            items_list[1:1] = [(key, caption) for key, (caption, _auth_type) in auth_related.items()]
             entries_caption = dict(items_list)
 
         # create widgets
         for num_row, (key, caption) in enumerate(entries_caption.items()):
-            my_label = ttk.Label(self.entries_frame, text=f"{caption} : ")
+            my_label = ttk.Label(self.entries_frame, text=_("{description}:").format(description=caption) + " ")
 
             if key == "admin":
                 my_tk_var = tk.BooleanVar()
@@ -620,7 +627,7 @@ class UserDialog(tk.Toplevel):
         self.groups_frame.columnconfigure(0, weight=1)
         self.groups_frame.rowconfigure(1, weight=1)
 
-        title_label = ttk.Label(self.groups_frame, text="Groupes :")
+        title_label = ttk.Label(self.groups_frame, text=_("Groups:"))
         self.new_grp = ttk.Button(self.groups_frame, text="+", width=3, command=self.group_add)
 
         self.listbox = tk.Listbox(self.groups_frame, selectmode=tk.MULTIPLE, activestyle="none", relief="groove")
@@ -630,7 +637,7 @@ class UserDialog(tk.Toplevel):
         ybar = ttk.Scrollbar(self.groups_frame, orient="vertical", command=self.listbox.yview)
         self.listbox.configure(yscrollcommand=ybar.set)
 
-        no_all_caption = "Requêtes restreintes aux groupes sélectionnés"
+        no_all_caption = _("Restrict queries to the selected groups")
         no_all_var = tk.BooleanVar()
         no_all_entry = ttk.Checkbutton(self.groups_frame, variable=no_all_var, text=no_all_caption)
         self.entries["no_all_group"] = no_all_var
@@ -644,24 +651,24 @@ class UserDialog(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        self.btn_save = ttk.Button(self.buttons_frame, text="Enregistrer", command=self.user_save)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.close)
+        self.btn_save = ttk.Button(self.buttons_frame, text=_("Save"), command=self.user_save)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.close)
 
         self.btn_save.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def set_entries(self):
         if self.user is None:
-            raise RuntimeError("No user selected !")
+            raise RuntimeError("No user selected!")
 
         for key, tk_var in self.entries.items():
             if key in self.users.attribs_cust:
@@ -688,7 +695,7 @@ class UserDialog(tk.Toplevel):
                     self.listbox.selection_set(i)
 
     def group_add(self):
-        new_group = InputDialog.ask("Nouveau groupe", "Groupe à ajouter :", parent=self)
+        new_group = InputDialog.ask(_("New group"), _("Group to add:"), parent=self)
         ui_utils.listbox_add_sorted(self.listbox, new_group)
 
     def auth_type_changed(self):
@@ -728,9 +735,9 @@ class UserDialog(tk.Toplevel):
         else:
             user: User = User(self.users, detect_user=False)
 
-        overlay = MsgOverlay.display(self, "Enregistrement en cours...", 0)
+        overlay = MsgOverlay.display(self, _("Saving..."), 0)
 
-        # mise à jour des infos de l'utilisateur
+        # update the infos of the user
         for key, tk_var in self.entries.items():
             val = tk_var.get()
             if key == "auth_type":
@@ -747,13 +754,13 @@ class UserDialog(tk.Toplevel):
 
         user.groups = [self.listbox.get(line) for line in self.listbox.curselection()]
 
-        # enregistrement des infos
+        # save the infos
         def worker():
             msg: str = ""
             try:
                 user.save()
             except Exception as e:
-                msg = "Erreur inattendue lors de l'enregistrement :\n" + str(e)
+                msg = _("Unexpected error while saving:\n{error}").format(error=translated_msg(e))
             finally:
                 result_queue.put(msg)
 
@@ -761,7 +768,7 @@ class UserDialog(tk.Toplevel):
             overlay.hide()
 
             if error_msg:
-                messagebox.showerror(title="Erreur Enregistrement", message=error_msg, parent=self)
+                messagebox.showerror(title=_("Saving error"), message=error_msg, parent=self)
             else:
                 self.user_modified = True
                 self.close()
@@ -812,14 +819,15 @@ class GroupsDialog(tk.Toplevel):
         self.groups_set()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        nb_txt = "(1 utilisateur)" if len(self.uuids) <= 1 else f"({len(self.uuids)} utilisateurs)"
+        count = len(self.uuids)
         if not self.remove_mode:
-            self.title(f"{APP_NAME} - Affecter groupes {nb_txt}")
+            title = ngettext("Assign groups ({count} user)", "Assign groups ({count} users)", count)
         else:
-            self.title(f"{APP_NAME} - Retirer groupes {nb_txt}")
+            title = ngettext("Remove groups ({count} user)", "Remove groups ({count} users)", count)
+        self.title(f"{APP_NAME} - {title.format(count=count)}")
 
         self.minsize(width=400, height=100)
         self.geometry(f"+{self.parent.winfo_x() + 200}+{self.parent.winfo_y() + 150}")
@@ -842,10 +850,10 @@ class GroupsDialog(tk.Toplevel):
         self.groups_frame.rowconfigure(1, weight=1)
 
         if not self.remove_mode:
-            title_text = "Sélection des groupes à affecter :"
+            title_text = _("Select the groups to assign:")
             select_bg_color = "#B4FFB4"
         else:
-            title_text = "Sélection des groupes à retirer :"
+            title_text = _("Select the groups to remove:")
             select_bg_color = "#FFC8C8"
 
         title_label = ttk.Label(self.groups_frame, text=title_text)
@@ -867,37 +875,36 @@ class GroupsDialog(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        save_txt = "Affecter" if not self.remove_mode else "Retirer"
+        save_txt = _("Assign") if not self.remove_mode else _("Remove")
         self.btn_save = ttk.Button(self.buttons_frame, text=save_txt, command=self.users_update_groups)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.close)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.close)
 
         self.btn_save.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def groups_set(self):
         for group in sorted(self.parent.groups):
             self.listbox.insert(tk.END, group)
 
     def group_add(self):
-        new_group = InputDialog.ask("Nouveau groupe", "Groupe à ajouter :", parent=self)
+        new_group = InputDialog.ask(_("New group"), _("Group to add:"), parent=self)
         ui_utils.listbox_add_sorted(self.listbox, new_group)
 
     def users_update_groups(self):
         groups = [self.listbox.get(line) for line in self.listbox.curselection()]
 
         if not groups:
-            action = "affecter" if not self.remove_mode else "retirer"
-            msg = f"Aucun groupe à {action} sélectionné !"
-            messagebox.showerror(title="Erreur modification", message=msg, parent=self)
+            msg = _("No group to assign selected!") if not self.remove_mode else _("No group to remove selected!")
+            messagebox.showerror(title=_("Editing error"), message=msg, parent=self)
             return
 
         if not self.remove_mode:
@@ -949,13 +956,13 @@ class AttribsDialog(tk.Toplevel):
             self.attribs_set()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
         if not self.remove_mode:
-            self.title(f"{APP_NAME} - Modifier champs")
+            self.title(f"{APP_NAME} - {_('Edit attributes')}")
         else:
-            self.title(f"{APP_NAME} - Supprimer champs")
+            self.title(f"{APP_NAME} - {_('Delete attributes')}")
 
         self.minsize(width=400, height=100)
         self.geometry(f"+{self.parent.winfo_x() + 200}+{self.parent.winfo_y() + 150}")
@@ -978,10 +985,10 @@ class AttribsDialog(tk.Toplevel):
         self.attribs_frame.rowconfigure(1, weight=1)
 
         if not self.remove_mode:
-            title_text = "Sélection des champs à ajouter :"
+            title_text = _("Select the attributes to add:")
             select_bg_color = "#B4FFB4"
         else:
-            title_text = "Sélection des champs à supprimer :"
+            title_text = _("Select the attributes to delete:")
             select_bg_color = "#FFC8C8"
 
         title_label = ttk.Label(self.attribs_frame, text=title_text)
@@ -1003,21 +1010,21 @@ class AttribsDialog(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        save_txt = "Ajouter" if not self.remove_mode else "Supprimer"
+        save_txt = _("Add") if not self.remove_mode else _("Delete")
         self.btn_save = ttk.Button(self.buttons_frame, text=save_txt, command=self.users_update_attribs)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Annuler", command=self.close)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Cancel"), command=self.close)
 
         self.btn_save.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_cancel.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
-        self.protocol("WM_DELETE_WINDOW", self.close)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.close)  # closing the window goes through close()
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def attribs_set(self):
         for attrib in sorted(self.parent.users.attribs_cust):
@@ -1028,17 +1035,17 @@ class AttribsDialog(tk.Toplevel):
         tree_labels: list[str] = [self.parent.tree.heading(col)["text"] for col in self.parent.tree["columns"]]
         curr_attribs: list[str] = tree_labels + self.parent.users.attribs_cust
 
-        new_attrib = InputDialog.ask("Nouveau champs", "Champs à ajouter :", parent=self)
+        new_attrib = InputDialog.ask(_("New attribute"), _("Attribute to add:"), parent=self)
 
         if not new_attrib or any(new_attrib.lower() == attrib.lower() for attrib in new_list):
             return
         elif any(new_attrib.lower() == attrib.lower() for attrib in curr_attribs):
-            msg = f"{new_attrib} existe déjà."
-            messagebox.showerror(title="Erreur ajout champs", message=msg, parent=self)
+            msg = _("{attribute} already exists.").format(attribute=new_attrib)
+            messagebox.showerror(title=_("Error adding the attribute"), message=msg, parent=self)
             return
         elif any(new_attrib.lower() == attrib.lower() for attrib in UserField.reserved_keys()):
-            msg = f"{new_attrib} est déjà utilisé en interne."
-            messagebox.showerror(title="Erreur ajout champs", message=msg, parent=self)
+            msg = _("{attribute} is reserved internally.").format(attribute=new_attrib)
+            messagebox.showerror(title=_("Error adding the attribute"), message=msg, parent=self)
             return
 
         pos = 0
@@ -1055,9 +1062,8 @@ class AttribsDialog(tk.Toplevel):
         attribs = [self.listbox.get(line) for line in self.listbox.curselection()]
 
         if not attribs:
-            action = "ajouter" if not self.remove_mode else "retirer"
-            msg = f"Aucun champs à {action} sélectionné !"
-            messagebox.showerror(title="Erreur modification", message=msg, parent=self)
+            msg = _("No attribute to add selected!") if not self.remove_mode else _("No attribute to remove selected!")
+            messagebox.showerror(title=_("Editing error"), message=msg, parent=self)
             return
 
         if not self.remove_mode:

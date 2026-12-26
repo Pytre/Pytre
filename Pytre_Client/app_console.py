@@ -9,6 +9,7 @@ from typing import TextIO
 from Pytre_Client.app_theme import set_theme
 from Pytre_Client.ui_utils import textbox_ctx_menu
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _
 from Pytre_Core.utils import LOGGER_ROOT_NAME, log
 
 DATE_FORMAT = "%H:%M:%S"
@@ -47,7 +48,7 @@ class ConsoleWindow(tk.Toplevel):
     # Setup UI and binds
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        self.title(f"{APP_NAME} - Console output")
+        self.title(f"{APP_NAME} - {_('Console')}")
         self.geometry("850x550")
         self.resizable(True, True)
 

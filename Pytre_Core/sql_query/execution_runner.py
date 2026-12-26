@@ -71,12 +71,12 @@ class ExecutionRunner:
             self.process.start()
 
             try:
-                if self.queue_result.get(timeout=90.0):  # long timeout : allow slow init (network, antivirus, ...)
+                if self.queue_result.get(timeout=90.0):  # long timeout: allows a slow init (network, antivirus, ...)
                     with self._create_lock:
                         self.process_ready = True
                     log("Execution process ready")
                 else:
-                    log("Execution process aborted : database access unavailable", logging.ERROR)
+                    log("Execution process aborted: database access unavailable", logging.ERROR)
             except QueueIsEmpty:
                 log("Execution process failed to initialize (timeout)", logging.WARNING)
                 if self.process and self.process.is_alive():
@@ -141,7 +141,7 @@ class ExecutionRunner:
             self.process_ready = False
 
         if not self.process:
-            log("Task, stopping error : execution process does not exist", logging.WARNING)
+            log("Error stopping the task: execution process doesn't exist", logging.WARNING)
         else:
             if not self.cannot_stop.is_set():
                 log("Trying to stop task normally")
@@ -166,9 +166,9 @@ class ExecutionRunner:
         RuntimeError if the process isn't ready: still being created, or gone, then created again."""
         with self._create_lock:
             if self.creating_process:
-                raise RuntimeError("Can't run query task execution process being created...")
+                raise RuntimeError("Can't run the query task, execution process being created...")
             if not self.process_ready:
-                raise RuntimeError("Can't run query task execution process not ready...")
+                raise RuntimeError("Can't run the query task, execution process not ready...")
 
         if not self.process or not self.process.is_alive():
             self.create_process()
@@ -208,17 +208,17 @@ class ExecutionProcess:
         can't be opened."""
 
         if self.app_ctx.acts_as_server and self.app_ctx.kee.is_ko:
-            log("Execution process aborting : database access to settings is broken", logging.ERROR)
+            log("Execution process aborting: database access to settings is broken", logging.ERROR)
             try:
                 self.queue_result.put(False)
             except Exception as e:
-                log(f"Execution process failed to signal not-ready state : {e}", logging.ERROR)
+                log(f"Execution process failed to signal not-ready state: {e}", logging.ERROR)
             return
 
         try:
             self.queue_result.put(True)
         except Exception as e:
-            log(f"Execution process failed to signal ready state : {e}", logging.ERROR)
+            log(f"Execution process failed to signal ready state: {e}", logging.ERROR)
             return
 
         try:
@@ -229,7 +229,7 @@ class ExecutionProcess:
                 elif msg_type == ExecTaskMsg.START:
                     self._execute_task(server_id, query_data)
         except Exception as e:
-            log(f"Execution process unexpected error : {e}", logging.ERROR)
+            log(f"Execution process unexpected error: {e}", logging.ERROR)
         finally:
             log("Execution process ending")
 

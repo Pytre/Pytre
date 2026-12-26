@@ -9,6 +9,7 @@ from pykeepass.group import Group
 
 from Pytre_Core.app_folders import get_install_folder, get_resources_folder
 from Pytre_Core.credentials import crypted_file_pwd_change, crypted_file_pwd_get
+from Pytre_Core.i18n import N_, make_translatable, translatable_err
 from Pytre_Core.utils import log as _log
 
 KEE_FILE: Path = get_install_folder() / "Pytre.db"
@@ -17,6 +18,8 @@ BLANK_PWD: str = "password"  # password for blank db
 
 
 class KeeGroup(Enum):
+    """Names of the KeePass groups, stored in the database"""
+
     SETTINGS = "Paramètres"
     SERVERS = "Serveurs"
     USERS = "Utilisateurs"
@@ -27,13 +30,22 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
     _log(msg, level=level, sublogger=sublogger)
 
 
+class DbNotOpenedError(RuntimeError):
+    """An action needing the settings database while it isn't opened"""
+
+    def __init__(self) -> None:
+        msgid = N_("The settings database isn't opened")
+        super().__init__(msgid)
+        make_translatable(self, msgid)
+
+
 class Kee:
     def __init__(self, password: str = ""):
-        """`password` also serve, instead of `BLANK_PWD`, to set a new base if it's needed.
-        Without `password` it is read from the encrypted key file, which then records password change
+        """`password` also serves, instead of `BLANK_PWD`, to create a new database if needed.
+        Without `password` it is read from the encrypted key file, which then records the password changes
         (hybrid client). With `password` (server: from the keyring) the key file is never used."""
 
-        self._init_password: str = password or BLANK_PWD  # will be used to create db if it doesn't exists
+        self._init_password: str = password or BLANK_PWD  # will be used to create db if it doesn't exist
         self._uses_key_file: bool = not password
 
         self.file: str | Path = KEE_FILE
@@ -68,11 +80,11 @@ class Kee:
 
             self.is_open = True
             self.access_count += 1
-            log(f"Database opened, access count : {self.access_count}", logging.DEBUG)
+            log(f"Database opened, access count: {self.access_count}", logging.DEBUG)
         elif reload and self.db is not None:
             self.db.reload()
             self.access_count += 1
-            log(f"Database reloaded, access count : {self.access_count}", logging.DEBUG)
+            log(f"Database reloaded, access count: {self.access_count}", logging.DEBUG)
 
         if self.db is None or self.db.tree is not self._tree:
             self._find_groups()
@@ -80,13 +92,14 @@ class Kee:
     def save_db(self, discard_on_failure: bool = True) -> None:
         """Raises OSError if write failed. Unsaved changes are discarded unless `discard_on_failure` is False."""
         if self.db is None:
-            raise RuntimeError("Can't save a closed database.")
+            raise DbNotOpenedError()
 
         try:
             self.db.save()
         except OSError as save_err:
-            msg = f"Failed to save settings database '{self.file}', check write access: {save_err}"
-            log(msg, logging.ERROR)
+            msg = N_("Failed to save the settings database '{file}', check write access: {error}")
+            error = translatable_err(OSError, msg, file=self.file, error=save_err)
+            log(error, logging.ERROR)
 
             if discard_on_failure:
                 try:
@@ -94,7 +107,7 @@ class Kee:
                 except Exception as reload_err:
                     log(f"Failed to reload settings database: {reload_err}", logging.ERROR)
 
-            raise OSError(msg) from save_err
+            raise error from save_err
 
     def create_db(self, password: str = BLANK_PWD):
         self.is_ko = True
@@ -133,7 +146,7 @@ class Kee:
         Raises RuntimeError if the database can't be saved, the previous password is then kept."""
 
         if self.db is None:
-            raise RuntimeError("Failed to change the password. Settings database not open.")
+            raise DbNotOpenedError()
 
         if not force_save and new_password == self.password:
             return
@@ -145,7 +158,8 @@ class Kee:
             self.save_db(discard_on_failure=False)  # no discard, reloading before reverting password would fail
         except OSError as e:
             self.password, self.db.password = previous_password, previous_db_password
-            raise RuntimeError("Failed to save the settings database with its new password") from e
+            msg = N_("Failed to save the settings database with its new password")
+            raise translatable_err(RuntimeError, msg) from e
 
         if self._uses_key_file:
             crypted_file_pwd_change(new_password)

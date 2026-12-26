@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from Pytre_Core import i18n
+from Pytre_Core.i18n import translated_msg
+from Pytre_Core.sql_query import file_parser as file_parser_module
 from Pytre_Core.sql_query.file_parser import FileParser
 
 # ================================================================================
@@ -148,6 +151,27 @@ def test_file_parser_fallback_encoding(tmp_path):
     parser = FileParser(sql_file, encoding="utf-8")
 
     assert "test" in parser.content
+
+
+@pytest.mark.unit
+def test_file_parser_no_encoding_decodes_the_file(tmp_path, monkeypatch):
+    """When no encoding decodes the file, a UnicodeError lists the encodings tried, its text shown translated"""
+
+    def fake_open(_file, encoding):
+        if encoding == "ansi":
+            raise LookupError(f"unknown encoding: {encoding}")
+        raise UnicodeDecodeError(encoding, b"\x81", 0, 1, "invalid start byte")
+
+    # open() faked so that every platform fails alike: Windows knows ansi, which may decode any byte
+    monkeypatch.setattr(file_parser_module, "open", fake_open, raising=False)
+    monkeypatch.setattr(i18n, "_", lambda text: f"<{text}>")
+
+    with pytest.raises(UnicodeError) as exc_info:
+        FileParser(tmp_path / "undecodable.sql", encoding="cp1252")
+
+    assert type(exc_info.value) is UnicodeError  # not a UnicodeDecodeError of the last encoding tried
+    assert str(exc_info.value) == "couldn't decode the file with cp1252, utf-8, ansi"  # requested encoding first
+    assert translated_msg(exc_info.value) == "<couldn't decode the file with cp1252, utf-8, ansi>"
 
 
 @pytest.mark.unit

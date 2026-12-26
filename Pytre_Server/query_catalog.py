@@ -42,7 +42,7 @@ class QueryCatalog:
     def load(cls, folder: Path) -> typing.Self:
         parsers, errors = load_files(folder)
         by_file_id = {p.filename.stem: p for p in parsers}
-        return cls(parsers=parsers, load_errors=errors, by_file_id=by_file_id)
+        return cls(parsers=parsers, load_errors=[str(error) for error in errors], by_file_id=by_file_id)
 
     @classmethod
     def create_empty(cls, error: str) -> typing.Self:

@@ -110,7 +110,7 @@ def test_create_user_blank_username_reports_error(isolated_admin_client):
     assert response.status_code == 200
     match = re.search(r'<p class="error form-error">(.*?)</p>', response.text)
     assert match is not None
-    assert "Username" in match.group(1)
+    assert match.group(1) == "The user must have an id"
 
 
 def test_create_user_duplicate_username_reports_error(isolated_admin_client):

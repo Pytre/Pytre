@@ -145,7 +145,7 @@ def test_validate_folder_invalid_raises_error(mock_kee, tmp_path):
     settings = Settings(mock_kee)
     nonexistent = tmp_path / "nonexistent"
 
-    with pytest.raises(ValueError, match="Folder doesn't exist"):
+    with pytest.raises(ValueError, match="The folder doesn't exist"):
         settings._validate_folder(nonexistent)
 
 
@@ -159,7 +159,7 @@ def test_save_queries_folder_invalid_raises_error(mock_kee, tmp_path):
     settings = Settings(mock_kee)
     settings.queries_folder = tmp_path / "nonexistent"
 
-    with pytest.raises(ValueError, match="Folder doesn't exist"):
+    with pytest.raises(ValueError, match="The folder doesn't exist"):
         settings.save()
 
 
@@ -175,7 +175,7 @@ def test_save_logs_folder_invalid_raises_error_when_logs_are_on(mock_kee, tmp_pa
     settings.logs_are_on = True
     settings.logs_folder = tmp_path / "nonexistent"
 
-    with pytest.raises(ValueError, match="Folder doesn't exist"):
+    with pytest.raises(ValueError, match="The folder doesn't exist"):
         settings.save()
 
 
@@ -190,7 +190,7 @@ def test_save_refuses_an_invalid_logs_folder_before_changing_any_entry(mock_kee,
     settings.logs_are_on = True
     settings.logs_folder = tmp_path / "nonexistent"
 
-    with pytest.raises(ValueError, match="Folder doesn't exist"):
+    with pytest.raises(ValueError, match="The folder doesn't exist"):
         settings.save()
 
     assert all(entry.username == "before" for entry in entries.values())

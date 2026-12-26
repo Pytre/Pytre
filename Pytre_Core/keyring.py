@@ -30,7 +30,7 @@ class KeyringCatalog(Enum):
     # system keyring methods / delegated to module functions
     # ------------------------------------------------------------------------------------------
     def get_key(self, create_missing: bool = False) -> str | None:
-        """Returns the stored key or None if it does not exists.
+        """Returns the stored key or None if it doesn't exist.
         When `create_missing` is True a new key is generated and returned if none exists."""
         return _get_key(self.service, self.username, create_missing=create_missing)
 
@@ -62,12 +62,12 @@ class KeyringCatalog(Enum):
 # Functions to create / retrieve / set / delete keys from system keyring
 # ------------------------------------------------------------------------------------------
 def _get_key(service: str, username: str, create_missing: bool = False) -> str | None:
-    """Returns the stored key or None if it does not exists.
+    """Returns the stored key or None if it doesn't exist.
     When `create_missing` is True a new key is generated and returned if none exists."""
     try:
         value = keyring.get_password(service, username)
     except keyring.errors.KeyringError as e:
-        log(f"Error while retrieving key from keyring ({service}/{username}) : {e}", logging.ERROR)
+        log(f"Error while retrieving key from keyring ({service}/{username}): {e}", logging.ERROR)
         raise
 
     if value is not None:
@@ -87,7 +87,7 @@ def _set_key(service: str, username: str, value: str | bytes):
     try:
         keyring.set_password(service, username, str_txt)
     except keyring.errors.KeyringError as e:
-        log(f"Error while storing key in keyring ({service}/{username}) : {e}", logging.ERROR)
+        log(f"Error while storing key in keyring ({service}/{username}): {e}", logging.ERROR)
         raise
 
 
@@ -98,7 +98,7 @@ def _delete_key(service: str, username: str) -> None:
     except keyring.errors.PasswordDeleteError:
         pass  # nothing to delete
     except keyring.errors.KeyringError as e:
-        log(f"Error while deleting key from keyring ({service}/{username}) : {e}", logging.ERROR)
+        log(f"Error while deleting key from keyring ({service}/{username}): {e}", logging.ERROR)
         raise
 
 

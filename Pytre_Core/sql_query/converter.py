@@ -1,10 +1,13 @@
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 DATE_CMD_FORMAT: str = "%Y-%m-%d"  # date in the SQL command
 DATETIME_CMD_FORMAT: str = "%Y-%m-%d %H:%M:%S"  # datetime in the SQL command
+
+_EXAMPLE_DATETIME: datetime = datetime(2025, 12, 31, 23, 59, 59)  # for expected format: day can't be read as a month
 
 DECIMAL_TYPES: tuple[str, ...] = ("decimal", "numeric", "float", "real", "money", "smallmoney")
 
@@ -79,10 +82,10 @@ class _ToCmd:
         try:
             value = int(string_to_convert)
         except ValueError:
-            raise ValueError(f"{string_to_convert} n'est pas un nombre entier valide") from None
+            raise translatable_err(ValueError, N_("{value} is not a valid integer"), value=string_to_convert) from None
 
         if value not in [0, 1]:
-            raise ValueError(f"Erreur valeur, {string_to_convert} ne peut être que 0 ou 1")
+            raise translatable_err(ValueError, N_("Wrong value, {value} can only be 0 or 1"), value=string_to_convert)
 
         return value
 
@@ -90,7 +93,7 @@ class _ToCmd:
         try:
             value = int(string_to_convert)
         except ValueError:
-            raise ValueError(f"{string_to_convert} n'est pas un nombre entier valide") from None
+            raise translatable_err(ValueError, N_("{value} is not a valid integer"), value=string_to_convert) from None
 
         return value
 
@@ -111,28 +114,29 @@ class _ToCmd:
     def _str_to_decimal(self, string_to_convert: str, precision: int | None = None, scale: int | None = None) -> str:
         """Refused rather than rounded by SQL when it has more than `scale` decimals, or more than
         `precision - scale` digits before the decimal separator"""
+        not_valid = N_("{value} is not a valid decimal number")
         try:
-            # accepts decimal separator of the interface
+            # the interface's decimal separator, "." being always accepted
             value = Decimal(string_to_convert.replace(self.display_format.decimal_separator, "."))
         except InvalidOperation:
-            raise ValueError(f"{string_to_convert} n'est pas un nombre décimal valide") from None
+            raise translatable_err(ValueError, not_valid, value=string_to_convert) from None
 
         if not value.is_finite():  # NaN, Infinity
-            raise ValueError(f"{string_to_convert} n'est pas un nombre décimal valide")
+            raise translatable_err(ValueError, not_valid, value=string_to_convert)
 
         if scale is not None:
             exponent = value.normalize().as_tuple().exponent
             assert isinstance(exponent, int)  # a finite number, see above
             decimals = max(0, -exponent)  # 1.50 -> 1: a trailing zero changes nothing
             if decimals > scale:
-                raise ValueError(f"{string_to_convert} a trop de décimales ({scale} au plus)")
+                msg = N_("{value} has too many decimals ({max} at most)")
+                raise translatable_err(ValueError, msg, value=string_to_convert, max=scale)
 
         if precision is not None:
             max_integer_digits = precision - (scale or 0)
             if max(0, value.adjusted() + 1) > max_integer_digits:
-                raise ValueError(
-                    f"{string_to_convert} a trop de chiffres avant la virgule ({max_integer_digits} au plus)"
-                )
+                msg = N_("{value} has too many digits before the decimal separator ({max} at most)")
+                raise translatable_err(ValueError, msg, value=string_to_convert, max=max_integer_digits)
 
         return format(value, "f")  # str() would write 1E+3 or 1E-7, refused by SQL Server
 
@@ -144,7 +148,9 @@ class _ToCmd:
             except ValueError:
                 continue
 
-        raise ValueError(f"{string_to_convert} n'est pas une date valide (jj/mm/aaaa)")
+        example = _EXAMPLE_DATETIME.strftime(self.display_format.date_format)
+        msg = N_("{value} is not a valid date (e.g. {example})")
+        raise translatable_err(ValueError, msg, value=string_to_convert, example=example)
 
     def _str_to_datetime(self, string_to_convert: str) -> str:
         for format_to_try in self.display_format.datetime_input_formats:
@@ -154,13 +160,16 @@ class _ToCmd:
             except ValueError:
                 continue
 
-        raise ValueError(f"{string_to_convert} n'est pas une date valide (jj/mm/aaaa hh:mm:ss)")
+        example = _EXAMPLE_DATETIME.strftime(self.display_format.datetime_format)
+        msg = N_("{value} is not a valid date (e.g. {example})")
+        raise translatable_err(ValueError, msg, value=string_to_convert, example=example)
 
     def _str_to_nvarchar(self, string_to_convert: str, type_args: list[str] | None = None) -> str:
         max_size = 255 if not type_args or type_args[0] == "max" else int(type_args[0])
 
         if len(string_to_convert) > max_size:
-            raise ValueError(f"{string_to_convert} a plus de caractères qu'autorisés (max : {max_size})")
+            msg = N_("{value} has more characters than allowed (max: {max})")
+            raise translatable_err(ValueError, msg, value=string_to_convert, max=max_size)
 
         return string_to_convert
 
@@ -168,10 +177,11 @@ class _ToCmd:
         size = int(params[0]) if params else 0
 
         if size == 0:
-            raise ValueError("Taille non déclarée pour variable CHAR")
+            raise translatable_err(ValueError, N_("No size declared for the CHAR variable"))
 
         if len(string_to_convert) != size:
-            raise ValueError(f"{string_to_convert} n'est pas de la bonne taille ({size})")
+            msg = N_("{value} doesn't have the right size ({size})")
+            raise translatable_err(ValueError, msg, value=string_to_convert, size=size)
 
         return string_to_convert
 
@@ -258,11 +268,11 @@ class _FromResult:
             value = Decimal(repr(value))  # the digits Python shows for it, without those format() would add
         str_value = format(value, "f") if isinstance(value, Decimal) else str(value)  # str() would write 1E-7
 
-        # enleve trailing 0 des décimales
+        # remove the trailing zeros of the decimals
         if "." in str_value:
             str_value = str_value.rstrip("0").rstrip(".")
 
-        # si séparateur décimal utiliser le séparateur décimal attendu
+        # use the decimal separator from the csv format
         if "." in str_value:
             str_value = str_value.replace(".", self.csv_format.decimal_separator)
 
@@ -272,7 +282,7 @@ class _FromResult:
         return "1" if value else "0"
 
     def _from_datetime(self, value: datetime) -> str:
-        if value == datetime(1753, 1, 1, 0, 0, 0):
+        if value == datetime(1753, 1, 1, 0, 0, 0):  # SQL Server's smallest datetime, used as an empty date
             return ""
 
         date_format = self.csv_format.datetime_format
@@ -282,7 +292,7 @@ class _FromResult:
         return value.strftime(date_format)
 
     def _from_date(self, value: date) -> str:
-        if value == date(1753, 1, 1):
+        if value == date(1753, 1, 1):  # SQL Server's smallest datetime, used as an empty date
             return ""
 
         return value.strftime(self.csv_format.date_format)

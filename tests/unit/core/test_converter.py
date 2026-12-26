@@ -63,14 +63,14 @@ def test_to_cmd_bit_valid_values(converter):
 @pytest.mark.unit
 def test_to_cmd_bit_invalid_value_raises_error(converter):
     """Bit type should reject values other than 0 or 1"""
-    with pytest.raises(ValueError, match="ne peut être que 0 ou 1"):
+    with pytest.raises(ValueError, match="can only be 0 or 1"):
         converter.to_cmd("bit", "2")
 
 
 @pytest.mark.unit
 def test_to_cmd_bit_non_numeric_raises_error(converter):
     """Bit type should reject non-numeric values"""
-    with pytest.raises(ValueError, match="n'est pas un nombre entier valide"):
+    with pytest.raises(ValueError, match="is not a valid integer"):
         converter.to_cmd("bit", "true")
 
 
@@ -90,7 +90,7 @@ def test_to_cmd_int_valid_values(converter):
 @pytest.mark.unit
 def test_to_cmd_int_invalid_raises_error(converter):
     """Int type should reject non-integer values"""
-    with pytest.raises(ValueError, match="n'est pas un nombre entier valide"):
+    with pytest.raises(ValueError, match="is not a valid integer"):
         converter.to_cmd("int", "3.14")
 
 
@@ -138,15 +138,31 @@ def test_date_typed_without_separators_reads_a_2_digit_year(request, fixture, ty
 @pytest.mark.parametrize(("fixture", "typed"), [("converter_en", "01/02/2026"), ("converter", "2025-12-25")])
 def test_to_cmd_date_in_another_order_is_refused(request, fixture, typed):
     """Refused rather than read wrong: day, month and year must be in the order of the display format"""
-    with pytest.raises(ValueError, match="n'est pas une date valide"):
+    with pytest.raises(ValueError, match="is not a valid date"):
         request.getfixturevalue(fixture).to_cmd("date", typed)
 
 
 @pytest.mark.unit
 def test_to_cmd_date_invalid_raises_error(converter):
     """Invalid date should raise ValueError"""
-    with pytest.raises(ValueError, match="n'est pas une date valide"):
+    with pytest.raises(ValueError, match="is not a valid date"):
         converter.to_cmd("date", "32/13/2025")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("fixture", "type_name", "example"),
+    [
+        ("converter", "date", "31/12/2025"),
+        ("converter_en", "date", "2025-12-31"),
+        ("converter", "datetime", "31/12/2025 23:59:59"),
+        ("converter_en", "datetime", "2025-12-31 23:59:59"),
+    ],
+)
+def test_an_invalid_date_tells_an_example_in_the_display_format(request, fixture, type_name, example):
+    """The expected format shown as a date written in it, whatever the order of its day, month and year"""
+    with pytest.raises(ValueError, match=f"\\(e.g. {example}\\)$"):
+        request.getfixturevalue(fixture).to_cmd(type_name, "invalid")
 
 
 # ================================================================================
@@ -170,7 +186,7 @@ def test_to_cmd_datetime_english_formats(converter_en, typed):
 @pytest.mark.unit
 def test_to_cmd_datetime_invalid_raises_error(converter):
     """Invalid datetime should raise ValueError"""
-    with pytest.raises(ValueError, match="n'est pas une date valide"):
+    with pytest.raises(ValueError, match="is not a valid date"):
         converter.to_cmd("datetime", "invalid")
 
 
@@ -192,7 +208,7 @@ def test_to_cmd_decimal_french_accepts_the_comma_and_the_point(converter, typed,
 def test_to_cmd_decimal_english_accepts_the_point_only(converter_en):
     assert converter_en.to_cmd("decimal", "1.5") == "1.5"
 
-    with pytest.raises(ValueError, match="n'est pas un nombre décimal valide"):
+    with pytest.raises(ValueError, match="is not a valid decimal number"):
         converter_en.to_cmd("decimal", "1,5")
 
 
@@ -203,7 +219,7 @@ def test_to_cmd_decimal_english_accepts_the_point_only(converter_en):
 )
 def test_to_cmd_decimal_refuses_a_thousands_separator(request, fixture, typed):
     """None is accepted: so the comma and the point can both stand for the decimal separator without ambiguity"""
-    with pytest.raises(ValueError, match="n'est pas un nombre décimal valide"):
+    with pytest.raises(ValueError, match="is not a valid decimal number"):
         request.getfixturevalue(fixture).to_cmd("decimal", typed)
 
 
@@ -217,7 +233,7 @@ def test_to_cmd_decimal_is_written_without_exponent(converter, typed, expected):
 @pytest.mark.unit
 @pytest.mark.parametrize("typed", ["abc", "NaN", "Infinity", "-inf", "1,5,5"])
 def test_to_cmd_decimal_invalid_raises_error(converter, typed):
-    with pytest.raises(ValueError, match="n'est pas un nombre décimal valide"):
+    with pytest.raises(ValueError, match="is not a valid decimal number"):
         converter.to_cmd("decimal", typed)
 
 
@@ -239,9 +255,9 @@ def test_to_cmd_decimal_within_its_declared_size(converter, type_name, type_args
 @pytest.mark.parametrize(
     ("type_name", "type_args", "typed", "error"),
     [
-        ("decimal", ["18", "2"], "1,555", "trop de décimales \\(2 au plus\\)"),
-        ("numeric", ["10"], "1,5", "trop de décimales \\(0 au plus\\)"),  # scale 0 when only the precision is
-        ("decimal", ["5", "2"], "1234", "trop de chiffres avant la virgule \\(3 au plus\\)"),
+        ("decimal", ["18", "2"], "1,555", "too many decimals \\(2 at most\\)"),
+        ("numeric", ["10"], "1,5", "too many decimals \\(0 at most\\)"),  # scale 0 when only the precision is
+        ("decimal", ["5", "2"], "1234", "too many digits before the decimal separator \\(3 at most\\)"),
     ],
 )
 def test_to_cmd_decimal_beyond_its_declared_size_is_refused(converter, type_name, type_args, typed, error):
@@ -297,7 +313,7 @@ def test_to_cmd_nvarchar_max(converter):
 @pytest.mark.unit
 def test_to_cmd_nvarchar_too_long_raises_error(converter):
     """Nvarchar should reject strings exceeding max size"""
-    with pytest.raises(ValueError, match="a plus de caractères qu'autorisés"):
+    with pytest.raises(ValueError, match="has more characters than allowed"):
         converter.to_cmd("nvarchar", "Hello World", type_args=["5"])
 
 
@@ -323,14 +339,14 @@ def test_to_cmd_char_exact_length(converter):
 @pytest.mark.unit
 def test_to_cmd_char_wrong_length_raises_error(converter):
     """Char should reject strings of wrong length"""
-    with pytest.raises(ValueError, match="n'est pas de la bonne taille"):
+    with pytest.raises(ValueError, match="doesn't have the right size"):
         converter.to_cmd("char", "AB", type_args=["3"])
 
 
 @pytest.mark.unit
 def test_to_cmd_char_no_size_raises_error(converter):
     """Char without size should raise error"""
-    with pytest.raises(ValueError, match="Taille non déclarée"):
+    with pytest.raises(ValueError, match="No size declared"):
         converter.to_cmd("char", "ABC")
 
 

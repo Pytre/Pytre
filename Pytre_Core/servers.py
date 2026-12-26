@@ -10,7 +10,8 @@ from uuid import UUID
 from pykeepass.entry import Entry
 from pykeepass.group import Group
 
-from Pytre_Core.kee import Kee
+from Pytre_Core.i18n import N_, make_translatable, translatable_err
+from Pytre_Core.kee import DbNotOpenedError, Kee
 from Pytre_Core.utils import detect_encoding, log as _log, secret_fingerprint
 
 DEFAULT_PORT = "1433"  # port, as a string not an int, of a server that has none
@@ -19,6 +20,15 @@ DEFAULT_MAX_CONCURRENCY = 30  # see Server.max_concurrency
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     _log(msg, level=level, sublogger=sublogger)
+
+
+class NoServersGroupError(ValueError):
+    """An action on the servers while their group of the settings database isn't known"""
+
+    def __init__(self) -> None:
+        msgid = N_("The group of servers couldn't be found in the settings database")
+        super().__init__(msgid)
+        make_translatable(self, msgid)
 
 
 class _DbKind(Enum):
@@ -137,7 +147,7 @@ class Servers:
 
     def servers_add_groups(self, server_uuids: list[str] | tuple[str, ...], groups: list[str]):
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot add servers groups")
+            raise NoServersGroupError()
 
         self.open_db()
 
@@ -160,7 +170,7 @@ class Servers:
 
     def servers_remove_groups(self, server_uuids: list[str] | tuple[str, ...], groups: list[str]):
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot remove servers groups")
+            raise NoServersGroupError()
 
         self.open_db()
 
@@ -182,18 +192,18 @@ class Servers:
 
     def csv_import(self, filepath: Path | str, delimiter: str = ";", quotechar: str = '"') -> bool:
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot import servers")
+            raise NoServersGroupError()
 
         if not (delimiter) or len(delimiter) != 1 or delimiter == quotechar:
             raise ValueError(f"Delimiter must be a single character and different from quote character ({quotechar})")
         if not (quotechar) or len(quotechar) != 1:
             raise ValueError("Quote character must be a single character")
         if not Path(filepath).exists():
-            raise FileNotFoundError(f"File to import servers does not exist : {filepath}")
+            raise FileNotFoundError(f"File to import servers does not exist: {filepath}")
 
         self.open_db(True)
         if self.kee.db is None:
-            raise RuntimeError("Database not opened, can't import csv")
+            raise DbNotOpenedError()
 
         # retrieve existing servers
         entries_dict = {}
@@ -207,7 +217,7 @@ class Servers:
         # identify file encoding
         encoding = detect_encoding(filepath)
         if not encoding:
-            raise ValueError(f"Unable to detect encoding for: {filepath}")
+            raise translatable_err(ValueError, N_("Unable to detect the encoding of: {file}"), file=filepath)
 
         # process import file
         with open(filepath, encoding=encoding) as csv_file:
@@ -219,24 +229,24 @@ class Servers:
             # check for missing columns
             missing_cols = [col for col in cols_required if col not in csv_reader.fieldnames]
             if missing_cols:
-                raise ValueError(f"Missing columns in file to import : {', '.join(missing_cols)}")
+                msg = N_("Missing columns in the file to import: {columns}")
+                raise translatable_err(ValueError, msg, columns=", ".join(missing_cols))
 
             # read every row first: the import is all or nothing, refused before anything is changed
             rows = list(enumerate(csv_reader, start=2))
 
             malformed_lines = [str(num) for num, row in rows if None in row or None in row.values()]
             if malformed_lines:
-                raise ValueError(
-                    f"The number of values doesn't match the header on line(s) {', '.join(malformed_lines)}. "
-                    "Nothing was imported."
-                )
+                msg = N_("The number of values doesn't match the header on line(s) {lines}. Nothing was imported.")
+                raise translatable_err(ValueError, msg, lines=", ".join(malformed_lines))
 
             refused_lines = [str(num) for num, row in rows if self._csv_import_row_moves_password(row, entries_dict)]
             if refused_lines:
-                raise ValueError(
-                    "Changing the host, port, instance or type of a server, or whether its certificate is checked, "
-                    f"requires its password: missing on line(s) {', '.join(refused_lines)}. Nothing was imported."
+                msg = N_(
+                    "Changing the host, port, instance or type of a server, or whether its certificate is checked,"
+                    " requires its password: missing on line(s) {lines}. Nothing was imported."
                 )
+                raise translatable_err(ValueError, msg, lines=", ".join(refused_lines))
 
             # process rows
             for row_num, row in rows:
@@ -268,7 +278,7 @@ class Servers:
                 if groups:
                     grp_reader = csv.reader([groups], delimiter=delimiter, quotechar=quotechar)
                     s_entry.tags = [grp.strip() for grp in next(grp_reader) if grp.strip()]
-                    # replace forbidden keepass caracters (colon and semi colon)
+                    # replace the characters keepass uses to separate tags (comma and semicolon)
                     s_entry.tags = [grp.replace(",", "_").replace(";", "_") for grp in s_entry.tags]
                 else:
                     s_entry.tags = []
@@ -302,12 +312,12 @@ class Servers:
         quotechar = '"'
 
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot export servers")
+            raise NoServersGroupError()
 
         if not delimiter or len(delimiter) != 1 or delimiter == quotechar:
             raise ValueError(f"Delimiter must be a single character and different from quote character ({quotechar})")
         if Path(filepath).exists() and not overwrite:
-            raise FileExistsError(f"File to export servers already exists and overwrite is set to False : {filepath}")
+            raise FileExistsError(f"File to export servers already exists and overwrite is set to False: {filepath}")
 
         # Create and add header row to rows
         rows = [[f.label for f in ServerField]]
@@ -317,14 +327,14 @@ class Servers:
         for s_entry in self.kee_grp.entries:
             row = []
 
-            # Convert groups list to string using csv.writer (avoid problem for caracters similar to delimiter)
+            # Convert groups list to string using csv.writer (avoid problem for characters similar to delimiter)
             tags = s_entry.tags or []
             if tags:
                 output = io.StringIO()
                 grp_writer = csv.writer(output, delimiter=delimiter, quotechar=quotechar, quoting=csv.QUOTE_MINIMAL)
                 grp_writer.writerow(tags)
                 return_size = len(grp_writer.dialect.lineterminator)
-                groups = output.getvalue()[:-return_size]  # suppression du retour à la ligne
+                groups = output.getvalue()[:-return_size]  # without the line terminator
             else:
                 groups = ""
 
@@ -351,9 +361,9 @@ class Servers:
 
     def find_entry_by_uuid(self, uuid: str) -> Entry | None:
         if self.kee.db is None:
-            raise RuntimeError("Database not opened, can't find server entry by uuid")
+            raise DbNotOpenedError()
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot find server entry by uuid")
+            raise NoServersGroupError()
 
         entry = self.kee.db.find_entries(uuid=UUID(uuid), first=True)
 
@@ -400,7 +410,7 @@ class Server:
         self.charset: str = ""
         self.database: str = ""
         self.host: str = ""
-        self.port: str = DEFAULT_PORT  # a string, not  an int
+        self.port: str = DEFAULT_PORT  # a string, not an int
         self.server: str = ""
         self.login_timeout: int = 60
         self.timeout: int = 300
@@ -517,24 +527,27 @@ class Server:
         the caller is responsible for persisting the change."""
 
         if self.servers.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot save server")
+            raise NoServersGroupError()
 
         if not self.id or self.id == "":
             raise ValueError("Server must have an id")
 
         self.servers.open_db(save_db)  # batching (save_db=False) shouldn't reload to avoid discarding earlier changes
         if self.servers.kee.db is None:
-            raise RuntimeError("Database not opened, can't save it")
+            raise DbNotOpenedError()
 
         # control
         if [s for s in self.servers.get_all_servers().values() if s.id == self.id and not s.uuid == self.uuid]:
-            raise ValueError(f"{self.id} est déjà utilisé comme identifiant")
+            raise translatable_err(ValueError, N_("The id '{id}' is already used"), id=self.id)
         if not str(self.timeout).isdigit():
-            raise ValueError(f"La valeur de timeout doit être un nombre : {self.timeout}")
+            msg = N_("The value of timeout must be a number: {value}")
+            raise translatable_err(ValueError, msg, value=self.timeout)
         if not str(self.login_timeout).isdigit():
-            raise ValueError(f"La valeur de login_timeout doit être un nombre : {self.login_timeout}")
+            msg = N_("The value of login_timeout must be a number: {value}")
+            raise translatable_err(ValueError, msg, value=self.login_timeout)
         if not str(self.max_concurrency).isdigit() or int(self.max_concurrency) < 1:
-            raise ValueError(f"La valeur de max_concurrency doit être d'au moins 1 : {self.max_concurrency}")
+            msg = N_("The value of max_concurrency must be at least 1: {value}")
+            raise translatable_err(ValueError, msg, value=self.max_concurrency)
 
         # Get existing entry or create a new one
         entry = self.servers.kee.db.find_entries(uuid=UUID(self.uuid), first=True) if self.uuid else None
@@ -560,7 +573,7 @@ class Server:
         entry.set_custom_property(ServerField.MAX_CONCURRENCY.db_key, str(self.max_concurrency))
         entry.set_custom_property(ServerField.TRUST_CERTIFICATE.db_key, "true" if self.trust_certificate else "false")
 
-        # Sanitize grp, keepass tags forbid colon and semi colon
+        # Sanitize grp: keepass uses comma and semicolon to separate tags
         entry.tags = [grp.replace(",", "_").replace(";", "_") for grp in self.grp_authorized]
 
         if save_db:
@@ -570,7 +583,7 @@ class Server:
     def delete(self) -> None:
         self.servers.open_db()
         if self.servers.kee.db is None:
-            raise RuntimeError("Database not opened, can't delete server")
+            raise DbNotOpenedError()
 
         s_entry = self.servers.kee.db.find_entries(uuid=UUID(self.uuid), first=True)
         if s_entry is None:
@@ -606,4 +619,4 @@ if __name__ == "__main__":
         print(self)
     print("--------------")
 
-    print(f"Groups list : {servers.groups}")
+    print(f"Groups list: {servers.groups}")

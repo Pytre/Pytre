@@ -77,7 +77,7 @@ def showfile(filename: str | Path) -> None:
         startfile(str(folder))
         return
 
-    native_path = str(validated_filename)  # normalisation séparateurs de chemin (/ -> \ sous Windows)
+    native_path = str(validated_filename)  # native path separators (/ -> \ on Windows)
     args = [file_manager, native_path]
     if is_file:
         select_cmd: str = ""
@@ -94,11 +94,11 @@ def showfile(filename: str | Path) -> None:
 
 
 def validate_path(filename: str | Path) -> Path:
-    """Valide et normalise un chemin de fichier pour des raisons de sécurité."""
+    """Validate and normalize a file path, for security reasons"""
     if not filename:
         raise ValueError("Filename cannot be empty")
 
-    filepath = Path(filename).resolve()  # Résolution des symlinks et chemins relatifs
+    filepath = Path(filename).resolve()  # Resolve the symlinks and the relative paths
 
     if not filepath.exists():
         raise FileNotFoundError(f"{filepath} does not exist")
@@ -107,7 +107,7 @@ def validate_path(filename: str | Path) -> Path:
     if not (filepath.is_file() or filepath.is_dir()):
         raise ValueError(f"{filepath} is not a regular file or directory")
 
-    # Vérifier les permissions de lecture
+    # Check the read permission
     if not os.access(filepath, os.R_OK):
         raise PermissionError(f"No read permission for {filepath}")
 

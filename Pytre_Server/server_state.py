@@ -105,7 +105,7 @@ class _OidcPendingLogin:
 @dataclass(slots=True)
 class _ClientCodePending:
     """One in-flight client code <-> PKCE bridge, bound to the loopback leg of the client's
-    mediated-mode login (Étape 2) - the code is the dict key (see ServerResources.client_code_pending).
+    mediated-mode login - the code is the dict key (see ServerResources.client_code_pending).
     Single-use: popped by /login/sso/token, whether the exchange succeeds or not."""
 
     username: str

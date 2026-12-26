@@ -22,9 +22,10 @@ from pykeepass.entry import Entry
 from pykeepass.group import Group
 
 import Pytre_Core.kee as kee_module
-from Pytre_Core.kee import Kee
+from Pytre_Core.kee import DbNotOpenedError, Kee
 from Pytre_Core.users import (
     AuthType,
+    NoUsersGroupError,
     OidcLink,
     User,
     UserField,
@@ -549,11 +550,11 @@ def test_csv_import_handles_malformed_csv(tmp_path, mock_kee):
 
 @pytest.mark.unit
 def test_users_admin_exists_raises_if_no_group_selected(mock_kee):
-    """users_admin_exists should raise ValueError if no group is selected"""
+    """users_admin_exists should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.users_admin_exists()
 
 
@@ -590,11 +591,11 @@ def test_users_admin_exists_returns_false_when_no_superuser(mock_kee):
 
 @pytest.mark.unit
 def test_get_cust_attribs_list_raises_if_no_group_selected(mock_kee):
-    """get_cust_attribs_list should raise ValueError if no group is selected"""
+    """get_cust_attribs_list should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.get_cust_attribs_list()
 
 
@@ -644,11 +645,11 @@ def test_user_load_from_entry_keeps_a_legacy_login_message_as_custom_attribute(m
 
 @pytest.mark.unit
 def test_users_add_groups_raises_if_no_group_selected(mock_kee):
-    """users_add_groups should raise ValueError if no group is selected"""
+    """users_add_groups should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.users_add_groups(["jdoe"], ["admin"])
 
 
@@ -715,11 +716,11 @@ def test_users_add_groups_updates_every_user_in_a_multi_user_batch(mock_kee):
 
 @pytest.mark.unit
 def test_users_remove_groups_raises_if_no_group_selected(mock_kee):
-    """users_remove_groups should raise ValueError if no group is selected"""
+    """users_remove_groups should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.users_remove_groups(["jdoe"], ["admin"])
 
 
@@ -757,11 +758,11 @@ def test_users_remove_groups_skips_entries_without_tags(mock_kee):
 
 @pytest.mark.unit
 def test_modify_custom_attribs_raises_if_no_group_selected(mock_kee):
-    """modify_custom_attribs should raise ValueError if no group is selected"""
+    """modify_custom_attribs should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.modify_custom_attribs(["service"])
 
 
@@ -815,11 +816,11 @@ def test_modify_custom_attribs_no_change_does_not_save(mock_kee):
 
 @pytest.mark.unit
 def test_remove_custom_attribs_raises_if_no_group_selected(mock_kee):
-    """remove_custom_attribs should raise ValueError if no group is selected"""
+    """remove_custom_attribs should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.remove_custom_attribs(["service"])
 
 
@@ -862,11 +863,11 @@ def test_remove_custom_attribs_skips_missing_field(mock_kee):
 
 @pytest.mark.unit
 def test_find_entry_by_username_raises_if_no_group_selected(mock_kee):
-    """find_entry_by_username should raise ValueError if no group is selected"""
+    """find_entry_by_username should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.find_entry_by_username("jdoe")
 
 
@@ -900,11 +901,11 @@ def test_find_entry_by_username_returns_none_if_not_found(mock_kee):
 
 @pytest.mark.unit
 def test_find_user_by_uuid_raises_if_db_not_opened(mock_kee):
-    """find_user_by_uuid should raise RuntimeError if the db isn't opened"""
+    """find_user_by_uuid should raise DbNotOpenedError if the db isn't opened"""
     users = Users(mock_kee)
     mock_kee.db = None
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         users.find_user_by_uuid("12345678-1234-1234-1234-123456789012")
 
 
@@ -1445,7 +1446,7 @@ def test_user_save_does_not_reload_during_a_batched_save(mock_kee):
 
 @pytest.mark.unit
 def test_user_save_requires_group_selected(mock_kee):
-    """save should raise ValueError if no KeePass group is selected"""
+    """save should raise NoUsersGroupError if the group of the users isn't known"""
     from Pytre_Core.users import User
 
     users = Users(mock_kee)
@@ -1453,7 +1454,7 @@ def test_user_save_requires_group_selected(mock_kee):
     user = User(users, detect_user=False)
     user.username = "jdoe"
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         user.save()
 
 
@@ -1465,7 +1466,7 @@ def test_user_save_requires_username(mock_kee):
     users = Users(mock_kee)
     user = User(users, detect_user=False)
 
-    with pytest.raises(ValueError, match="must have an Id"):
+    with pytest.raises(ValueError, match="The user must have an id"):
         user.save()
 
 
@@ -1484,13 +1485,13 @@ def test_user_save_rejects_duplicate_username(mock_kee):
     user = User(users, detect_user=False)
     user.username = "JDoe"  # case ignored: the import already treats both as the same account
 
-    with pytest.raises(ValueError, match="Id 'JDoe' is already used"):
+    with pytest.raises(ValueError, match="The id 'JDoe' is already used"):
         user.save()
 
 
 @pytest.mark.unit
 def test_user_save_raises_if_db_not_opened(mock_kee):
-    """save should raise RuntimeError if the KeePass db isn't opened"""
+    """save should raise DbNotOpenedError if the KeePass db isn't opened"""
     from Pytre_Core.users import User
 
     users = Users(mock_kee)
@@ -1498,7 +1499,7 @@ def test_user_save_raises_if_db_not_opened(mock_kee):
     user.username = "jdoe"
     mock_kee.db = None
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         user.save()
 
 
@@ -1544,14 +1545,14 @@ def test_user_save_raises_on_unexpected_type(mock_kee):
 
 @pytest.mark.unit
 def test_user_delete_raises_if_db_not_opened(mock_kee):
-    """delete should raise RuntimeError if the KeePass db isn't opened"""
+    """delete should raise DbNotOpenedError if the KeePass db isn't opened"""
     from Pytre_Core.users import User
 
     users = Users(mock_kee)
     user = User(users, detect_user=False)
     mock_kee.db = None
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         user.delete()
 
 
@@ -1597,24 +1598,24 @@ def test_user_delete_removes_entry(mock_kee):
 
 @pytest.mark.unit
 def test_get_all_users_raises_if_no_group_selected(mock_kee):
-    """get_all_users should raise ValueError if no group is selected"""
+    """get_all_users should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.get_all_users()
 
 
 @pytest.mark.unit
 def test_csv_import_raises_if_db_not_opened(tmp_path, mock_kee):
-    """csv_import should raise RuntimeError if the KeePass db failed to open"""
+    """csv_import should raise DbNotOpenedError if the KeePass db failed to open"""
     users = Users(mock_kee)
     mock_kee.db = None
 
     csv_file = tmp_path / "users.csv"
     csv_file.write_text("id;display name;admin;groups\n", encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match="Database not opened"):
+    with pytest.raises(DbNotOpenedError):
         users.csv_import(csv_file)
 
 
@@ -1628,7 +1629,7 @@ def test_csv_import_raises_if_encoding_not_detected(tmp_path, mock_kee):
 
     with (
         patch("Pytre_Core.users.detect_encoding", return_value=None),
-        pytest.raises(ValueError, match="Unable to detect encoding"),
+        pytest.raises(ValueError, match="Unable to detect the encoding of"),
     ):
         users.csv_import(csv_file)
 
@@ -2412,14 +2413,14 @@ def test_user_save_writes_custom_attribs(mock_kee):
 
 @pytest.mark.unit
 def test_csv_import_raises_if_no_group_selected(tmp_path, mock_kee):
-    """csv_import should raise ValueError if no KeePass group is selected"""
+    """csv_import should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
     csv_file = tmp_path / "users.csv"
     csv_file.write_text("id;display name;admin;groups\n", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.csv_import(csv_file)
 
 
@@ -2443,13 +2444,13 @@ def test_csv_import_sets_superuser_true_for_admin_flag(tmp_path, mock_kee):
 
 @pytest.mark.unit
 def test_csv_export_raises_if_no_group_selected(mock_kee, tmp_path):
-    """csv_export should raise ValueError if no KeePass group is selected"""
+    """csv_export should raise NoUsersGroupError if the group of the users isn't known"""
     users = Users(mock_kee)
     users.kee_grp = None
 
     output_file = tmp_path / "export.csv"
 
-    with pytest.raises(ValueError, match="No KeePass group selected"):
+    with pytest.raises(NoUsersGroupError):
         users.csv_export(output_file)
 
 

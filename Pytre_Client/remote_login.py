@@ -1,6 +1,7 @@
 import tkinter as tk
 
 from Pytre_Client.LoginDialog import LoginDialog
+from Pytre_Core.i18n import _
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remotes import Remote
 
@@ -15,8 +16,8 @@ def prompt_remote_credentials(
     remote_id = remote.address.description or remote.id
 
     result = LoginDialog.ask(
-        title="Authentification requise",
-        prompt=prompt or f"Connexion impossible à {remote_id}\nMerci de vous connecter :",
+        title=_("Authentication required"),
+        prompt=prompt or _("Unable to connect to {remote}\nPlease log in:").format(remote=remote_id),
         login=remote.address.username,
         password=remote.address.password,
         parent=parent,

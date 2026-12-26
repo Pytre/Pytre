@@ -43,7 +43,7 @@ class BaseLogs:
     def get_version(self) -> int:
         # fetch db user version
         try:
-            # sqlite3 connection context manage don't close connection but commit or rollback automatically
+            # the context manager of a sqlite3 connection doesn't close it, it only commits or rolls back
             with closing(sqlite3.connect(self.db_path)) as conn, closing(conn.cursor()) as cursor:
                 cursor.execute("PRAGMA user_version;")
                 version = cursor.fetchone()[0]
@@ -53,7 +53,7 @@ class BaseLogs:
             return -1
 
     def create_db(self) -> bool:
-        """To override : create schema and set current_version to latest_version."""
+        """To override: create the schema and set `version` to `latest_version`."""
         raise NotImplementedError
 
     def update_db(self) -> bool:

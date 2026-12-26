@@ -4,7 +4,6 @@ Tests for Pytre/old_files.py
 Tests for file cleanup functionality:
 - Old files identification based on modification age (age_in_days threshold)
 - File deletion functionality
-- Day-after-most-recent-modification calculation
 """
 
 import os
@@ -14,7 +13,7 @@ from pathlib import Path
 import pytest
 from dateutil.relativedelta import relativedelta
 
-from Pytre_Core.old_files import day_after_most_recent, delete_files, list_old_files
+from Pytre_Core.old_files import delete_files, list_old_files
 
 
 def _set_age_in_days(file: Path, days: int) -> None:
@@ -157,58 +156,13 @@ def test_delete_files_skips_directories(tmp_path):
 
 
 # ================================================================================
-# day_after_most_recent Functionality
-# ================================================================================
-
-
-@pytest.mark.unit
-def test_day_after_most_recent_single_file(tmp_path):
-    """day_after_most_recent should return the file's modification date + 1 day"""
-    file1 = tmp_path / "file1.txt"
-    file1.write_text("content")
-
-    result = day_after_most_recent([file1])
-
-    expected = datetime.fromtimestamp(file1.stat().st_mtime) + relativedelta(days=1)
-    assert result.date() == expected.date()
-
-
-@pytest.mark.unit
-def test_day_after_most_recent_returns_max_date_plus_one_day(tmp_path):
-    """day_after_most_recent should use the most recently modified file"""
-    file1 = tmp_path / "file1.txt"
-    file1.write_text("content")
-    _set_age_in_days(file1, 2)
-
-    file2 = tmp_path / "file2.txt"
-    file2.write_text("content")
-    _set_age_in_days(file2, 1)  # most recent
-
-    file3 = tmp_path / "file3.txt"
-    file3.write_text("content")
-    _set_age_in_days(file3, 3)
-
-    result = day_after_most_recent([file1, file2, file3])
-
-    expected = datetime.fromtimestamp(file2.stat().st_mtime) + relativedelta(days=1)
-    assert result.date() == expected.date()
-
-
-@pytest.mark.unit
-def test_day_after_most_recent_empty_list_raises_error():
-    """day_after_most_recent should raise ValueError for an empty list"""
-    with pytest.raises(ValueError, match="empty list"):
-        day_after_most_recent([])
-
-
-# ================================================================================
 # Integration
 # ================================================================================
 
 
 @pytest.mark.unit
 def test_full_cleanup_workflow(tmp_path):
-    """Integration test: identify old files, get their date, then delete them"""
+    """Integration test: identify old files, then delete them"""
     folder = tmp_path / "workflow"
     folder.mkdir()
 
@@ -222,9 +176,6 @@ def test_full_cleanup_workflow(tmp_path):
 
     old_files = list_old_files(folder, age_in_days=10)
     assert len(old_files) == 1
-
-    recent_date = day_after_most_recent(old_files)
-    assert isinstance(recent_date, datetime)
 
     delete_files(old_files)
 

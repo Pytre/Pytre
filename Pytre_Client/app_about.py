@@ -6,6 +6,7 @@ from tkinter import font, ttk
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
 from Pytre_Core import about
+from Pytre_Core.i18n import _
 from Pytre_Core.policy import UpdatePolicy
 from Pytre_Core.updater import Updater
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
@@ -41,10 +42,10 @@ class AboutWindow(tk.Toplevel):
         self._events_binds()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        self.title(f"{about.APP_NAME} - À propos")
+        self.title(f"{about.APP_NAME} - {_('About')}")
         self.geometry("400x350")
         self._setup_position()
         self.resizable(False, False)
@@ -85,7 +86,7 @@ class AboutWindow(tk.Toplevel):
         app_version = about.full_version()
         version_label = ttk.Label(
             self.top_frame,
-            text=f"Version : {app_version}",
+            text=_("Version: {version}").format(version=app_version),
             font=("TkDefaultFont", 8, "normal"),
             anchor="ne",
         )
@@ -139,12 +140,12 @@ class AboutWindow(tk.Toplevel):
         if not self.updatable:
             pass
         elif self.update_policy is UpdatePolicy.DISABLED:
-            upd_label = ttk.Label(self.bottom_frame, text="Mises à jour gérées par votre organisation")
+            upd_label = ttk.Label(self.bottom_frame, text=_("Updates managed by your organization"))
             upd_label.configure(font=("TkDefaultFont", 8, "normal"))
             upd_label.grid(row=0, column=0, padx=4, pady=4, sticky="nswe")
         else:
             self.upd_checkbox_var = tk.BooleanVar(value=self.update_check)
-            upd_checkbox = ttk.Checkbutton(self.bottom_frame, text="Mise à jour auto, canal : ")
+            upd_checkbox = ttk.Checkbutton(self.bottom_frame, text=_("Automatic update, channel:") + " ")
             upd_checkbox.configure(variable=self.upd_checkbox_var)
 
             self.upd_combo = ttk.Combobox(self.bottom_frame, state="readonly", values=self.channels)
@@ -153,17 +154,17 @@ class AboutWindow(tk.Toplevel):
             upd_checkbox.grid(row=0, column=0, padx=4, pady=4, sticky="nswe")
             self.upd_combo.grid(row=0, column=1, padx=4, pady=4, sticky="nswe")
 
-        ok_btn = ttk.Button(self.bottom_frame, text="Ok", command=lambda: self.app_exit(save_prefs=True))
+        ok_btn = ttk.Button(self.bottom_frame, text=_("OK"), command=lambda: self.app_exit(save_prefs=True))
         ok_btn.grid(row=0, column=2, padx=4, pady=4, sticky="nswe")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
         self.protocol("WM_DELETE_WINDOW", lambda: self.app_exit(save_prefs=False))
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def save_channel(self):
         changed: bool = False

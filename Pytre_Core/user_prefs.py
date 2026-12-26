@@ -14,7 +14,7 @@ from typing import Any
 from Pytre_Core import i18n
 from Pytre_Core.about import AppStage, AppVersion
 from Pytre_Core.app_folders import SETTINGS_FILENAME, get_config_folder
-from Pytre_Core.i18n import Language, LanguageProfile
+from Pytre_Core.i18n import N_, Language, LanguageProfile, translatable_err
 from Pytre_Core.utils import log as _log, setup_standalone_logging
 
 TIME_FORMAT: str = "%H:%M:%S"  # the same in every language, following the date
@@ -116,8 +116,9 @@ class DisplayFormat:
     @staticmethod
     def validate_date_format(date_format: str) -> bool:
         """if not valid raise a ValueError"""
+        invalid = N_("Invalid date format: '{format}'")
         if not isinstance(date_format, str) or not date_format:
-            raise ValueError(f"Invalid date format: '{date_format}'")
+            raise translatable_err(ValueError, invalid, format=date_format)
 
         test_date = datetime(2001, 2, 3)  # day as a valid month value and avoid strptime's defaults values (1/1/1900)
 
@@ -129,7 +130,7 @@ class DisplayFormat:
             if parsed.date() != test_date.date():
                 raise ValueError(f"Invalid date format: '{date_format}' does not round-trip")
         except ValueError as e:
-            raise ValueError(f"Invalid date format: '{date_format}'") from e
+            raise translatable_err(ValueError, invalid, format=date_format) from e
 
         return True
 
@@ -137,7 +138,8 @@ class DisplayFormat:
     def validate_decimal_separator(decimal_separator: str) -> bool:
         """if not valid raise a ValueError"""
         if not isinstance(decimal_separator, str) or len(decimal_separator) != 1:
-            raise ValueError(f"Invalid decimal separator: '{decimal_separator}' must be a single character")
+            msg = N_("Invalid decimal separator: '{separator}' must be a single character")
+            raise translatable_err(ValueError, msg, separator=decimal_separator)
 
         return True
 
@@ -179,7 +181,7 @@ class CsvFormat:
         try:
             codecs.lookup(encoding)
         except (LookupError, TypeError) as e:
-            raise ValueError(f"Unknown encoding format: '{encoding}'") from e
+            raise translatable_err(ValueError, N_("Unknown encoding: '{encoding}'"), encoding=encoding) from e
 
         return True
 
@@ -188,7 +190,8 @@ class CsvFormat:
         """Checks a csv delimiter or quote character, if not valid raise a ValueError.
         To check both together use validate_dialect()."""
         if not isinstance(value, str) or len(value) != 1 or value in "\r\n":
-            raise ValueError(f"Invalid csv character: '{value}' must be a single character and not a line break")
+            msg = N_("Invalid CSV character: '{value}' must be a single character and not a line break")
+            raise translatable_err(ValueError, msg, value=value)
 
         return True
 
@@ -198,7 +201,11 @@ class CsvFormat:
         try:
             csv.writer(io.StringIO(), delimiter=delimiter, quotechar=quotechar, quoting=csv.QUOTE_MINIMAL)
         except (TypeError, ValueError) as e:
-            raise ValueError(f"Invalid csv delimiter '{delimiter}' and quote character '{quotechar}' ({e})") from e
+            msg = N_(
+                "The CSV field separator '{delimiter}' and text qualifier '{quotechar}' can't be used together:"
+                " {error}"
+            )
+            raise translatable_err(ValueError, msg, delimiter=delimiter, quotechar=quotechar, error=e) from e
 
         return True
 
@@ -316,9 +323,9 @@ class UserPrefs:
         warning = ""
 
         if not isinstance(key, PrefEnum):
-            raise TypeError(f"'{key}' n'est pas un PrefsEnum valide (type: {type(key).__name__})")
+            raise TypeError(f"'{key}' is not a valid PrefEnum (type: {type(key).__name__})")
         if not hasattr(self, key.attr_name):
-            raise AttributeError(f"Attribut interne manquant : {key.attr_name}")
+            raise AttributeError(f"Missing internal attribute: {key.attr_name}")
 
         if key is PrefEnum.SAVE_AS_FOLDER:
             self._save_as_folder = Path(value) if value and Path(value).is_dir() else Path.home()
@@ -343,7 +350,7 @@ class UserPrefs:
             self._cache_days = self.validate_cache_expiration_days(value)
         elif key in (PrefEnum.UPDATE_CHECK, PrefEnum.WINDOW_REMEMBER):
             if not isinstance(value, bool):
-                raise TypeError(f"Booléen attendu pour '{key.json_name}' : {value!r}")
+                raise TypeError(f"Boolean expected for '{key.json_name}': {value!r}")
             setattr(self, key.attr_name, value)
         elif key is PrefEnum.UPDATE_CHANNEL:
             self._update_channel = AppStage.from_value(value)
@@ -367,7 +374,7 @@ class UserPrefs:
 
     def get(self, key: PrefEnum, default: Any = None) -> Any:
         if not isinstance(key, PrefEnum):
-            raise TypeError(f"'{key}' n'est pas un PrefsEnum valide (type: {type(key).__name__})")
+            raise TypeError(f"'{key}' is not a valid PrefEnum (type: {type(key).__name__})")
 
         return getattr(self, key.attr_name, default)
 
@@ -395,12 +402,12 @@ class UserPrefs:
             try:
                 self.set(enum, value, save=False)
             except (TypeError, ValueError) as e:
-                log(f"Valeur invalide pour '{enum.json_name}': {value} ({e})", logging.WARNING)
+                log(f"Invalid value for '{enum.json_name}': {value} ({e})", logging.WARNING)
 
         try:
             CsvFormat.validate_dialect(self._csv_delimiter, self._csv_quotechar)
         except ValueError as e:
-            log(f"{e}, valeurs par défaut utilisées", logging.WARNING)
+            log(f"{e}, default values used", logging.WARNING)
             self._csv_delimiter, self._csv_quotechar = self.language_profile.csv_delimiter, DEFAULT_CSV_QUOTECHAR
 
         self._cache = self.to_json()
@@ -417,7 +424,7 @@ class UserPrefs:
                     json_load: dict[str, Any] = json.load(f)
                     json_dict = {k.lower(): v for k, v in json_load.items()}  # force key to lower case
             except (OSError, json.JSONDecodeError) as e:
-                log(f"Erreur lors du chargement des préférences utilisateur : {e}", logging.WARNING)
+                log(f"Error while loading the user preferences: {e}", logging.WARNING)
 
         for legacy_name, enum in PrefEnum.legacy_names().items():
             if legacy_name in json_dict:
@@ -433,7 +440,7 @@ class UserPrefs:
             with open(self.file, mode="w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
         except (OSError, PermissionError) as e:
-            log(f"Erreur lors de la sauvegarde des préférences utilisateur: {e}", logging.ERROR)
+            log(f"Error while saving the user preferences: {e}", logging.ERROR)
             return False
 
         self._cache = data
@@ -448,7 +455,8 @@ class UserPrefs:
         """Returns `days` as an int, if not a positive or zero integer raise a ValueError"""
         valid_int = isinstance(days, int) and not isinstance(days, bool) and days >= 0
         if not (valid_int or (isinstance(days, str) and days.isdigit())):
-            raise ValueError(f"Invalid cache expiration: '{days}' must be a number of days")
+            msg = N_("Invalid days of cache to keep: '{days}' must be a whole number")
+            raise translatable_err(ValueError, msg, days=days)
 
         return int(days)
 
@@ -479,5 +487,5 @@ class UserPrefs:
 if __name__ == "__main__":
     setup_standalone_logging()
     user_prefs = UserPrefs()
-    print(f"{'=' * 50}\nPreferences utilisateur courant\n{'=' * 50}")
+    print(f"{'=' * 50}\nCurrent user preferences\n{'=' * 50}")
     print(user_prefs)

@@ -61,30 +61,30 @@ def set_menus(menus: list[tk.Menu], first_is_menubar: bool = True):
 
 
 class _WinColors:
-    bg_base = "#ffffff"  # Blanc pour les zones de saisie
-    bg_primary = "#F0F0F0"  # Blanc principal "#ffffff"
-    bg_secondary = "#f3f3f3"  # Gris très clair
-    bg_tertiary = "#dadada"  # Gris clair
-    border_primary = "#7A7A7A"  # Bordures
-    border_secondary = "#DCDCDC"  # Bordures
-    text_primary = "#000000"  # Texte principal
-    text_secondary = "#ffffff"  # Texte secondaire
-    text_disabled = "#999999"  # Texte désactivé
+    bg_base = "#ffffff"  # White for the input fields
+    bg_primary = "#F0F0F0"  # Main background
+    bg_secondary = "#f3f3f3"  # Very light grey
+    bg_tertiary = "#dadada"  # Light grey
+    border_primary = "#7A7A7A"  # Borders
+    border_secondary = "#DCDCDC"  # Borders
+    text_primary = "#000000"  # Main text
+    text_secondary = "#ffffff"  # Secondary text
+    text_disabled = "#999999"  # Disabled text
     scrollbar_normal = "#CDCDCD"  # Scrollbar normal
-    scrollbar_hover = "#c0c0c0"  # Scrollbar au survol
-    accent = "#0078d4"  # Bleu Windows 10
-    accent_hover = "#106ebe"  # Bleu hover
-    accent_pressed = "#005a9e"  # Bleu pressed
-    accent_light = "#deecf9"  # Bleu très clair
-    selection = "#0078d4"  # Sélection
-    selection_bg = "#cce4f7"  # Fond sélection
-    error = "#d13438"  # Rouge erreur
-    success = "#107c10"  # Vert succès
+    scrollbar_hover = "#c0c0c0"  # Scrollbar on hover
+    accent = "#0078d4"  # Windows 10 blue
+    accent_hover = "#106ebe"  # Blue on hover
+    accent_pressed = "#005a9e"  # Blue when pressed
+    accent_light = "#deecf9"  # Very light blue
+    selection = "#0078d4"  # Selection
+    selection_bg = "#cce4f7"  # Selection background
+    error = "#d13438"  # Error red
+    success = "#107c10"  # Success green
 
 
 class ThemeColors(_WinColors):
     # standard class to allow easy switch theme colors
-    # without modifiyng modules importing it
+    # without modifying the modules importing it
     pass
 
 
@@ -111,7 +111,7 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
 
     root.configure(bg=colors.bg_primary)
     theme_settings: dict = {
-        # === BOUTONS ===
+        # === BUTTONS ===
         "TButton": {
             "configure": {
                 "padding": (3, 3),
@@ -242,8 +242,8 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
         # === TREEVIEW ===
         "Treeview": {
             "configure": {
-                "background": colors.bg_base,  # fond blanc
-                "fieldbackground": colors.bg_base,  # fond des cases
+                "background": colors.bg_base,  # white background
+                "fieldbackground": colors.bg_base,  # background of the cells
                 "foreground": colors.text_primary,
                 "rowheight": 22,
                 "borderwidth": 1,
@@ -254,7 +254,7 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
                 "background": [
                     ("selected", colors.accent),
                     ("!selected", colors.bg_base),
-                ],  # bleu clair sélection
+                ],  # blue background for the selected rows
                 "foreground": [("selected", colors.text_secondary)],
             },
         },
@@ -267,7 +267,7 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
                 "padding": 4,
                 "borderwidth": 1,
             },
-            "map": {"background": [("active", colors.bg_tertiary)]},  # survol en-tête
+            "map": {"background": [("active", colors.bg_tertiary)]},  # heading on hover
         },
         # === CHECKBUTTON ===
         "TCheckbutton": {
@@ -325,7 +325,7 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
         "TScrollbar": {
             "configure": {
                 "background": colors.scrollbar_normal,  # scrollbar
-                "troughcolor": colors.bg_primary,  # gouttière
+                "troughcolor": colors.bg_primary,  # trough
                 "bordercolor": colors.bg_primary,
                 "arrowsize": 14,
                 "width": 16,
@@ -335,15 +335,15 @@ def set_win10_like_theme(root: tk.Toplevel, colors=_WinColors):
             "map": {
                 "background": [
                     ("!active", colors.scrollbar_normal),  # scrollbar normal
-                    ("active", colors.scrollbar_hover),  # scrollbar au survol
+                    ("active", colors.scrollbar_hover),  # scrollbar on hover
                 ],
                 "lightcolor": [
                     ("!active", colors.scrollbar_normal),  # grip normal
-                    ("active", colors.scrollbar_hover),  # grip au survol
+                    ("active", colors.scrollbar_hover),  # grip on hover
                 ],
                 "darkcolor": [
                     ("!active", colors.scrollbar_normal),  # grip normal
-                    ("active", colors.scrollbar_hover),  # grip au survol
+                    ("active", colors.scrollbar_hover),  # grip on hover
                 ],
                 "arrowcolor": [
                     ("!active", colors.text_primary),

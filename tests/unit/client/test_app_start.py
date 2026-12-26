@@ -67,6 +67,12 @@ def restore_active_language(monkeypatch):
     monkeypatch.setattr(i18n, "_active", i18n._active)
 
 
+@pytest.fixture(autouse=True)
+def english_system(monkeypatch):
+    """The system's language app_start() activates first is English, whatever the machine running the tests"""
+    monkeypatch.setattr(Language, "from_system", classmethod(lambda _cls: Language.EN))
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("detected_mode", [AppMode.HYBRID, AppMode.CLIENT])
 def test_app_start_without_mode_uses_detected_mode(detected_mode):
@@ -119,7 +125,7 @@ def test_app_start_in_hybrid_mode_without_secret_key_shows_a_message_instead_of_
         app_start(mode)
 
     mock_show.assert_called_once()
-    assert "mode hybride" in mock_show.call_args.args[0]
+    assert "hybrid mode" in mock_show.call_args.args[0]
     MockApp.assert_not_called()
 
 

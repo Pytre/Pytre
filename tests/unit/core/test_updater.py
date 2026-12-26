@@ -305,7 +305,7 @@ def test_expected_hash_missing_from_checksums_raises_update_error():
     checksums = f"{'A' * 64}  Pytre_Server_2.0.0.exe\n"
     with (
         patch.object(updater_module.httpx2, "get", return_value=make_response(text=checksums)),
-        pytest.raises(UpdateError, match="missing from checksums"),
+        pytest.raises(UpdateError, match="is missing from the checksums file"),
     ):
         make_release().retrieve_expected_hash()
 
@@ -343,13 +343,13 @@ def test_download_overwrites_a_leftover_partial_file(fake_download, running_exe)
 def test_download_with_a_wrong_hash_raises_and_leaves_no_file(fake_download, running_exe):
     fake_download.checksums = checksums_for(b"another content")
 
-    with pytest.raises(UpdateError, match="does not match"):
+    with pytest.raises(UpdateError, match="doesn't match the expected one"):
         make_release().download_update(running_exe)
     assert not running_exe.with_name(running_exe.name + NEW_SUFFIX).exists()
 
 
 def test_download_with_a_wrong_size_raises_and_leaves_no_file(fake_download, running_exe):
-    with pytest.raises(UpdateError, match="Unexpected file bytes size"):
+    with pytest.raises(UpdateError, match="Unexpected file size"):
         make_release(size=len(EXE_CONTENT) + 1).download_update(running_exe)
     assert not running_exe.with_name(running_exe.name + NEW_SUFFIX).exists()
 
@@ -357,7 +357,7 @@ def test_download_with_a_wrong_size_raises_and_leaves_no_file(fake_download, run
 def test_download_http_error_raises_update_error_and_leaves_no_file(fake_download, running_exe):
     fake_download.exe_status = 404
 
-    with pytest.raises(UpdateError, match="Failed to download"):
+    with pytest.raises(UpdateError, match="Downloading the update failed"):
         make_release().download_update(running_exe)
     assert not running_exe.with_name(running_exe.name + NEW_SUFFIX).exists()
 
@@ -365,13 +365,13 @@ def test_download_http_error_raises_update_error_and_leaves_no_file(fake_downloa
 def test_download_network_error_on_checksums_raises_update_error(fake_download, running_exe):
     with (
         patch.object(updater_module.httpx2, "get", side_effect=httpx2.ConnectError("unreachable")),
-        pytest.raises(UpdateError, match="Failed to download"),
+        pytest.raises(UpdateError, match="Downloading the update failed"),
     ):
         make_release().download_update(running_exe)
 
 
 def test_download_into_a_missing_folder_raises_update_error(fake_download, tmp_path):
-    with pytest.raises(UpdateError, match="Failed to download"):
+    with pytest.raises(UpdateError, match="Downloading the update failed"):
         make_release().download_update(tmp_path / "missing" / "Pytre.exe")
 
 
@@ -411,7 +411,7 @@ def test_check_starts_runs_the_executable_for_its_startup_check_only(running_exe
     "outcome, message",
     [
         (PermissionError("Access is denied"), "Access is denied"),
-        (subprocess.TimeoutExpired("Pytre.exe", 60), "didn't end"),
+        (subprocess.TimeoutExpired("Pytre.exe", 60), "didn't pass the startup check"),
         (Mock(returncode=1), "exit code 1"),
     ],
     ids=["refused by Windows", "never ends", "fails"],
@@ -543,7 +543,7 @@ def test_extract_onedir_of_a_corrupted_zip_raises_update_error(onedir_exe, downl
     zip_file = downloads / "Pytre_Client_2.0.1.zip"
     zip_file.write_bytes(b"not a zip")
 
-    with pytest.raises(UpdateError, match="Failed to extract"):
+    with pytest.raises(UpdateError, match="Extracting the update failed"):
         Updater.extract_onedir(zip_file, onedir_exe, CLIENT_BASENAME, NEW_VERSION)
     assert_nothing_extracted(onedir_exe)
 
@@ -609,7 +609,7 @@ def test_download_update_of_a_onedir_build_failing_to_extract_leaves_no_file(fak
     fake_download.exe_chunks = [content]
     fake_download.checksums = checksums_for(content, release.asset_name)
 
-    with pytest.raises(UpdateError, match="Failed to extract"):
+    with pytest.raises(UpdateError, match="Extracting the update failed"):
         release.download_update(onedir_exe)
     assert sorted(path.name for path in onedir_exe.parent.iterdir()) == [
         f"{CLIENT_BASENAME}.exe",
@@ -702,7 +702,7 @@ def test_install_replaces_the_leftover_of_a_previous_update(running_exe, downloa
 
 
 def test_install_without_a_current_executable_raises_update_error(tmp_path, downloaded_exe):
-    with pytest.raises(UpdateError, match="Failed to rename"):
+    with pytest.raises(UpdateError, match=r"Renaming missing\.exe failed"):
         Updater.install(tmp_path / "missing.exe", downloaded_exe)
 
 
@@ -720,7 +720,7 @@ def _failing_rename(monkeypatch, failing_sources: set[str]):
 def test_install_rolls_back_when_the_new_executable_can_not_be_moved(monkeypatch, running_exe, downloaded_exe):
     _failing_rename(monkeypatch, {downloaded_exe.name})
 
-    with pytest.raises(UpdateError, match="rolled back"):
+    with pytest.raises(UpdateError, match="the current one was put back"):
         Updater.install(running_exe, downloaded_exe)
 
     assert running_exe.read_bytes() == b"current executable"
@@ -731,7 +731,7 @@ def test_install_reports_a_failed_rollback(monkeypatch, running_exe, downloaded_
     old_name = running_exe.name + OLD_SUFFIX
     _failing_rename(monkeypatch, {downloaded_exe.name, old_name})
 
-    with pytest.raises(UpdateError, match="rollback failed"):
+    with pytest.raises(UpdateError, match="going back to the current one failed"):
         Updater.install(running_exe, downloaded_exe)
 
 

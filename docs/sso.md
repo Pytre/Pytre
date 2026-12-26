@@ -55,7 +55,7 @@ At the first SSO sign-in, the server looks for the `OIDC` account whose SSO logi
 
 At most once an hour, when the client renews its session, the server asks the provider again whether the account is still active, with the provider's own refresh token (`offline_access`):
 
-- confirmed, the session is pushed back: it lasts as long as the provider's policy allows, see [Client sessions](security.md#client-sessions);
+- confirmed, the session is pushed back: it lasts as long as the provider's policy allows, see [Client sessions](server-security.md#client-sessions);
 - refused, e.g. an account disabled or a token revoked at the provider, the session ends: the user signs in again through the browser;
 - the provider unreachable, the session goes on for up to 24 hours after the last confirmation, then ends.
 
@@ -66,4 +66,4 @@ A session of the web administration isn't checked again: it ends after 1 hour of
 - **Changing its issuer** moves the links of its accounts to the new issuer, keeping their `sub`: their client sessions end at their next renewal, within 30 minutes, and they sign in again through SSO. It is refused if two accounts would then share an SSO login.
 - **Disabling it** stops new sign-ins through it, and ends the client sessions of its accounts at their next check, within the hour.
 - **Deleting it** removes the links of its accounts, and ends their client sessions at their next renewal: those signing in only through SSO can't sign in anymore until they are linked again, through another provider or *Any*.
-- Every change of a provider is written to the audit log as a warning, see [Audit log](security.md#audit-log).
+- Every change of a provider is written to the audit log as a warning, see [Audit log](server-security.md#audit-log).

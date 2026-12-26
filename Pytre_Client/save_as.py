@@ -1,6 +1,7 @@
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
+from Pytre_Core.i18n import _
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 
 
@@ -8,13 +9,13 @@ def save_as(user_prefs: UserPrefs, parent, src_file: Path | str) -> Path | None:
     if not src_file:
         return None
     elif not Path(src_file).exists():
-        messagebox.showerror("Erreur", "Le fichier source n'existe pas", parent=parent)
+        messagebox.showerror(_("Error"), _("The source file doesn't exist"), parent=parent)
         return None
 
     dest = filedialog.asksaveasfilename(
-        title="Enregistrer sous",
+        title=_("Save file as"),
         defaultextension=".csv",
-        filetypes=[("Csv Files", "*.csv"), ("Tous", "*.*")],
+        filetypes=[(_("CSV file"), "*.csv"), (_("All files"), "*.*")],
         initialdir=user_prefs.get(PrefEnum.SAVE_AS_FOLDER),
         initialfile=Path(src_file).name,
         parent=parent,

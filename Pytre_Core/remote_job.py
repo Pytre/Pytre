@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 import httpx2
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.remote_http import (
     REQUEST_TIMEOUT,
     RemoteAuthError,
@@ -125,7 +126,8 @@ class RemoteJob:
             try:
                 return Batch.decode(job_data)
             except (KeyError, TypeError, ValueError) as e:
-                raise RemoteExecutionError(f"Unexpected batch {n} from {self._remote.id}") from e
+                msg = N_("Unexpected batch {n} from {remote}")
+                raise translatable_err(RemoteExecutionError, msg, n=n, remote=self._remote.id) from e
 
     def _delete(self) -> None:
         """Stops the job, or acknowledges its last batch, with a short timeout: the server answers at once, and the
@@ -188,9 +190,10 @@ class RemoteJob:
                 response = self._send(method, url, body, stoppable, timeout)
             except httpx2.RequestError as e:
                 if not retry or time.monotonic() + delay > deadline:
-                    msg = f"Connection to {self._remote.id} lost during the execution : {e}"
-                    log(msg, logging.WARNING)
-                    raise RemoteRequestError(msg) from e
+                    msg = N_("Connection to {remote} lost during the execution: {error}")
+                    error = translatable_err(RemoteRequestError, msg, remote=self._remote.id, error=e)
+                    log(error, logging.WARNING)
+                    raise error from e
 
                 log(f"Request to {self._remote.id} failed, retried in {delay:g} s: {e}", logging.WARNING)
                 delay = wait_before_retry(delay)
@@ -199,13 +202,13 @@ class RemoteJob:
 
             if response.status_code == httpx2.codes.UNAUTHORIZED:
                 if self._job_token_expired():
-                    hours = JOB_MAX_DURATION.total_seconds() / 3600
-                    msg = f"Execution on {self._remote.id} stopped: it lasted more than {hours:g} h, the maximum"
-                    raise RemoteExecutionError(msg)
+                    hours = f"{JOB_MAX_DURATION.total_seconds() / 3600:g}"
+                    msg = N_("Execution on {remote} stopped: it lasted more than {hours} h, the maximum")
+                    raise translatable_err(RemoteExecutionError, msg, remote=self._remote.id, hours=hours)
 
                 # process can't sign in: only the UI's holds a refresh token, see Remote.ensure_session()
-                msg = f"Session on {self._remote.id} ended during the execution: sign in again and run it again"
-                raise RemoteAuthError(msg)
+                msg = N_("Session on {remote} ended during the execution: sign in again and run it again")
+                raise translatable_err(RemoteAuthError, msg, remote=self._remote.id)
 
             status = response.status_code
             if not retry or status not in _JOB_RETRIED_STATUSES or time.monotonic() + delay > deadline:
@@ -256,33 +259,39 @@ class RemoteJob:
             if (https_error := https_required_error(self._remote.id, e.response)) is not None:
                 raise https_error from e
             if e.response.status_code == httpx2.codes.NOT_FOUND and self.id is not None:
-                msg = f"Execution lost by {self._remote.id}: the server restarted, or the job was abandoned"
-                raise RemoteExecutionError(msg) from e
+                msg = N_("Execution lost by {remote}: the server restarted, or the job was abandoned")
+                raise translatable_err(RemoteExecutionError, msg, remote=self._remote.id) from e
 
             raise RemoteHTTPStatusError(detail_from_response(e.response, str(e))) from e
 
+        unexpected = N_("Unexpected response from {remote}")
         try:
             job_data = response.json()
         except ValueError as e:  # e.g. a page of a proxy
-            raise RemoteExecutionError(f"Unexpected response from {self._remote.id}") from e
+            raise translatable_err(RemoteExecutionError, unexpected, remote=self._remote.id) from e
 
         if not isinstance(job_data, dict) or JobKey.STATUS not in job_data:
-            raise RemoteExecutionError(f"Unexpected response from {self._remote.id}")
+            raise translatable_err(RemoteExecutionError, unexpected, remote=self._remote.id)
 
         return job_data
 
     def _status_error(self, job_data: dict[str, Any]) -> RemoteExecutionError:
-        """Error of a JobStatus.ERROR or JobStatus.CANCELLED response. A cancellation tells its message if the server
-        gave one, e.g. for a stop by an admin."""
+        """Error of a JobStatus.ERROR or JobStatus.CANCELLED response, or of a status not expected there. A
+        cancellation tells its message if the server gave one, e.g. for a stop by an admin."""
         error = job_data.get(JobKey.ERROR) or {}
 
         if job_data[JobKey.STATUS] == JobStatus.ERROR:
             return RemoteExecutionError(f"{error.get('type')}: {error.get('message')}")
 
-        error_msg = f"Execution {job_data[JobKey.STATUS]} on {self._remote.id}"
+        if job_data[JobKey.STATUS] != JobStatus.CANCELLED:  # status not expected at this point
+            msg = N_("Unexpected status {status} from {remote}")
+            return translatable_err(RemoteExecutionError, msg, status=job_data[JobKey.STATUS], remote=self._remote.id)
+
         if detail := error.get("message"):
-            error_msg += f": {detail}"
-        return RemoteExecutionError(error_msg)
+            msg = N_("Execution cancelled on {remote}: {detail}")
+            return translatable_err(RemoteExecutionError, msg, remote=self._remote.id, detail=detail)
+
+        return translatable_err(RemoteExecutionError, N_("Execution cancelled on {remote}"), remote=self._remote.id)
 
 
 class RemoteCursor:

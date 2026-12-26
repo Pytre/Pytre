@@ -1,6 +1,6 @@
 # Administration
 
-Users and SQL servers are managed from the web administration of the server (`/admin`), or from the *Administration* menu of a hybrid client (*Utilisateurs...*, *Serveurs...*). Each edits its own settings database: a server's, or the one a hybrid installation shares. The web administration reads changes made to its database meanwhile with *Reload*. The differences of the hybrid mode are listed at the end.
+Users and SQL servers are managed from the web administration of the server (`/admin`), or from the *Administration* menu of a hybrid client (*Users...*, *Servers...*). Each edits its own settings database: a server's, or the one a hybrid installation shares. The web administration reads changes made to its database meanwhile with *Reload*. The differences of the hybrid mode are listed at the end.
 
 ## Users
 
@@ -9,7 +9,7 @@ Users and SQL servers are managed from the web administration of the server (`/a
 | Id | The account name: what users sign in with through a server, or the account of their Windows session to sign in locally and in hybrid mode |
 | Display name | Shown in the lists and the logs |
 | Admin | Sees every query on every server, skips the group checks, gets the hidden parameters as they are, and can open the administration |
-| Auth type | `Basic`: signs in with a password. `OIDC`: signs in through SSO, see [SSO](sso.md). `Local`: signs in only without any password, from a client running on the server's machine, see [Local sign-in](security.md#local-sign-in); `Basic` and `OIDC` accounts can sign in that way too. `None`: can't sign in to a server |
+| Auth type | `Basic`: signs in with a password. `OIDC`: signs in through SSO, see [SSO](sso.md). `Local`: signs in only without any password, from a client running on the server's machine, see [Local sign-in](server-security.md#local-sign-in); `Basic` and `OIDC` accounts can sign in that way too. `None`: can't sign in to a server |
 | Password | `Basic` accounts only. Left blank on an existing account, the current one is kept |
 | Groups | Which queries and servers the user is allowed, see [Who sees a query](queries.md#who-sees-a-query) |
 | Restrict queries to the selected groups | Leaves the user out of the `all` group: queries without groups are no longer open to them |
@@ -17,7 +17,7 @@ Users and SQL servers are managed from the web administration of the server (`/a
 
 - A new account through a CSV import, without an `auth` column, can't sign in to a server until its authentication type is set.
 - A `Local` account can't sign in to the web administration, which needs a password or SSO: an admin who works on the server's machine can use a `Basic` or `OIDC` account named after their Windows account, which can also be used to sign in locally with the client.
-- Deleting, disabling (`None`) or renaming an account, or changing its authentication type or password, ends its client sessions, see [Client sessions](security.md#client-sessions).
+- Deleting, disabling (`None`) or renaming an account, or changing its authentication type or password, ends its client sessions, see [Client sessions](server-security.md#client-sessions).
 - From the list, several users can be given or removed groups at once, or deleted.
 
 ### Custom attributes
@@ -56,7 +56,7 @@ Users are exported and imported as CSV files: `;` as delimiter, `"` as quote cha
 | Id | The identifier queries use in their `Servers` header, see [Header](queries.md#header) |
 | Description | Shown to the users when they pick a server |
 | Type | `SQL Server` or `PostgreSQL` |
-| Login, Password | The SQL account: read-only, see [Running queries](security.md#running-queries) |
+| Login, Password | The SQL account: read-only, see [Running queries](server-security.md#running-queries) |
 | Host, Port | The database server: its name or address, and its port (`1433` for a new server, whatever its type: `5432` is the usual one for PostgreSQL). A named instance of SQL Server is written `HOST\INSTANCE`, its port being found through the SQL Server Browser service (UDP 1434) |
 | Database | The database to connect to |
 | Server | Leave it empty. SQL Server: used instead of Host when Host is empty. PostgreSQL, from a hybrid client: the IP address of the host, skipping the name lookup |
@@ -64,12 +64,12 @@ Users are exported and imported as CSV files: `;` as delimiter, `"` as quote cha
 | Charset | Encoding of the connection: `UTF-8` for SQL Server and `UTF8` for PostgreSQL by default |
 | Login timeout | Seconds to wait for the connection, 60 by default |
 | Timeout | Seconds a query may run, 300 by default |
-| Max concurrency | Through a server: executions running at once on this SQL server, all users together, 30 by default, see [Running queries](security.md#running-queries) |
+| Max concurrency | Through a server: executions running at once on this SQL server, all users together, 30 by default, see [Running queries](server-security.md#running-queries) |
 | Groups restriction | Only the users of these groups can use the server. None: every user |
 
 - **Server certificate** (PostgreSQL): unchecked, the server requires an encrypted connection and checks its certificate and host name. Checked (*trusted*), it accepts the certificate without checking it, and a connection in clear if the database offers no encryption: keep it for a test server. SQL Server connections don't offer the option. A hybrid client uses the default of PostgreSQL's client library: an encrypted connection if the database offers one, without checking its certificate.
 - For SQL Server through a server, the two timeouts are shared by every connection of the server process: the last SQL server connected sets them for all.
-- **The address of a server can't be changed without its password**: changing its host, port, server, type or certificate option asks for the password again, in the form as in a CSV import, so that the stored password is never sent to another server. Refused in the form, the change is written to the audit log (`server.update.failed`), see [Audit log](security.md#audit-log); refused in an import, nothing is imported, see below.
+- **The address of a server can't be changed without its password**: changing its host, port, server, type or certificate option asks for the password again, in the form as in a CSV import, so that the stored password is never sent to another server. Refused in the form, the change is written to the audit log (`server.update.failed`), see [Audit log](server-security.md#audit-log); refused in an import, nothing is imported, see below.
 - Through a server, a change applies at once: new executions use the new settings, running ones end as they started.
 - From the list, several servers can be given or removed groups at once, or deleted.
 

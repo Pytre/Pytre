@@ -10,7 +10,7 @@ from Pytre_Client.app_theme import ThemeColors
 class MsgOverlay:
     @classmethod
     def display(cls, parent: tk.Toplevel, message: str = "", wait_ms: int = 0) -> MsgOverlay:
-        """wait_ms : show overlay only after the specified number of ms have elapsed"""
+        """wait_ms: show overlay only after the specified number of ms have elapsed"""
         overlay = MsgOverlay(parent)
         overlay.show(message, wait_ms)
         return overlay
@@ -60,10 +60,10 @@ class MsgOverlay:
         self.dots = []
         self.dot_active = 0
 
-        self.dot_color_empty = ThemeColors.accent_light  # "lightgray",
-        self.dot_color_filled = ThemeColors.accent  # "black",
+        self.dot_color_empty = ThemeColors.accent_light
+        self.dot_color_filled = ThemeColors.accent
 
-        # Création des cercles
+        # draw the dots of the spinner
         cx, cy = int(self.spinner_canvas.cget("width")) // 2, int(self.spinner_canvas.cget("height")) // 2
         for i in range(self.num_dots):
             angle = 2 * math.pi * i / self.num_dots

@@ -15,6 +15,7 @@ from uuid import uuid4
 import httpx2
 import jwt
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.keyring import KeyringCatalog
 from Pytre_Core.users import AuthType
 from Pytre_Core.utils import log as _log
@@ -115,7 +116,7 @@ class RemoteAddress:
         """Base identity of a remote as url:port"""
         for val in (self.url, self.port):
             if str(val).strip() == "":
-                raise ValueError("All values to build id must be set")
+                raise translatable_err(ValueError, N_("The URL and port must be filled in"))
 
         return f"{self.url.strip().rstrip('/').lower()}:{self.port}"
 
@@ -123,7 +124,7 @@ class RemoteAddress:
     def id(self) -> str:
         """Return as username@url:port"""
         if self.username.strip() == "":
-            raise ValueError("All values to build id must be set")
+            raise translatable_err(ValueError, N_("The URL, port and login must be filled in"))
 
         return f"{self.username.strip()}@{self.base_id}".lower()
 
@@ -326,11 +327,12 @@ class RemoteAddress:
                 if val.isdigit() and val != "0":
                     val = int(val)
                 else:
-                    msg_not_an_int = f"port must be an integer to create a RemoteAddress, got {val}"
-                    msg_port_0 = "port can't be 0 to create a RemoteAddress"
-                    msg = msg_port_0 if val == "0" else msg_not_an_int
-                    log(msg, logging.ERROR)
-                    raise ValueError(msg)
+                    if val == "0":
+                        error = translatable_err(ValueError, N_("The port can't be 0"))
+                    else:
+                        error = translatable_err(ValueError, N_("The port must be a whole number: {value}"), value=val)
+                    log(error, logging.ERROR)
+                    raise error
             elif key == "password":
                 if pwd_key is not None:
                     val = REMOTES_CIPHER.decrypt(str(val))

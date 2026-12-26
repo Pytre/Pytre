@@ -15,7 +15,19 @@ from babel.messages.mofile import write_mo
 from babel.messages.pofile import read_po
 
 from Pytre_Core import i18n
-from Pytre_Core.i18n import N_, Language, LanguageProfile, _, activate_language, active_language, ngettext, pgettext
+from Pytre_Core.i18n import (
+    N_,
+    Language,
+    LanguageProfile,
+    _,
+    activate_language,
+    active_language,
+    make_translatable,
+    ngettext,
+    pgettext,
+    translatable_err,
+    translated_msg,
+)
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
 LOCALE_ENV_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
@@ -41,6 +53,12 @@ msgstr "Ouvrir..."
 
 msgid "Open"
 msgstr "Ouvert"
+
+msgid "Missing {name}"
+msgstr "{name} manquant"
+
+msgid "Failed: {error}"
+msgstr "Échec : {error}"
 """
 
 
@@ -345,3 +363,95 @@ def test_translation_functions_follow_a_later_activation(test_locales):
     activate_language(Language.FR)
 
     assert translate("Cancel") == "Annuler"
+
+
+# ================================================================================
+# Errors shown to the user
+# ================================================================================
+
+
+class _BuildsItsOwnText(ValueError):
+    """An error class building its own English text, as DbNotOpenedError does"""
+
+    def __init__(self, name: str) -> None:
+        msgid = N_("Missing {name}")
+        super().__init__(msgid.format(name=name))
+        make_translatable(self, msgid, name=name)
+
+
+@pytest.mark.unit
+def test_translatable_err_gives_the_type_asked_with_its_english_text(test_locales):
+    """Its text is the one the logs read: in English whatever the language"""
+    activate_language(Language.FR)
+
+    error = translatable_err(LookupError, N_("Missing {name}"), name="url")
+
+    assert type(error) is LookupError
+    assert str(error) == "Missing url"
+
+
+@pytest.mark.unit
+def test_translatable_err_takes_a_value_named_error():
+    """`err_type` and `msgid` are positional only: {error} is a placeholder like any other"""
+    error = translatable_err(ValueError, N_("Failed: {error}"), error="disk full")
+
+    assert str(error) == "Failed: disk full"
+
+
+@pytest.mark.unit
+def test_translated_msg_translates_a_translatable_error(test_locales):
+    error = translatable_err(ValueError, N_("Missing {name}"), name="url")
+    activate_language(Language.FR)
+
+    assert translated_msg(error) == "url manquant"
+
+
+@pytest.mark.unit
+def test_translated_msg_is_english_without_an_activated_language():
+    error = translatable_err(ValueError, N_("Missing {name}"), name="url")
+
+    assert translated_msg(error) == "Missing url"
+
+
+@pytest.mark.unit
+def test_translated_msg_translates_an_error_among_the_values(test_locales):
+    """The cause is shown in the same language as the message holding it, the log reading both in English"""
+    cause = translatable_err(ValueError, N_("Missing {name}"), name="url")
+    error = translatable_err(RuntimeError, N_("Failed: {error}"), error=cause)
+    activate_language(Language.FR)
+
+    assert str(error) == "Failed: Missing url"
+    assert translated_msg(error) == "Échec : url manquant"
+
+
+@pytest.mark.unit
+def test_translated_msg_keeps_the_text_of_a_value_error_not_translatable(test_locales):
+    """E.g. an OSError of the system: its own text, the message around it translated"""
+    error = translatable_err(RuntimeError, N_("Failed: {error}"), error=OSError("disk full"))
+    activate_language(Language.FR)
+
+    assert translated_msg(error) == "Échec : disk full"
+
+
+@pytest.mark.unit
+def test_translated_msg_of_any_other_error_is_its_text(test_locales):
+    activate_language(Language.FR)
+
+    assert translated_msg(ValueError("Missing url")) == "Missing url"
+
+
+@pytest.mark.unit
+def test_make_translatable_for_an_error_class_building_its_own_text(test_locales):
+    error = _BuildsItsOwnText("url")
+    activate_language(Language.FR)
+
+    assert str(error) == "Missing url"
+    assert translated_msg(error) == "url manquant"
+
+
+@pytest.mark.unit
+def test_make_translatable_returns_the_error_it_was_given():
+    """So that it can be raised at once: raise make_translatable(OSError(errno, msgid), msgid)"""
+    error = OSError(5, "Missing url")
+
+    assert make_translatable(error, N_("Missing {name}"), name="url") is error

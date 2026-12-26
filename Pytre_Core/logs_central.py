@@ -25,7 +25,7 @@ CENTRAL_DB: Path | str = "Pytre_Central_Logs.db"  # default filename for central
 SERVER_DB: str = "Pytre_Server_Logs.db"  # default filename for server logs database
 SERVER_PENDING_FILE: str = "Pytre_Server_Logs.json"  # default filename for pending logs to add to server database
 
-LATEST_VERSION: int = 3  # latest version model of central database
+LATEST_VERSION: int = 3  # latest schema version of the central database
 ENCODING: str = "utf-8"
 HEARTBEAT_JOIN_TIMEOUT: float = 10  # seconds to wait for the heartbeat thread to finish a write in progress
 LOCK_RENAME_RETRY_DELAYS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.4)  # seconds between renaming attempts
@@ -237,7 +237,7 @@ class CentralLogs(BaseLogs):
     # Methods to implement in child class
     # ------------------------------------------------------------------------------------------
     def thread_start(self) -> None:
-        msg = "Function to start thread for central log database isn't implemented !"
+        msg = "Function to start thread for central log database isn't implemented!"
         log(msg, logging.ERROR)
         raise NotImplementedError(msg)
 
@@ -309,7 +309,7 @@ class ClientDriven(CentralLogs):
                     log("Synchronization completed successfully")
                     break
             except Exception as e:
-                log(f"Unexpected error while syncing logs : {e}", logging.ERROR)
+                log(f"Unexpected error while syncing logs: {e}", logging.ERROR)
 
             if self.stop_event.is_set():
                 break
@@ -348,7 +348,7 @@ class ClientDriven(CentralLogs):
                     try:
                         self.synchronize_folder(previous_folder)
                     except Exception as e:
-                        log(f"Error processing previous folder : {e}", logging.WARNING)
+                        log(f"Error processing previous folder: {e}", logging.WARNING)
 
                 # switch active folder and synchronize vacated folder
                 if not self.set_active_export_folder(active_index + 1):
@@ -358,7 +358,7 @@ class ClientDriven(CentralLogs):
                 log("Successfully processed export files")
                 return True
             except Exception as e:
-                log(f"Error : {e}", logging.ERROR)
+                log(f"Error while processing export files: {e}", logging.ERROR)
             finally:
                 self.release_lock()
 
@@ -375,7 +375,7 @@ class ClientDriven(CentralLogs):
         self.cleanup_temp_files()
 
     # ------------------------------------------------------------------------------------------
-    # user_db : sql commands
+    # user_db: sql commands
     # ------------------------------------------------------------------------------------------
     def _get_unsynced_rows_sql(self) -> str:
         return """
@@ -536,9 +536,9 @@ class ClientDriven(CentralLogs):
                 rows_values.extend(rows)
                 processed_files.append(Path(file))
             except FileNotFoundError:
-                log(f"Import error, file not found : {file}", logging.WARNING)
+                log(f"Import error, file not found: {file}", logging.WARNING)
             except Exception as e:
-                log(f"Error processing {file} : {e}", logging.WARNING)
+                log(f"Error processing {file}: {e}", logging.WARNING)
                 failed_files.append(Path(file))
 
         if failed_files:
@@ -776,7 +776,7 @@ class ClientDriven(CentralLogs):
 
     def cleanup_temp_files(self):
         for temp_file in list(self.logs_folder.glob("**/*.tmp")):
-            # add files older than 1 week as file to be cleaned up
+            # files older than 1 week are to be cleaned up
             if time.time() - temp_file.stat().st_mtime > 3600 * 24 * 7:
                 self.temp_files.append(temp_file)
 
@@ -921,7 +921,7 @@ class ServerDriven(CentralLogs):
     def thread_start(self) -> None:
         log("Log writer thread starting")
         self.logs_folder.mkdir(parents=True, exist_ok=True)
-        self.check_db()  # failing not fatal : logs will be written on the pending file
+        self.check_db()  # failing isn't fatal: logs will be written to the pending file
         self._retry_pending_file()
 
         entries: list[ExecutionLogEntry] = []
@@ -948,7 +948,7 @@ class ServerDriven(CentralLogs):
 
     def _write_entries(self, entries: list[ExecutionLogEntry]) -> bool:
         """Try to write entries to the database.
-        If `max_failures` consecutives failures are reached writes to the pending file instead."""
+        When `max_failures` consecutive failures are reached, write to the pending file instead."""
 
         if not self.force_file:
             rows = [entry.as_row() for entry in entries]
@@ -1013,7 +1013,7 @@ class ServerDriven(CentralLogs):
         return entries
 
     def _retry_pending_file(self) -> None:
-        """Retry to write pending file to database. Do nothing if `self.force_file` is True."""
+        """Retry writing the pending file to the database. Do nothing if `self.force_file` is True."""
         if self.force_file:
             return
 

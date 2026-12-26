@@ -11,6 +11,7 @@ from pykeepass.entry import Entry
 from pykeepass.group import Group
 
 from Pytre_Core.app_folders import get_install_folder
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.kee import Kee
 from Pytre_Core.utils import detect_encoding, log as _log, setup_standalone_logging
 
@@ -70,7 +71,7 @@ class Settings:
 
     def load(self, reload: bool = False) -> None:
         if not self.open_db(reload=reload):
-            log("Error, couldn't load settings : base failed to open", logging.ERROR)
+            log("Error, couldn't load settings: base failed to open", logging.ERROR)
             return
 
         for setting_item in _KeepassEnum:
@@ -155,7 +156,7 @@ class Settings:
     def _validate_folder(self, folder: str | Path) -> bool:
         """if not valid raise a ValueError"""
         if not Path(folder).is_dir():
-            raise ValueError(f"Folder doesn't exist: '{folder}'")
+            raise translatable_err(ValueError, N_("The folder doesn't exist: '{folder}'"), folder=folder)
 
         return True
 
@@ -164,7 +165,7 @@ class Settings:
         a bool to indicate if retrieving min version failed"""
 
         if not Path(queries_folder).is_dir():
-            raise ValueError(f"Error: folder doesn't exist '{queries_folder}'")
+            raise translatable_err(ValueError, N_("The folder doesn't exist: '{folder}'"), folder=queries_folder)
 
         retrieve_failed: bool = False
 
@@ -172,7 +173,7 @@ class Settings:
         if file_src.exists():
             encoding = detect_encoding(file_src)
             if not encoding:
-                raise ValueError(f"Unable to detect encoding for: {file_src}")
+                raise translatable_err(ValueError, N_("Unable to detect the encoding of: {file}"), file=file_src)
 
             json_dict: dict = {}
             with open(file_src, encoding=encoding) as f:
@@ -258,13 +259,13 @@ if __name__ == "__main__":
     try:
         min_app, min_settings, retrieve_failed = my_settings.get_min_version(my_settings.queries_folder)
     except ValueError as e:
-        log(f"Contrôle de version ignoré : {e}")
+        log(f"Version check skipped: {e}")
         min_app, min_settings, retrieve_failed = "0.0.0", "0", True
 
-    print(f"Version mini Application : {min_app}")
-    print(f"Version mini Settings : {min_settings}")
-    print(f"Version utilisée Settings : {my_settings.settings_version}")
+    print(f"Minimum Application version: {min_app}")
+    print(f"Minimum Settings version: {min_settings}")
+    print(f"Settings version used: {my_settings.settings_version}")
 
-    print(f"{'=' * 50}\nSettings / Paramètres généraux\n{'=' * 50}")
+    print(f"{'=' * 50}\nSettings / General settings\n{'=' * 50}")
     for setting_item in _KeepassEnum:
         print(f"- {setting_item.name}: {getattr(my_settings, setting_item.value)}")

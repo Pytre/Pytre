@@ -174,7 +174,7 @@ class OidcProvider:
             for o in self.providers.get_all_providers().values()
             if o.issuer == self.issuer and not o.uuid == self.uuid
         ]:
-            raise ValueError(f"{self.issuer} est déjà défini")
+            raise ValueError(f"The issuer '{self.issuer}' is already defined")
 
         # Get existing entry or create a new one
         entry = self.providers.kee.db.find_entries(uuid=UUID(self.uuid), first=True) if self.uuid else None

@@ -1,4 +1,4 @@
-# Security
+# Server security
 
 How the server protects sign-ins, client sessions and the queries it runs, and what it records. Its network setup is described in [Network and reverse proxy](server.md#network-and-reverse-proxy).
 

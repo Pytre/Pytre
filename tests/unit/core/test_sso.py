@@ -17,6 +17,10 @@ import httpx2
 import pytest
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 
+import Pytre_Core.i18n as i18n
+import Pytre_Core.sso as sso_module
+from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import translated_msg
 from Pytre_Core.remote_protocol import SsoErrorCode
 from Pytre_Core.sso import (
     SSO_ERROR_DEFAULT_MSG,
@@ -25,7 +29,7 @@ from Pytre_Core.sso import (
     SsoLoginCancelled,
     SsoLoginError,
     login_via_browser,
-    sso_error_message,
+    sso_error_msgid,
 )
 
 pytestmark = pytest.mark.unit
@@ -114,6 +118,25 @@ def test_loopback_listener_captures_code_and_state_from_a_real_request():
     assert result.state == "xyz789"
     assert result.error is None
     assert result.cancelled is False
+
+
+def test_loopback_listener_tells_the_browser_it_can_be_closed_in_the_language_of_the_texts(monkeypatch):
+    """The page is built when the browser comes back, in the client's process: translated there"""
+    monkeypatch.setattr(sso_module, "_", lambda text: f"<{text}>")
+    listener = LoopbackListener(timeout_secs=5)
+    pages: list[str] = []
+
+    def browser_back() -> None:
+        response = _REAL_GET(url=f"http://127.0.0.1:{listener.port}/", params={"code": "c1", "state": "s1"}, timeout=5)
+        pages.append(response.text)
+
+    browser = threading.Thread(target=browser_back, daemon=True)
+    browser.start()
+    listener.wait_for_result()
+    browser.join(timeout=5)
+
+    [page] = pages
+    assert f"<You can close this window and return to {APP_NAME}.>" in page
 
 
 def test_loopback_listener_captures_an_error_param():
@@ -236,7 +259,7 @@ def test_login_via_browser_rejects_a_state_mismatch():
 
 
 def test_login_via_browser_shows_the_message_of_the_error_code_from_the_server():
-    with pytest.raises(SsoLoginError, match=r"Le fournisseur d'identité a refusé la connexion\."):
+    with pytest.raises(SsoLoginError, match=r"The identity provider refused the sign-in\."):
         login_via_browser("http://pytre.example.com", _open_browser_that_calls_back(error="denied"), timeout_secs=5)
 
 
@@ -269,7 +292,7 @@ def test_login_via_browser_wraps_a_token_exchange_http_error(monkeypatch):
 
     monkeypatch.setattr(httpx2, "post", fake_post)
 
-    with pytest.raises(SsoLoginError, match="Could not exchange"):
+    with pytest.raises(SsoLoginError, match="Couldn't exchange the code for tokens"):
         login_via_browser("http://pytre.example.com", _open_browser_that_calls_back(code="c1"), timeout_secs=5)
 
 
@@ -350,7 +373,7 @@ def test_login_via_browser_never_opens_the_browser_when_the_server_requires_http
 def test_login_via_browser_never_opens_the_browser_when_the_server_is_unreachable(server_get):
     server_get["response"] = httpx2.ConnectError("refused")
 
-    with pytest.raises(SsoLoginError, match=f"Could not reach {SERVER_URL}"):
+    with pytest.raises(SsoLoginError, match=f"Couldn't reach {SERVER_URL}"):
         login_via_browser(SERVER_URL, _browser_never_opened, timeout_secs=5)
 
 
@@ -376,20 +399,34 @@ def test_login_via_browser_tells_a_code_exchange_refused_over_plain_http(monkeyp
 
 
 # ================================================================================
-# sso_error_message - the code sent by the server, shown in French
+# sso_error_msgid - the code sent by the server, shown in the language of the texts
 # ================================================================================
 
 
 @pytest.mark.parametrize("code", [c for c in SsoErrorCode if c is not SsoErrorCode.NOT_ADMIN])
-def test_sso_error_message_of_each_code_the_server_sends_to_the_client(code):
-    assert sso_error_message(code) == SSO_ERROR_MESSAGES[code]
+def test_sso_error_msgid_of_each_code_the_server_sends_to_the_client(code):
+    assert sso_error_msgid(code) == SSO_ERROR_MESSAGES[code]
 
 
-def test_sso_error_message_of_a_code_never_sent_to_the_client_is_the_default_one():
+def test_sso_error_msgid_of_a_code_never_sent_to_the_client_is_the_default_one():
     """not_admin only concerns the web administration: shown anyway, it must not raise."""
-    assert sso_error_message(SsoErrorCode.NOT_ADMIN) == SSO_ERROR_DEFAULT_MSG
+    assert sso_error_msgid(SsoErrorCode.NOT_ADMIN) == SSO_ERROR_DEFAULT_MSG
 
 
 @pytest.mark.parametrize("error", ["Call the helpdesk at 555-0100", "access_denied", ""])
-def test_sso_error_message_of_any_other_text_is_the_default_one(error):
-    assert sso_error_message(error) == SSO_ERROR_DEFAULT_MSG
+def test_sso_error_msgid_of_any_other_text_is_the_default_one(error):
+    assert sso_error_msgid(error) == SSO_ERROR_DEFAULT_MSG
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [("denied", SSO_ERROR_MESSAGES[SsoErrorCode.DENIED]), ("Call the helpdesk", SSO_ERROR_DEFAULT_MSG)],
+)
+def test_the_error_sent_by_the_server_is_english_in_the_logs_and_translated_when_shown(monkeypatch, error, message):
+    """The messages are only marked where they're declared: translated by translated_msg() to show them"""
+    with pytest.raises(SsoLoginError) as exc_info:
+        login_via_browser(SERVER_URL, _open_browser_that_calls_back(error=error), timeout_secs=5)
+    monkeypatch.setattr(i18n, "_", lambda text: f"<{text}>")
+
+    assert str(exc_info.value) == message
+    assert translated_msg(exc_info.value) == f"<{message}>"

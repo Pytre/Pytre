@@ -546,7 +546,7 @@ SELECT @param
 
     query = Query(mock_app_ctx, mock_user_ctx, sql_file)
 
-    with pytest.raises(ValueError, match="obligatoire"):
+    with pytest.raises(ValueError, match="required parameter"):
         query.set_display_values({"@param": ""})
 
 

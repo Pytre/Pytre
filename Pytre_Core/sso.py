@@ -18,8 +18,9 @@ import httpx2
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import N_, _, translatable_err
 from Pytre_Core.oidc_client import new_token
-from Pytre_Core.remote_http import https_required_error
+from Pytre_Core.remote_http import HTTPS_REQUIRED_MSG, https_required_error
 from Pytre_Core.remote_protocol import SsoErrorCode
 
 
@@ -33,18 +34,19 @@ class SsoLoginCancelled(SsoLoginError):
     user clicked "Cancel") rather than by an actual failure."""
 
 
-SSO_ERROR_MESSAGES: dict[SsoErrorCode, str] = {
-    SsoErrorCode.DENIED: "Le fournisseur d'identité a refusé la connexion.",
-    SsoErrorCode.EXPIRED: "La connexion a expiré, merci de recommencer.",
-    SsoErrorCode.UNAVAILABLE: "La connexion SSO n'est pas disponible pour le moment, contactez votre administrateur.",
-    SsoErrorCode.FAILED: "La connexion SSO a échoué, contactez votre administrateur.",
+SSO_ERROR_MESSAGES: dict[SsoErrorCode, str] = {  # marked only, see sso_error_msgid()
+    SsoErrorCode.DENIED: N_("The identity provider refused the sign-in."),
+    SsoErrorCode.EXPIRED: N_("The sign-in expired, please start again."),
+    SsoErrorCode.UNAVAILABLE: N_("The SSO sign-in isn't available for now, contact your administrator."),
+    SsoErrorCode.FAILED: N_("The SSO sign-in failed, contact your administrator."),
 }
-SSO_ERROR_DEFAULT_MSG = "La connexion SSO a échoué."
+SSO_ERROR_DEFAULT_MSG = N_("The SSO sign-in failed.")
 
 
-def sso_error_message(error: str) -> str:
-    """Message of the SsoErrorCode `error` sent by the server. The default message for any other value: never a text
-    taken from the redirect, which anyone crafting a link could choose - and what an older server sends."""
+def sso_error_msgid(error: str) -> str:
+    """Message of the SsoErrorCode `error` sent by the server, in English: translated_msg() of the error raised with
+    it gives the translated one. The default message for any other value: never a text taken from the redirect,
+    which anyone crafting a link could choose - and what an older server sends."""
     try:
         return SSO_ERROR_MESSAGES.get(SsoErrorCode(error), SSO_ERROR_DEFAULT_MSG)
     except ValueError:
@@ -96,7 +98,8 @@ class _CallbackHandler(http.server.BaseHTTPRequestHandler):
             state=params.get("state", [None])[0],
             error=params.get("error", [None])[0],
         )
-        html_content = f"<html><body>You can close this window and return to {APP_NAME}.</body></html>"
+        text = _("You can close this window and return to {app}.").format(app=APP_NAME)
+        html_content = f"<html><body>{text}</body></html>"
         self._respond(html_content.encode())
 
     def _respond(self, body: bytes, status: int = HTTPStatus.OK) -> None:
@@ -133,7 +136,7 @@ class LoopbackListener:
             while result is None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise SsoLoginError("Timed out waiting for the browser redirect")
+                    raise translatable_err(SsoLoginError, N_("Timed out waiting for the sign-in in the browser"))
 
                 self._callback_server.timeout = remaining
                 self._callback_server.handle_request()
@@ -182,11 +185,12 @@ def login_via_browser(
     result = listener.wait_for_result()
 
     if result.error:
-        raise SsoLoginError(sso_error_message(result.error))
+        raise translatable_err(SsoLoginError, sso_error_msgid(result.error))
     if result.state != state:
-        raise SsoLoginError("State mismatch - the response did not come from the started login")
+        msg = N_("State mismatch: the answer didn't come from the sign-in that was started")
+        raise translatable_err(SsoLoginError, msg)
     if not result.code:
-        raise SsoLoginError("No code received from the server")
+        raise translatable_err(SsoLoginError, N_("No code received from the server"))
 
     try:
         response = httpx2.post(
@@ -196,9 +200,9 @@ def login_via_browser(
         )
         response.raise_for_status()
     except (httpx2.HTTPStatusError, httpx2.RequestError) as e:
-        if isinstance(e, httpx2.HTTPStatusError) and (https_error := https_required_error(server_url, e.response)):
-            raise SsoLoginError(str(https_error)) from e
-        raise SsoLoginError(f"Could not exchange the code for tokens: {e}") from e
+        if isinstance(e, httpx2.HTTPStatusError) and https_required_error(server_url, e.response) is not None:
+            raise translatable_err(SsoLoginError, HTTPS_REQUIRED_MSG, remote=server_url) from e
+        raise translatable_err(SsoLoginError, N_("Couldn't exchange the code for tokens: {error}"), error=e) from e
 
     data = response.json()
 
@@ -211,7 +215,8 @@ def _check_https_not_required(server_url: str, url: str) -> None:
     try:
         response = httpx2.get(url=url, timeout=10)
     except httpx2.RequestError as e:
-        raise SsoLoginError(f"Could not reach {server_url}: {e}") from e
+        msg = N_("Couldn't reach {remote}: {detail}")
+        raise translatable_err(SsoLoginError, msg, remote=server_url, detail=e) from e
 
-    if (https_error := https_required_error(server_url, response)) is not None:
-        raise SsoLoginError(str(https_error))
+    if https_required_error(server_url, response) is not None:
+        raise translatable_err(SsoLoginError, HTTPS_REQUIRED_MSG, remote=server_url)

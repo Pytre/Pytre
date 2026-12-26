@@ -17,6 +17,7 @@ from Pytre_Client.ui_utils import show_msg_alone
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import utils
 from Pytre_Core.about import CLIENT_BASENAME, AppVersion, full_version
+from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.policy import UpdatePolicy
 from Pytre_Core.updater import Release, UpdateError, Updater, UpdateStartError
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
@@ -88,7 +89,7 @@ class AppUpdater:
         skipped_txt: str = user_prefs.get(PrefEnum.UPDATE_SKIPPED)
         skipped = AppVersion.build_from_string(skipped_txt) if skipped_txt and not manual else None
 
-        overlay = MsgOverlay.display(self._parent, "Recherche mise à jour...", 500) if manual else None
+        overlay = MsgOverlay.display(self._parent, _("Checking for updates..."), 500) if manual else None
 
         def worker():
             try:
@@ -106,8 +107,8 @@ class AppUpdater:
             if error:
                 log(f"Update check failed: {error}", logging.WARNING)
                 if manual:
-                    msg = f"Impossible de vérifier les mises à jour :\n{error}"
-                    messagebox.showerror("Mise à jour", msg, parent=self._parent)
+                    msg = _("Unable to check for updates:\n{error}").format(error=translated_msg(error))
+                    messagebox.showerror(_("Update"), msg, parent=self._parent)
             elif release and not manual and blocked == str(release.version):
                 log(
                     f"Update {release.version} not proposed: "
@@ -116,8 +117,8 @@ class AppUpdater:
             elif release:
                 self._propose(release)
             elif manual:
-                msg = f"Vous utilisez déjà la dernière version disponible ({full_version()})."
-                messagebox.showinfo("Mise à jour", msg, parent=self._parent)
+                msg = _("You already use the latest version available ({version}).").format(version=full_version())
+                messagebox.showinfo(_("Update"), msg, parent=self._parent)
 
         result_queue: ThreadQueue[tuple[Release | None, UpdateError | None]] = ThreadQueue()
         Thread(target=worker, daemon=True).start()
@@ -143,21 +144,24 @@ class AppUpdater:
         return ""
 
     def _propose(self, release: Release):
+        update_txt, later_txt, skip_txt = _("Update now"), _("Later"), _("Skip this version")
         answer = MsgDialog.ask(
-            "Mise à jour",
-            f"Version {release.version} disponible.\nVersion utilisée : {full_version()}",
-            buttons_txt=("Mettre à jour", "Plus tard", "Ignorer cette version"),
+            _("Update"),
+            _("Version {version} available.\nVersion used: {current}").format(
+                version=release.version, current=full_version()
+            ),
+            buttons_txt=(update_txt, later_txt, skip_txt),
             parent=self._parent,
         )
-        if answer == "Ignorer cette version":
+        if answer == skip_txt:
             self._user_prefs.set(PrefEnum.UPDATE_SKIPPED, str(release.version))
-        elif answer == "Mettre à jour":
+        elif answer == update_txt:
             self._download(release)
 
     def _download(self, release: Release):
         if self._is_busy():
-            msg = "Une requête est en cours d'exécution, relancez la mise à jour une fois terminée."
-            messagebox.showwarning("Mise à jour", msg, parent=self._parent)
+            msg = _("A query is running, start the update again once it has ended.")
+            messagebox.showwarning(_("Update"), msg, parent=self._parent)
             return
 
         # if update can be done automatically, do it and return
@@ -167,16 +171,16 @@ class AppUpdater:
             return
 
         # if update can't be done automatically propose to open release webpage
-        msg = (
-            f"{current_exe.name} ne peut pas être remplacé dans son dossier.\n"
-            "Ouvrir la page de téléchargement pour faire l'installation manuellement ?"
-        )
-        answer = MsgDialog.ask("Mise à jour", msg, buttons_txt=("Oui", "Non"), parent=self._parent)
-        if answer == "Oui":
+        msg = _(
+            "{exe} can't be replaced in its folder.\nOpen the download page to install the update by hand?"
+        ).format(exe=current_exe.name)
+        yes_txt, no_txt = _("Yes"), _("No")
+        answer = MsgDialog.ask(_("Update"), msg, buttons_txt=(yes_txt, no_txt), parent=self._parent)
+        if answer == yes_txt:
             webbrowser.open_new_tab(release.page_url)
 
     def _download_now(self, release: Release, current_exe: Path):
-        title = f"Téléchargement de la version {release.version}..."
+        title = _("Downloading the version {version}...").format(version=release.version)
         overlay = MsgOverlay.display(self._parent, title)
         self._lock_ui()
         progress = {"received": 0, "done": False}
@@ -189,10 +193,10 @@ class AppUpdater:
                 return
 
             if progress["received"] >= release.asset_size:
-                overlay.update_msg(f"Installation de la version {release.version}...")
+                overlay.update_msg(_("Installing the version {version}...").format(version=release.version))
             else:
                 percent = progress["received"] * 100 // max(release.asset_size, 1)
-                overlay.update_msg(f"{title} {percent} %")
+                overlay.update_msg(_("{title} {percent}%").format(title=title, percent=percent))
 
             self._parent.after(250, show_progress)
 
@@ -207,31 +211,32 @@ class AppUpdater:
             progress["done"] = True
             overlay.hide(callback=self._unlock_ui)
 
-            if error or new_exe is None:
+            if error is not None:
                 log(f"Update failed: {error}", logging.ERROR)
                 if isinstance(error, UpdateStartError):
                     self._user_prefs.set(PrefEnum.UPDATE_BLOCKED, str(release.version), save=False)
                     self._user_prefs.set(PrefEnum.UPDATE_BLOCKED_AT, date.today())
-                    msg = (
-                        f"La version {release.version} échoue à démarrer sur ce poste, la sécurité Windows l'a "
-                        f"sans doute bloquée. Conservation de la version actuelle.\n\nDétail : {error}"
-                    )
+                    msg = _(
+                        "The version {version} fails to start on this computer, the Windows security has probably"
+                        " blocked it. The current version is kept.\n\nDetail: {error}"
+                    ).format(version=release.version, error=translated_msg(error))
                 else:
-                    msg = f"Le téléchargement a échoué :\n{error}"
-                messagebox.showerror("Mise à jour", msg, parent=self._parent)
+                    msg = _("The download failed:\n{error}").format(error=translated_msg(error))
+                messagebox.showerror(_("Update"), msg, parent=self._parent)
                 return
 
             self.pending = new_exe
             if self._is_busy():
-                msg = f"La version {release.version} est prête, elle sera installée à la fermeture de l'application."
-                messagebox.showinfo("Mise à jour", msg, parent=self._parent)
+                msg = _("The version {version} is ready, it will be installed when the application closes.")
+                messagebox.showinfo(_("Update"), msg.format(version=release.version), parent=self._parent)
                 return
 
-            msg = (
-                f"La version {release.version} est prête.\n"
-                "Redémarrer maintenant pour l'installer ?\n\n(sinon, elle sera installée à la fermeture)"
-            )
-            if MsgDialog.ask("Mise à jour", msg, buttons_txt=("Oui", "Non"), parent=self._parent) == "Oui":
+            msg = _(
+                "The version {version} is ready.\nRestart now to install it?\n\n(otherwise, it will be installed when"
+                " the application closes)"
+            ).format(version=release.version)
+            yes_txt, no_txt = _("Yes"), _("No")
+            if MsgDialog.ask(_("Update"), msg, buttons_txt=(yes_txt, no_txt), parent=self._parent) == yes_txt:
                 self.restart_after = True
                 self._restart()
 
@@ -260,7 +265,7 @@ def install_update(new_exe: Path, restart: bool):
         Updater.install(current_exe, new_exe)
     except UpdateError as e:
         log(f"Update install failed: {e}", logging.ERROR)
-        show_msg_alone(f"La mise à jour n'a pas pu être installée :\n{e}")
+        show_msg_alone(_("The update couldn't be installed:\n{error}").format(error=translated_msg(e)))
         return
 
     if restart:
@@ -268,4 +273,5 @@ def install_update(new_exe: Path, restart: bool):
             Updater.restart(current_exe)
         except OSError as e:
             log(f"Restart after update failed: {e}", logging.ERROR)
-            show_msg_alone(f"La mise à jour a été installée mais le redémarrage a échoué :\n{e}")
+            msg = _("The update has been installed but the restart failed:\n{error}")
+            show_msg_alone(msg.format(error=translated_msg(e)))

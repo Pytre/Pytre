@@ -9,6 +9,7 @@ from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
 from Pytre_Client.save_as import save_as
 from Pytre_Core import logs_user, utils
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _
 from Pytre_Core.user_prefs import TIME_FORMAT, UserPrefs
 
 
@@ -26,7 +27,7 @@ class LogsWindow(tk.Toplevel):
         self.user_prefs: UserPrefs = user_prefs
 
         self.query_name: str = query_name
-        self.saved_query_name: str = ""  # pour pouvoir refiltrer après tout montrer
+        self.saved_query_name: str = ""  # to filter on the query again after showing every query
         self.stats_mode: bool = False
         self.sort_info: dict[str, str | bool | None] = {"col": None, "reverse": None}
 
@@ -39,10 +40,10 @@ class LogsWindow(tk.Toplevel):
         self.tree.focus_set()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        self.title(f"{APP_NAME} - Extractions")
+        self.title(f"{APP_NAME} - {_('Extractions')}")
         if self.parent:
             self.geometry(f"640x750+{self.parent.winfo_x() + 130}+{self.parent.winfo_y() - 20}")
         else:
@@ -70,26 +71,28 @@ class LogsWindow(tk.Toplevel):
         self.config(menu=self.menubar)
 
         self.menu_extract = tk.Menu(self.menubar, tearoff=False)
-        self.menu_extract.add_command(label="Ouvrir...", command=self.open_file)
-        self.menu_extract.add_command(label="Enregistrer...", command=self.save_as)
-        self.menu_extract.add_command(label="Dossier...", command=self.open_folder)
-        self.menu_extract.add_command(label="Recharger", command=self.tree_refresh)
+        self.menu_extract.add_command(label=_("Open..."), command=self.open_file)
+        self.menu_extract.add_command(label=_("Save as..."), command=self.save_as)
+        self.menu_extract.add_command(label=_("Folder..."), command=self.open_folder)
+        self.menu_extract.add_command(label=_("Reload"), command=self.tree_refresh)
         self.menu_extract.add_separator()
-        self.menu_extract.add_command(label="Afficher tout", command=self.show_all_queries)
-        self.menu_extract.add_command(label="Vue stats", command=self.show_all_stats)
+        self.menu_extract.add_command(label=_("Show all"), command=self.show_all_queries)
+        self.menu_show_all_idx = ui_utils.menu_last_entry_idx(self.menu_extract)
+        self.menu_extract.add_command(label=_("Stats view"), command=self.show_all_stats)
+        self.menu_stats_idx = ui_utils.menu_last_entry_idx(self.menu_extract)
         self.menu_extract.add_separator()
-        self.menu_extract.add_command(label="Fermer", command=self.app_exit)
-        self.menubar.add_cascade(label="Extractions", menu=self.menu_extract)
+        self.menu_extract.add_command(label=_("Close"), command=self.app_exit)
+        self.menubar.add_cascade(label=_("Extractions"), menu=self.menu_extract)
 
         if theme_is_on():
             menus: list[tk.Menu] = [self.menubar, self.menu_extract]
             set_menus(menus)
 
     def _setup_ui_ctrl(self):
-        self.btn_stats = ttk.Button(self.ctrl_frame, text="Stats", command=self.show_query_stats)
-        self.btn_open = ttk.Button(self.ctrl_frame, text="Ouvrir", command=self.open_file)
-        self.btn_save_as = ttk.Button(self.ctrl_frame, text="Enregistrer", command=self.save_as)
-        self.btn_folder = ttk.Button(self.ctrl_frame, text="Dossier", command=self.open_folder)
+        self.btn_stats = ttk.Button(self.ctrl_frame, text=_("Stats"), command=self.show_query_stats)
+        self.btn_open = ttk.Button(self.ctrl_frame, text=_("Open"), command=self.open_file)
+        self.btn_save_as = ttk.Button(self.ctrl_frame, text=_("Save as"), command=self.save_as)
+        self.btn_folder = ttk.Button(self.ctrl_frame, text=_("Folder"), command=self.open_folder)
 
         self.btn_stats.grid(row=0, column=0, padx=2, pady=2, sticky="nswe")
         self.btn_open.grid(row=0, column=2, padx=2, pady=2, sticky="nswe")
@@ -114,15 +117,15 @@ class LogsWindow(tk.Toplevel):
 
     def _tree_cols_grp(self) -> dict:
         common = {
-            "num": {"attr": "", "text": "Num", "width": 45, "anchor": "e", "stretch": False},
-            "server": {"attr": "server", "text": "Serveur", "width": 100, "stretch": False},
-            "query": {"attr": "query", "text": "Requête", "width": 125, "stretch": False},
+            "num": {"attr": "", "text": _("Num"), "width": 45, "anchor": "e", "stretch": False},
+            "server": {"attr": "server", "text": _("Server"), "width": 100, "stretch": False},
+            "query": {"attr": "query", "text": _("Query"), "width": 125, "stretch": False},
         }
         queries = {
-            "date": {"attr": "start", "text": "Date", "width": 75, "anchor": "e", "stretch": False},
-            "time": {"attr": "start", "text": "Heure", "width": 75, "anchor": "e", "stretch": False},
-            "duration": {"attr": "duration", "text": "Durée", "width": 75, "anchor": "e", "stretch": False},
-            "nb_rows": {"attr": "nb_rows", "text": "Lignes", "width": 75, "anchor": "e", "stretch": False},
+            "date": {"attr": "start", "text": _("Date"), "width": 75, "anchor": "e", "stretch": False},
+            "time": {"attr": "start", "text": _("Time"), "width": 75, "anchor": "e", "stretch": False},
+            "duration": {"attr": "duration", "text": _("Duration"), "width": 75, "anchor": "e", "stretch": False},
+            "nb_rows": {"attr": "nb_rows", "text": _("Rows"), "width": 75, "anchor": "e", "stretch": False},
             "file": {"attr": "file", "text": "", "width": 40, "stretch": True},
         }
         queries_hidden = {
@@ -130,11 +133,11 @@ class LogsWindow(tk.Toplevel):
             "parameters": {"attr": "parameters", "text": "", "width": 40, "stretch": False},
         }
         stats = {
-            "nb_run": {"attr": "nb_run", "text": "Nb", "width": 45, "anchor": "e", "stretch": False},
-            "min_run": {"attr": "min_run", "text": "Min", "width": 75, "anchor": "e", "stretch": False},
-            "max_run": {"attr": "max_run", "text": "Max", "width": 75, "anchor": "e", "stretch": False},
-            "last_date": {"attr": "last_run", "text": "Date", "width": 75, "anchor": "e", "stretch": False},
-            "last_time": {"attr": "last_run", "text": "Heure", "width": 70, "anchor": "e", "stretch": True},
+            "nb_run": {"attr": "nb_run", "text": _("Nb Runs"), "width": 45, "anchor": "e", "stretch": False},
+            "min_run": {"attr": "min_run", "text": _("Min"), "width": 75, "anchor": "e", "stretch": False},
+            "max_run": {"attr": "max_run", "text": _("Max"), "width": 75, "anchor": "e", "stretch": False},
+            "last_date": {"attr": "last_run", "text": _("Date"), "width": 75, "anchor": "e", "stretch": False},
+            "last_time": {"attr": "last_run", "text": _("Time"), "width": 70, "anchor": "e", "stretch": True},
         }
 
         cols_grp = {
@@ -194,7 +197,7 @@ class LogsWindow(tk.Toplevel):
         self.params_frame.grid_rowconfigure(0, weight=1)
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
         self.tree.bind("<<TreeviewSelect>>", lambda _: self.show_query_params())
@@ -207,10 +210,10 @@ class LogsWindow(tk.Toplevel):
 
         self.bind("<Escape>", self.app_exit)
 
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # closing the window goes through app_exit()
 
     # ------------------------------------------------------------------------------------------
-    # Mise à jour interface
+    # UI update
     # ------------------------------------------------------------------------------------------
     def set_cols_to_display(self):
         cols_grp: dict[str, dict] = self._tree_cols_grp()
@@ -256,7 +259,7 @@ class LogsWindow(tk.Toplevel):
             for col, val in cols_to_update.items():
                 value = count if col == "num" else getattr(rows, val["attr"], "")
 
-                # Formatage des valeurs
+                # format the values
                 if col in ("date", "last_date"):
                     value = datetime.strftime(value, date_format) if isinstance(value, datetime) else ""
                 elif col in ("time", "last_time"):
@@ -289,20 +292,20 @@ class LogsWindow(tk.Toplevel):
         self.tree_sort(col, reverse)
 
     def tree_sort(self, sort_col: str = "query", reverse: bool = False):
-        # fonction récup valeur
+        # value of the column to sort on
         def get_col_value(key):
             value = self.tree.set(key, sort_col)
             if sort_col in ("num", "nb_rows", "nb_run"):
                 value = int(value)
             return value
 
-        # tri de la colonne
+        # sort the column
         items = list(self.tree.get_children(""))
         items.sort(reverse=reverse, key=lambda k: get_col_value(k))
         for i, item in enumerate(items):
             self.tree.move(item, "", i)
 
-        # mise à jour info du dernier tri
+        # remember the last sort
         self.sort_info["col"] = sort_col
         self.sort_info["reverse"] = reverse
 
@@ -317,12 +320,18 @@ class LogsWindow(tk.Toplevel):
         stats_lst = self.user_logs.get_stats(query)
         if stats_lst and len(stats_lst) == 1:
             stats: logs_user.LogStats = stats_lst[0]
-            stats_txt = f"Nombre d'execution : {stats.nb_run}"
-            stats_txt += f"\nDurée mini : {self.duration_format(stats.min_run)}"
-            stats_txt += f"\nDurée maxi : {self.duration_format(stats.max_run)}"
+            stats_lines = [
+                _("Number of runs: {count}").format(count=stats.nb_run),
+                _("Minimum duration: {duration}").format(duration=self.duration_format(stats.min_run)),
+                _("Maximum duration: {duration}").format(duration=self.duration_format(stats.max_run)),
+            ]
             if isinstance(stats.last_run, datetime):
-                stats_txt += f"\nDernière execution : le {datetime.strftime(stats.last_run, date_format)}"
-                stats_txt += f" à {datetime.strftime(stats.last_run, TIME_FORMAT)}"
+                last_run = _("Last run: {date} at {time}").format(
+                    date=datetime.strftime(stats.last_run, date_format),
+                    time=datetime.strftime(stats.last_run, TIME_FORMAT),
+                )
+                stats_lines.append(last_run)
+            stats_txt = "\n".join(stats_lines)
 
         self.textbox["state"] = "normal"
         self.textbox.replace("1.0", "end", stats_txt)
@@ -347,8 +356,8 @@ class LogsWindow(tk.Toplevel):
 
         params_lst = []
         for v in params_raw.values():
-            p: str = v["description"]
-            p = p.ljust(len_max) + " : " + v["val_display"]
+            description: str = v["description"]
+            p = _("{description}: {value}").format(description=description.ljust(len_max), value=v["val_display"])
             params_lst.append(p)
 
         params_txt = "\n".join(params_lst)
@@ -366,21 +375,22 @@ class LogsWindow(tk.Toplevel):
         if self.saved_query_name:
             self.query_name = self.saved_query_name
             self.saved_query_name = ""
-            self.menu_extract.entryconfig(f"Revenir à {self.query_name}", label="Afficher tout")
+            self.menu_extract.entryconfig(self.menu_show_all_idx, label=_("Show all"))
         else:
             self.saved_query_name = self.query_name
             self.query_name = ""
-            self.menu_extract.entryconfig("Afficher tout", label=f"Revenir à {self.saved_query_name}")
+            back_label = _("Back to {query}").format(query=self.saved_query_name)
+            self.menu_extract.entryconfig(self.menu_show_all_idx, label=back_label)
 
         self.tree_refresh()
 
     def show_all_stats(self):
         if self.stats_mode:
             self.stats_mode = False
-            self.menu_extract.entryconfig("Vue requêtes", label="Vue stats")
+            self.menu_extract.entryconfig(self.menu_stats_idx, label=_("Stats view"))
         else:
             self.stats_mode = True
-            self.menu_extract.entryconfig("Vue stats", label="Vue requêtes")
+            self.menu_extract.entryconfig(self.menu_stats_idx, label=_("Queries view"))
 
         self.tree_refresh()
 
@@ -390,7 +400,7 @@ class LogsWindow(tk.Toplevel):
             self.quit()
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def duration_format(self, secs: float) -> str:
         min = int(secs // 60)
@@ -422,7 +432,7 @@ class LogsWindow(tk.Toplevel):
             file = Path(self.tree.item(item[0])["values"][self.col_idx("fullpath")])
 
         if file and not file.exists() and not ignore_missing:
-            messagebox.showerror("Erreur", "Le fichier n'existe pas", parent=self)
+            messagebox.showerror(_("Error"), _("The file doesn't exist"), parent=self)
             file = None
 
         return file

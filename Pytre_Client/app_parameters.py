@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from tkinter import Event as tkEvent, ttk
 from typing import Protocol
 
+from Pytre_Core.i18n import N_, _, translated_msg
 from Pytre_Core.sql_query.parameters import SqlParam
 from Pytre_Core.sql_query.query import Query
 
-DEFAULT_TITLE = "Saisie des paramètres"
+DEFAULT_TITLE = N_("Parameters input")
 NO_PARAM_KEY = "no_param"  # key of the message shown for a query without any parameter to enter
 
 
@@ -57,7 +58,7 @@ class ParamsFrame(ttk.LabelFrame):
     # interface creation
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self, title_style: str) -> None:
-        self._title = ttk.Label(self, text=DEFAULT_TITLE, style=title_style)
+        self._title = ttk.Label(self, text=_(DEFAULT_TITLE), style=title_style)
         self.config(labelwidget=self._title)
 
         self.rowconfigure(0, weight=1)
@@ -90,9 +91,9 @@ class ParamsFrame(ttk.LabelFrame):
         self._query = query
 
         if query is None:
-            self._title["text"] = DEFAULT_TITLE
+            self._title["text"] = _(DEFAULT_TITLE)
         else:
-            self._title["text"] = f"{DEFAULT_TITLE} pour {query_name}"
+            self._title["text"] = _("Parameters input for {query}").format(query=query_name)
             self._show(query.parameters.params)
 
         self._canvas.yview_moveto(0)
@@ -125,13 +126,17 @@ class ParamsFrame(ttk.LabelFrame):
                 else:
                     assert query_param.ctrl_pattern
                     param_row.check["background"] = "darkorange"
-                    msg = f"{query_param.description} : {param_row.entry_var.get()} ne correspond pas au "
-                    msg += f"format attendu : {query_param.ctrl_pattern.pattern}\n"
-                    self._output.output_msg(msg, "end")
+                    msg = _("{description}: {value} doesn't match the expected format: {pattern}").format(
+                        description=query_param.description,
+                        value=param_row.entry_var.get(),
+                        pattern=query_param.ctrl_pattern.pattern,
+                    )
+                    self._output.output_msg(msg + "\n", "end")
             except ValueError as err:
                 param_row.check["background"] = "red"
-                msg = f"{query_param.description} : {err}\n"
-                self._output.output_msg(msg, "end")
+                error = translated_msg(err)
+                msg = _("{description}: {error}").format(description=query_param.description, error=error)
+                self._output.output_msg(msg + "\n", "end")
 
         return self._query.values_ok()
 
@@ -161,9 +166,10 @@ class ParamsFrame(ttk.LabelFrame):
             if not params[key].is_shown:
                 continue
 
-            label = ttk.Label(self._inner, text=params[key].description + " : ", justify=tk.LEFT)
+            label_text = _("{description}:").format(description=params[key].description) + " "
+            label = ttk.Label(self._inner, text=label_text, justify=tk.LEFT)
             if params[key].is_hidden:
-                label["text"] = "(*) " + params[key].description + " : "
+                label["text"] = "(*) " + label_text
                 label["foreground"] = "red"
 
             entry_var = tk.StringVar(name=key, value=params[key].display_value)
@@ -211,7 +217,7 @@ class ParamsFrame(ttk.LabelFrame):
     def _show_with_no_param(self) -> None:
         label = ttk.Label(
             self._inner,
-            text="Pas de paramètres à renseigner pour cette requête",
+            text=_("No parameter to enter for this query"),
             font=("TkDefaultFont", 0, "bold"),
             wraplength=350,
             justify=tk.CENTER,
@@ -281,13 +287,16 @@ class ParamsFrame(ttk.LabelFrame):
             if not query_param.ctrl_pattern_is_ok:
                 assert query_param.ctrl_pattern
                 color = "darkorange"
-                msg = f"{query_param.description} : {correct_display} ne correspond pas au "
-                msg += f"format attendu : {query_param.ctrl_pattern.pattern}"
+                msg = _("{description}: {value} doesn't match the expected format: {pattern}").format(
+                    description=query_param.description,
+                    value=correct_display,
+                    pattern=query_param.ctrl_pattern.pattern,
+                )
                 self._output.output_msg(msg)
 
         except ValueError as e:
             color = "red"
-            self._output.output_msg(str(e))
+            self._output.output_msg(translated_msg(e))
 
         if param_row.check:
             param_row.check["background"] = color

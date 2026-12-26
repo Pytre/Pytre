@@ -19,7 +19,8 @@ from argon2.exceptions import InvalidHash, VerifyMismatchError
 from pykeepass.entry import Entry
 from pykeepass.group import Group
 
-from Pytre_Core.kee import Kee
+from Pytre_Core.i18n import N_, make_translatable, translatable_err
+from Pytre_Core.kee import DbNotOpenedError, Kee
 from Pytre_Core.utils import detect_encoding, log as _log, secret_fingerprint, setup_standalone_logging
 
 _HASHER = PasswordHasher()
@@ -28,6 +29,15 @@ _DUMMY_HASH = _HASHER.hash(secrets.token_urlsafe(32))
 
 def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
     _log(msg, level=level, sublogger=sublogger)
+
+
+class NoUsersGroupError(ValueError):
+    """An action on the users while their group of the settings database isn't known"""
+
+    def __init__(self) -> None:
+        msgid = N_("The group of users couldn't be found in the settings database")
+        super().__init__(msgid)
+        make_translatable(self, msgid)
 
 
 @dataclass
@@ -141,7 +151,7 @@ class Users:
     # ------------------------------------------------------------------------------------------
     def users_admin_exists(self, reload: bool = False) -> bool:
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot detect if admin exists")
+            raise NoUsersGroupError()
 
         self.open_db(reload)
 
@@ -157,7 +167,7 @@ class Users:
 
     def get_all_users(self, reload: bool = True) -> list[User]:
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot get all users")
+            raise NoUsersGroupError()
 
         self.open_db(reload)
 
@@ -188,7 +198,7 @@ class Users:
         """Updates and return attribs_cust with not predefined attributes"""
 
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot get custom attribs list")
+            raise NoUsersGroupError()
 
         self.open_db(reload)
 
@@ -220,7 +230,7 @@ class Users:
     # ------------------------------------------------------------------------------------------
     def users_add_groups(self, user_uuids: list[str] | tuple[str, ...], groups: list[str]):
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot add users groups")
+            raise NoUsersGroupError()
 
         self.open_db()
 
@@ -243,7 +253,7 @@ class Users:
 
     def users_remove_groups(self, user_uuids: list[str] | tuple[str, ...], groups: list[str]):
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot remove users groups")
+            raise NoUsersGroupError()
 
         self.open_db()
 
@@ -272,7 +282,7 @@ class Users:
         """
 
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot modify custom attribs")
+            raise NoUsersGroupError()
 
         self.open_db()
 
@@ -295,7 +305,7 @@ class Users:
 
     def remove_custom_attribs(self, fields: list[str]):
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot remove custom attribs")
+            raise NoUsersGroupError()
 
         self.open_db()
 
@@ -317,18 +327,18 @@ class Users:
     # ------------------------------------------------------------------------------------------
     def csv_import(self, filepath: Path | str, delimiter: str = ";", quotechar: str = '"') -> bool:
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot import users")
+            raise NoUsersGroupError()
 
         if not (delimiter) or len(delimiter) != 1 or delimiter == quotechar:
             raise ValueError(f"Delimiter must be a single character and different from quote character ({quotechar})")
         if not (quotechar) or len(quotechar) != 1:
             raise ValueError("Quote character must be a single character")
         if not Path(filepath).exists():
-            raise FileNotFoundError(f"File to import users does not exist : {filepath}")
+            raise FileNotFoundError(f"File to import users does not exist: {filepath}")
 
         self.open_db(True)
         if self.kee.db is None:
-            raise RuntimeError("Database not opened, can't import csv")
+            raise DbNotOpenedError()
 
         # define expected columns
         cols_std = [c.csv_header for c in UserField if c.csv_status is _CsvStatus.REQUIRED]
@@ -339,7 +349,7 @@ class Users:
         # identify file encoding
         encoding = detect_encoding(filepath)
         if not encoding:
-            raise ValueError(f"Unable to detect encoding for: {filepath}")
+            raise translatable_err(ValueError, N_("Unable to detect the encoding of: {file}"), file=filepath)
 
         # process import file
         with open(filepath, encoding=encoding) as csv_file:
@@ -356,13 +366,15 @@ class Users:
             # check for missing columns
             missing_cols = [col for col in cols_required if col not in csv_reader.fieldnames]
             if missing_cols:
-                raise ValueError(f"Missing columns in file to import : {', '.join(missing_cols)}")
+                msg = N_("Missing columns in the file to import: {columns}")
+                raise translatable_err(ValueError, msg, columns=", ".join(missing_cols))
 
             # control that there is not both a password and a password_hash
             cols_pwd_in_csv = [c for c in cols_pwd if c.csv_header in csv_reader.fieldnames]
             creds_in_csv = [c for c in cols_pwd_in_csv if c.db_kind is _DbKind.NATIVE]
             if len(creds_in_csv) > 1:
-                raise ValueError("Import file can't have both a password and a password_hash column")
+                msg = N_("The file to import can't have both a password and a password_hash column")
+                raise translatable_err(ValueError, msg)
 
             # process rows
             for row_num, row in enumerate(csv_reader, start=2):
@@ -463,7 +475,7 @@ class Users:
                 if grp_authorized:
                     grp_reader = csv.reader([grp_authorized], delimiter=delimiter, quotechar=quotechar)
                     u_entry.tags = [grp.strip() for grp in next(grp_reader) if grp.strip().lower() not in ["all", ""]]
-                    # replace forbidden keepass caracters (colon and semi colon)
+                    # replace the characters keepass uses to separate tags (comma and semicolon)
                     u_entry.tags = [grp.replace(",", "_").replace(";", "_") for grp in u_entry.tags]
                 else:
                     u_entry.tags = []
@@ -484,14 +496,14 @@ class Users:
         quotechar = '"'
 
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot export users")
+            raise NoUsersGroupError()
 
         if not delimiter or len(delimiter) != 1 or delimiter == quotechar:
             raise ValueError(f"Delimiter must be a single character and different from quote character ({quotechar})")
         if Path(filepath).exists() and not overwrite:
-            raise FileExistsError(f"File to export users already exists and overwrite is set to False : {filepath}")
+            raise FileExistsError(f"File to export users already exists and overwrite is set to False: {filepath}")
 
-        # Determine which attr to saves
+        # Determine which attr to save
         attr_std = [c for c in UserField if c.csv_status is _CsvStatus.REQUIRED]
         attr_optional = [c for c in UserField if c.csv_status is _CsvStatus.OPTIONAL]
         attr_cust = self.get_cust_attribs_list()
@@ -511,14 +523,14 @@ class Users:
         for u_entry in self.kee_grp.entries:
             row = []
 
-            # Convert groups list to string using csv.writer (avoid problem for caracters similar to delimiter)
+            # Convert groups list to string using csv.writer (avoid problem for characters similar to delimiter)
             tags = [tag for tag in u_entry.tags or [] if str(tag).lower() != "all"]
             if tags:
                 output = io.StringIO()
                 grp_writer = csv.writer(output, delimiter=delimiter, quotechar=quotechar, quoting=csv.QUOTE_MINIMAL)
                 grp_writer.writerow(tags)
                 return_size = len(grp_writer.dialect.lineterminator)
-                group = output.getvalue()[:-return_size]  # suppression du retour à la ligne
+                group = output.getvalue()[:-return_size]  # without the line terminator
             else:
                 group = ""
 
@@ -560,7 +572,7 @@ class Users:
         request mustn't go through every entry. Built again once the group is another one (tree reloaded or
         replaced) or after _reset_username_index()."""
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot build entries by username")
+            raise NoUsersGroupError()
 
         index = self._by_username
         if index is None or index[0] is not self.kee_grp:
@@ -591,7 +603,7 @@ class Users:
     # ------------------------------------------------------------------------------------------
     def find_entry_by_username(self, username: str, exclude_uuid: str = "") -> Entry | None:
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot find user entry by username")
+            raise NoUsersGroupError()
 
         for entry in self._entries_by_username().get(username.upper(), []):
             if not exclude_uuid or str(entry.uuid) != exclude_uuid:
@@ -601,7 +613,7 @@ class Users:
 
     def find_user_by_uuid(self, uuid: str) -> User | None:
         if self.kee.db is None:
-            raise RuntimeError("Database not opened, can't find user by uuid")
+            raise DbNotOpenedError()
         entry = self.kee.db.find_entries(uuid=UUID(uuid), first=True)
         return User(self, entry=entry) if entry and isinstance(entry, Entry) else None
 
@@ -610,9 +622,9 @@ class Users:
         either of them being any provider (no OIDC link, or `issuer` None)"""
 
         if self.kee.db is None:
-            raise RuntimeError("Database not opened, can't find user by SSO login")
+            raise DbNotOpenedError()
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot find user by SSO login")
+            raise NoUsersGroupError()
 
         wanted = sso_login.strip().casefold()
         if not wanted:
@@ -634,7 +646,7 @@ class Users:
 
     def find_user_by_oidc_link(self, issuer: str, sub: str) -> User | None:
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot find user from oidc link")
+            raise NoUsersGroupError()
 
         db_key = UserField.OIDC_LINK.db_key
         for entry in self.kee_grp.entries:
@@ -647,7 +659,7 @@ class Users:
     def find_users_by_oidc_issuer(self, issuer: str) -> list[User]:
         """Users whose OIDC link is with `issuer`"""
         if self.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot find users from oidc issuer")
+            raise NoUsersGroupError()
 
         db_key = UserField.OIDC_LINK.db_key
         users: list[User] = []
@@ -724,7 +736,8 @@ class Users:
             advapi32.GetUserNameW(None, ctypes.byref(size))  # sets the size needed
             buffer = ctypes.create_unicode_buffer(size.value)
             if not advapi32.GetUserNameW(buffer, ctypes.byref(size)):
-                raise OSError(ctypes.get_last_error(), "The account of the session couldn't be read")
+                msgid = N_("The account of the session couldn't be read")
+                raise make_translatable(OSError(ctypes.get_last_error(), msgid), msgid)
             return buffer.value
 
     # ------------------------------------------------------------------------------------------
@@ -936,22 +949,22 @@ class User:
             raise RuntimeError("No users database, cannot save user")
 
         if self.users.kee_grp is None:
-            raise ValueError("No KeePass group selected, cannot save user")
+            raise NoUsersGroupError()
 
         if not self.username or self.username == "":
-            raise ValueError("User must have an Id / Username")
+            raise translatable_err(ValueError, N_("The user must have an id"))
 
         if self.auth_type not in AuthType:
             raise ValueError(f"User can't have an unknown auth type: {self.auth_type.value}")
 
         self.users.open_db(save_db)  # batching (save_db=False) shouldn't reload to avoid discarding earlier changes
         if self.users.kee.db is None:
-            raise RuntimeError("Database not opened, can't save it")
+            raise DbNotOpenedError()
 
         # control username is not already used
         owner = self.users.find_entry_by_username(self.username, exclude_uuid=self.uuid)
         if owner:
-            raise ValueError(f"Id '{self.username}' is already used")
+            raise translatable_err(ValueError, N_("The id '{id}' is already used"), id=self.username)
 
         # control that the SSO login is not already used
         if self.auth_type is AuthType.OIDC:
@@ -959,7 +972,8 @@ class User:
             issuer = self.oidc_link.issuer if self.oidc_link else None
             owner = self.users.find_user_by_sso_login(self.sso_login, issuer=issuer, exclude_uuid=self.uuid)
             if owner:
-                raise ValueError(f"SSO login '{self.sso_login}' is already used by '{owner.username}'")
+                msg = N_("The SSO login '{sso_login}' is already used by '{owner}'")
+                raise translatable_err(ValueError, msg, sso_login=self.sso_login, owner=owner.username)
 
         # Get existing entry or create a new one
         u_entry = self.users.kee.db.find_entries(uuid=UUID(self.uuid), first=True) if self.uuid else None
@@ -993,7 +1007,7 @@ class User:
         for attr, val in self.attribs_cust.items():
             u_entry.set_custom_property(attr, val)
 
-        # Sanitize grp, keepass tags forbid colon and semi colon
+        # Sanitize grp: keepass uses comma and semicolon to separate tags
         u_entry.tags = [grp.replace(",", "_").replace(";", "_") for grp in self.groups if grp != "all"]
 
         if save_db:
@@ -1009,7 +1023,7 @@ class User:
 
         self.users.open_db()
         if self.users.kee.db is None:
-            raise RuntimeError("Database not opened, can't delete user")
+            raise DbNotOpenedError()
 
         u_entry = self.users.kee.db.find_entries(uuid=UUID(self.uuid), first=True)
         if u_entry is None:
@@ -1093,8 +1107,8 @@ if __name__ == "__main__":
     users = Users(kee)
     user = User(users)
 
-    print(f"{'=' * 50}\nSettings / Utilisateur courant\n{'=' * 50}")
+    print(f"{'=' * 50}\nSettings / Current user\n{'=' * 50}")
     for key, val in user.to_dict().items():
         print(f"- {key}: {val}")
 
-    print(f"Groups list : {users.groups}")
+    print(f"Groups list: {users.groups}")

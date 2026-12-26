@@ -118,7 +118,7 @@ class RememberedWindow:
         try:
             screen = screen_of(self._window, remembered.x, remembered.y)
         except OSError as e:
-            log(f"Screen of the window not found, placed as by default : {e}", logging.WARNING)
+            log(f"Screen of the window not found, placed as by default: {e}", logging.WARNING)
             return
 
         geometry = remembered.placed_on(screen)

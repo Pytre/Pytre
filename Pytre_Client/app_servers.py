@@ -9,6 +9,7 @@ from Pytre_Client.app_theme import ThemeColors, set_menus, set_theme, theme_is_o
 from Pytre_Client.InputDialog import InputDialog
 from Pytre_Client.ui_utils_csv import CsvTaskConfig, csv_process_async
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.kee import Kee
 from Pytre_Core.servers import Server, Servers, ServerType
 
@@ -56,10 +57,10 @@ class ServersWindow(tk.Toplevel):
         self.reload_all()
 
     # ------------------------------------------------------------------------------------------
-    # Création de l'interface
+    # UI setup
     # ------------------------------------------------------------------------------------------
     def _setup_ui(self):
-        self.title(f"{APP_NAME} - Gestion des serveurs")
+        self.title(f"{APP_NAME} - {_('Servers management')}")
 
         self.minsize(width=400, height=100)
         if self.parent:
@@ -95,14 +96,14 @@ class ServersWindow(tk.Toplevel):
         self.config(menu=self.menubar)
 
         menu_servers = tk.Menu(self.menubar, tearoff=False)
-        menu_servers.add_command(label="Nouveau...", command=self.server_new)
-        menu_servers.add_command(label="Supprimer...", command=self.server_remove)
+        menu_servers.add_command(label=_("New..."), command=self.server_new)
+        menu_servers.add_command(label=_("Delete..."), command=self.server_remove)
         menu_servers.add_separator()
-        menu_servers.add_command(label="Importer...", command=self.import_servers)
-        menu_servers.add_command(label="Exporter...", command=self.export_servers)
+        menu_servers.add_command(label=_("Import..."), command=self.import_servers)
+        menu_servers.add_command(label=_("Export..."), command=self.export_servers)
         menu_servers.add_separator()
-        menu_servers.add_command(label="Recharger", command=lambda: self.reload_all(True))
-        self.menubar.add_cascade(label="Serveurs", menu=menu_servers)
+        menu_servers.add_command(label=_("Reload"), command=lambda: self.reload_all(True))
+        self.menubar.add_cascade(label=_("Servers"), menu=menu_servers)
 
         if theme_is_on():
             menus: list[tk.Menu] = [self.menubar, menu_servers]
@@ -110,8 +111,8 @@ class ServersWindow(tk.Toplevel):
 
     def _tree_cols(self) -> dict[str, dict]:
         return {
-            "id": {"text": "Id", "width": 50, "stretch": False},
-            "description": {"text": "Description", "width": 200, "stretch": True},
+            "id": {"text": _("Id"), "width": 50, "stretch": False},
+            "description": {"text": _("Description"), "width": 200, "stretch": True},
         }
 
     def _setup_tree(self):
@@ -136,7 +137,7 @@ class ServersWindow(tk.Toplevel):
         self.tree_frame.columnconfigure(0, weight=1)
 
     def _setup_type(self):
-        my_label = ttk.Label(self.entries_frame, text="Type : ")
+        my_label = ttk.Label(self.entries_frame, text=_("{description}:").format(description=_("Type")) + " ")
         self.type_box = ttk.Combobox(self.entries_frame, state="readonly", values=self.type_server)
         if len(self.type_server) <= 1:
             self.type_box["state"] = "disable"
@@ -146,23 +147,23 @@ class ServersWindow(tk.Toplevel):
 
     def _setup_entries(self):
         entries_caption: dict[str, str] = {
-            "id": "Id",
-            "description": "Libellé",
-            "user": "Login",
-            "password": "Mot de passe",
-            "charset": "Charset",
-            "database": "Database",
-            "host": "Host",
-            "port": "Port",
-            "server": "Server",
-            "login_timeout": "Login Timeout",
-            "timeout": "Timeout",
+            "id": _("Id"),
+            "description": _("Description"),
+            "user": _("Login"),
+            "password": _("Password"),
+            "charset": _("Charset"),
+            "database": _("Database"),
+            "host": _("Host"),
+            "port": _("Port"),
+            "server": _("Server"),
+            "login_timeout": _("Login Timeout in secs"),
+            "timeout": _("Timeout in secs"),
         }
 
         self.entries: dict[str, WidgetGroup] = {}
         num_row = 1
         for key, caption in entries_caption.items():
-            my_label = ttk.Label(self.entries_frame, text=caption + " : ")
+            my_label = ttk.Label(self.entries_frame, text=_("{description}:").format(description=caption) + " ")
             my_tk_var = tk.StringVar()
             my_entry = ttk.Entry(self.entries_frame, textvariable=my_tk_var)
 
@@ -190,7 +191,7 @@ class ServersWindow(tk.Toplevel):
         self.groups_frame.columnconfigure(0, weight=1)
         self.groups_frame.rowconfigure(1, weight=1)
 
-        title_label = ttk.Label(self.groups_frame, text="Restriction groupes :")
+        title_label = ttk.Label(self.groups_frame, text=_("Groups restriction:"))
         self.new_grp = ttk.Button(self.groups_frame, text="+", width=3, command=self.group_add)
 
         self.listbox = tk.Listbox(self.groups_frame, selectmode=tk.MULTIPLE, activestyle="none", relief="groove")
@@ -207,10 +208,10 @@ class ServersWindow(tk.Toplevel):
     def _setup_buttons(self):
         self.buttons_frame.columnconfigure(0, weight=1)
 
-        self.btn_new = ttk.Button(self.buttons_frame, text="Nouveau", command=self.server_new)
-        self.btn_save = ttk.Button(self.buttons_frame, text="Enregistrer", command=self.server_save)
-        self.btn_remove = ttk.Button(self.buttons_frame, text="Supprimer", command=self.server_remove)
-        self.btn_cancel = ttk.Button(self.buttons_frame, text="Fermer", command=self.app_exit)
+        self.btn_new = ttk.Button(self.buttons_frame, text=_("New"), command=self.server_new)
+        self.btn_save = ttk.Button(self.buttons_frame, text=_("Save"), command=self.server_save)
+        self.btn_remove = ttk.Button(self.buttons_frame, text=_("Delete"), command=self.server_remove)
+        self.btn_cancel = ttk.Button(self.buttons_frame, text=_("Close"), command=self.app_exit)
 
         self.btn_new.grid(row=0, column=1, padx=2, pady=2, sticky="nse")
         self.btn_save.grid(row=0, column=2, padx=2, pady=2, sticky="nse")
@@ -218,7 +219,7 @@ class ServersWindow(tk.Toplevel):
         self.btn_cancel.grid(row=0, column=4, padx=2, pady=2, sticky="nse")
 
     # ------------------------------------------------------------------------------------------
-    # Définition des évènements générer par les traitements
+    # Event bindings
     # ------------------------------------------------------------------------------------------
     def _events_binds(self):
         self.tree.bind("<<TreeviewSelect>>", self.tree_selection_change)
@@ -228,10 +229,10 @@ class ServersWindow(tk.Toplevel):
         self.tree.bind("<Next>", lambda _: self.tree_select_move(10))
         self.tree.bind("<Prior>", lambda _: self.tree_select_move(-10))
 
-        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # arrêter le programme quand fermeture de la fenêtre
+        self.protocol("WM_DELETE_WINDOW", self.app_exit)  # closing the window goes through app_exit()
 
     # ------------------------------------------------------------------------------------------
-    # Mise à jour interface
+    # UI update
     # ------------------------------------------------------------------------------------------
     def reload_all(self, notify_end: bool = False):
         self.servers.get_all_servers(reload=True)
@@ -258,8 +259,7 @@ class ServersWindow(tk.Toplevel):
             self.tree_select_pos(0)
 
         if notify_end:
-            msg = "Ok rechargement !"
-            messagebox.showinfo(title="Mise à jour infos", message=msg, parent=self)
+            messagebox.showinfo(title=_("Reloading"), message=_("Servers list reloaded"), parent=self)
 
     def tree_select_move(self, offset: int):
         ui_utils.tree_select_move(self.tree, offset)
@@ -268,7 +268,7 @@ class ServersWindow(tk.Toplevel):
         ui_utils.tree_select_pos(self.tree, pos)
 
     def tree_autosize(self):
-        cols_to_autosize = (0,)  # uniquement première colonne
+        cols_to_autosize = (0,)  # first column only
         ui_utils.tree_autosize(self.tree, columns=cols_to_autosize, min_size=100)
 
     def tree_selection_change(self, _: Event):
@@ -290,7 +290,7 @@ class ServersWindow(tk.Toplevel):
 
     def server_update(self):
         if self.server is None:
-            raise RuntimeError("No server selected !")
+            raise RuntimeError("No server selected!")
 
         self.type_box.set(ServerType[self.server.type].value)
 
@@ -305,7 +305,7 @@ class ServersWindow(tk.Toplevel):
 
     def groups_set(self):
         if self.server is None:
-            raise RuntimeError("No server selected !")
+            raise RuntimeError("No server selected!")
 
         self.groups = self.servers.groups
 
@@ -319,7 +319,7 @@ class ServersWindow(tk.Toplevel):
 
     def group_add(self):
         curr_groups: list[str] = self.listbox.get(0, tk.END)
-        new_group = InputDialog.ask("Nouveau groupe", "Groupe à ajouter :", parent=self)
+        new_group = InputDialog.ask(_("New group"), _("Group to add:"), parent=self)
 
         if not new_group or any(new_group.lower() == group.lower() for group in curr_groups):
             return
@@ -335,7 +335,7 @@ class ServersWindow(tk.Toplevel):
         self.listbox.selection_set(pos)
 
     # ------------------------------------------------------------------------------------------
-    # Verrouillage / Déverrouillage de l'UI
+    # Lock / Unlock UI
     # ------------------------------------------------------------------------------------------
     def menu_commands(self, menu: tk.Menu) -> Iterator[tuple[tk.Menu, int]]:
         end_index = menu.index("end")
@@ -391,7 +391,7 @@ class ServersWindow(tk.Toplevel):
                     widget["state"] = "normal"
 
     # ------------------------------------------------------------------------------------------
-    # Autres traitements
+    # Other methods
     # ------------------------------------------------------------------------------------------
     def server_new(self):
         self.server = Server(self.servers)
@@ -405,21 +405,21 @@ class ServersWindow(tk.Toplevel):
 
     def server_save(self):
         if self.server is None:
-            raise RuntimeError("No server selected !")
+            raise RuntimeError("No server selected!")
 
         server_id = self.entries["id"].var.get()
 
-        # vérifications avant enregistrement
+        # checks before saving
         if not server_id:
-            msg = "L'identifiant est obligatoire !"
-            messagebox.showerror(title="Mise à jour infos serveur", message=msg, parent=self)
+            msg = _("The Id is required!")
+            messagebox.showerror(title=_("Server update"), message=msg, parent=self)
             return
         if not self.type_box.get():
-            msg = "Un type doit être choisi !"
-            messagebox.showerror(title="Mise à jour infos serveur", message=msg, parent=self)
+            msg = _("A type must be chosen!")
+            messagebox.showerror(title=_("Server update"), message=msg, parent=self)
             return
 
-        # mise à jour des infos du serveur
+        # update the infos of the server
         self.server.type = ServerType(self.type_box.get()).name
 
         for key in self.entries:
@@ -428,43 +428,41 @@ class ServersWindow(tk.Toplevel):
 
         self.server.grp_authorized = [self.listbox.get(line) for line in self.listbox.curselection()]
 
-        # enregistrement des infos
+        # save the infos
         try:
             self.server.save()
         except Exception as e:
-            msg = "Erreur inattendue lors de l'enregistrement :\n"
-            messagebox.showerror(title="Mise à jour infos serveur", message=msg + str(e), parent=self)
+            msg = _("Unexpected error while saving:\n{error}").format(error=translated_msg(e))
+            messagebox.showerror(title=_("Server update"), message=msg, parent=self)
             return
 
-        # signalement de la fin de l'enregistrement
+        # saved: refresh the window and tell the user
         self.new_server = False
         self.servers_modified = True
         self.reload_all()
-        msg = "Modifications enregistrées"
-        messagebox.showinfo(title="Mise à jour infos serveur", message=msg, parent=self)
+        messagebox.showinfo(title=_("Server update"), message=_("Changes saved"), parent=self)
 
     def server_remove(self):
         if self.server is None:
-            raise RuntimeError("No server selected !")
+            raise RuntimeError("No server selected!")
 
         curr_pos = self.tree.index(self.tree.focus())
 
         try:
             self.server.delete()
-        except OSError as e:
-            msg = f"Problème lors de la suppression :\n{e}"
-            messagebox.showerror(title="Suppression infos serveur", message=msg, parent=self)
+        except (OSError, RuntimeError, LookupError) as e:
+            msg = _("Problem while deleting:\n{error}").format(error=translated_msg(e))
+            messagebox.showerror(title=_("Server deletion"), message=msg, parent=self)
             return
 
         self.reload_all()
         self.tree_select_pos(max(curr_pos - 1, 0))
         self.servers_modified = True
-        msg = "Suppression du serveur réussi"
-        messagebox.showinfo(title="Suppression infos serveur", message=msg, parent=self)
+        messagebox.showinfo(title=_("Server deletion"), message=_("Server deleted"), parent=self)
 
     def import_servers(self):
-        title = "Fichier à importer"
-        types = (("Fichier csv", "*.csv"), ("Tous les fichiers", "*.*"))
+        title = _("File to import")
+        types = ((_("CSV file"), "*.csv"), (_("All files"), "*.*"))
         filename = filedialog.askopenfilename(title=title, filetypes=types, parent=self)
         if not filename:
             return
@@ -478,19 +476,19 @@ class ServersWindow(tk.Toplevel):
             ui_parent=self,
             ui_lock_fn=self.lock_ui,
             ui_unlock_fn=self.unlock_ui,
-            overlay_dialog_msg="Import des serveurs...",
+            overlay_dialog_msg=_("Importing the servers..."),
             overlay_dialog_wait_ms=1500,
             csv_process_fn=lambda: self.servers.csv_import(filename),
-            end_msgbox_title="Import",
-            end_msgbox_msg="Fin de l'import des serveurs",
+            end_msgbox_title=_("Import"),
+            end_msgbox_msg=_("Import of the servers ended"),
             end_fn=import_end,
         )
 
         csv_process_async(csv_task_cfg)
 
     def export_servers(self):
-        title = "Fichier à exporter"
-        types = (("Fichier csv", "*.csv"),)
+        title = _("File to export")
+        types = ((_("CSV file"), "*.csv"),)
         filename = filedialog.asksaveasfilename(title=title, filetypes=types, defaultextension=".csv", parent=self)
         if not filename:
             return
@@ -499,11 +497,11 @@ class ServersWindow(tk.Toplevel):
             ui_parent=self,
             ui_lock_fn=self.lock_ui,
             ui_unlock_fn=self.unlock_ui,
-            overlay_dialog_msg="Export des serveurs...",
+            overlay_dialog_msg=_("Exporting the servers..."),
             overlay_dialog_wait_ms=1500,
             csv_process_fn=lambda: self.servers.csv_export(filename, overwrite=True, with_passwords=True),
-            end_msgbox_title="Export",
-            end_msgbox_msg="Fin de l'export des serveurs",
+            end_msgbox_title=_("Export"),
+            end_msgbox_msg=_("Export of the servers ended"),
             end_fn=None,
         )
 

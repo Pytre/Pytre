@@ -9,8 +9,10 @@ from unittest.mock import Mock
 
 import pytest
 
+import Pytre_Core.i18n as i18n
 import Pytre_Core.sql_query.loader as loader
 from Pytre_Core.context import UserContext
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remote_http import RemoteRequestError
 from Pytre_Core.remotes import Remote, RemoteServer
@@ -85,8 +87,9 @@ def test_load_local_queries_gives_the_error_of_a_nonexistent_folder(mock_app_ctx
     load = load_local_queries(mock_app_ctx, mock_user_ctx, Path("/nonexistent/folder"))
 
     assert load.queries == []
-    assert len(load.errors) == 1
-    assert "n'a pas été trouvé" in load.errors[0]
+    [error] = load.errors
+    assert isinstance(error, ValueError)
+    assert "wasn't found" in str(error)
 
 
 @pytest.mark.unit
@@ -101,7 +104,9 @@ def test_load_local_queries_never_raises(mock_app_ctx, mock_user_ctx, tmp_path, 
     load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
 
     assert load.queries == []
-    assert load.errors == ["boom"]
+    [error] = load.errors
+    assert isinstance(error, RuntimeError)
+    assert str(error) == "boom"
 
 
 @pytest.mark.unit
@@ -124,21 +129,23 @@ def test_load_local_queries_collects_errors_without_blocking(mock_app_ctx, mock_
 
     assert len(load.queries) == 1
     assert load.queries[0].name == "GOOD"
-    assert len(load.errors) == 1
-    assert "bad.sql" in load.errors[0]
+    [error] = load.errors
+    assert isinstance(error, QueryBuildError)
+    assert error.src_id == "bad.sql"
 
 
 @pytest.mark.unit
 def test_load_local_queries_logs_the_queries_failing_to_build(mock_app_ctx, mock_user_ctx, tmp_path, caplog):
-    """Each error logged as given to the client: build_queries_from_parsers() leaves the log to its caller"""
+    """Each error logged in English, the client translating it to show it: build_queries_from_parsers() leaves the
+    log to its caller"""
     (tmp_path / "bad.sql").write_text("/*\ncode: BAD\n*/\nDECLARE\n@!X as int = 1  -- Desc|ENTRY\n;\nSELECT 1")
 
     with caplog.at_level(logging.WARNING):
         load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
 
     [error] = load.errors
-    assert error.startswith("Erreur création Query pour 'bad.sql' : ValueError, ")
-    assert [record.getMessage() for record in caplog.records] == [error]
+    assert str(error).startswith("Error creating the query of 'bad.sql': ValueError, ")
+    assert [record.getMessage() for record in caplog.records] == [str(error)]
 
 
 @pytest.mark.unit
@@ -275,7 +282,7 @@ def test_filter_queries_hides_queries_without_groups_from_a_groups_only_user():
 
 @pytest.mark.unit
 def test_orphan_queries_raises_for_nonexistent_folder(mock_app_ctx, mock_user_ctx):
-    with pytest.raises(ValueError, match="n'a pas été trouvé"):
+    with pytest.raises(ValueError, match="wasn't found"):
         orphan_queries(mock_app_ctx, mock_user_ctx, Path("/nonexistent/folder"))
 
 
@@ -319,8 +326,8 @@ def test_load_local_queries_collects_unexpected_errors(mock_app_ctx, mock_user_c
     load = load_local_queries(mock_app_ctx, mock_user_ctx, tmp_path)
 
     assert load.queries == []
-    assert len(load.errors) == 1
-    assert "weird.sql" in load.errors[0]
+    [error] = load.errors
+    assert "weird.sql" in str(error)
 
 
 # ================================================================================
@@ -330,7 +337,7 @@ def test_load_local_queries_collects_unexpected_errors(mock_app_ctx, mock_user_c
 
 @pytest.mark.unit
 def test_load_files_raises_for_nonexistent_folder():
-    with pytest.raises(ValueError, match="n'a pas été trouvé"):
+    with pytest.raises(ValueError, match="wasn't found"):
         load_files(Path("/nonexistent/folder"))
 
 
@@ -355,8 +362,8 @@ def test_load_files_collects_errors_without_blocking(tmp_path):
 
     assert len(parsers) == 1
     assert parsers[0].filename.name == "good.sql"
-    assert len(errors) == 1
-    assert "weird.sql" in errors[0]
+    [error] = errors
+    assert str(error).startswith("Error loading 'weird.sql': ")
 
 
 @pytest.mark.unit
@@ -389,11 +396,21 @@ def test_build_queries_collects_errors_without_blocking(mock_app_ctx, mock_user_
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("src_type, kind", [(QuerySource.FILE, "Query"), (QuerySource.REMOTE, "Query remote")])
+@pytest.mark.parametrize("src_type, kind", [(QuerySource.FILE, "query"), (QuerySource.REMOTE, "remote query")])
 def test_a_build_error_reads_as_the_error_given_to_the_client(src_type, kind):
-    error = QueryBuildError(src_type=src_type, src_id="ventes", cause="ValueError, boom")
+    error = QueryBuildError(src_type=src_type, src_id="ventes", error=ValueError("boom"))
 
-    assert str(error) == f"Erreur création {kind} pour 'ventes' : ValueError, boom"
+    assert str(error) == f"Error creating the {kind} of 'ventes': ValueError, boom"
+
+
+@pytest.mark.unit
+def test_a_build_error_keeps_the_error_of_the_query_and_its_cause_in_english():
+    """The cause groups the queries failing for the same reason in the logs of the server"""
+    cause = ValueError("required parameter for @site")
+    error = QueryBuildError(src_type=QuerySource.FILE, src_id="ventes.sql", error=cause)
+
+    assert error.error is cause
+    assert error.cause == "ValueError, required parameter for @site"
 
 
 @pytest.mark.unit
@@ -607,15 +624,16 @@ def test_load_remote_queries_collects_the_queries_not_built(
 def test_load_remote_queries_logs_the_queries_failing_to_build(
     mock_app_ctx, mock_user_ctx, remote_server, monkeypatch, caplog
 ):
-    """Each error logged as given to the client: build_queries_from_remote() leaves the log to its caller"""
+    """Each error logged in English, the client translating it to show it: build_queries_from_remote() leaves the
+    log to its caller"""
     _remote_answering(monkeypatch, remote_server, [{"name": "BAD"}])
 
     with caplog.at_level(logging.WARNING):
         load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
 
     [error] = load.errors
-    assert error.startswith(f"Erreur création Query remote pour '{remote_server.id_on_remote}' : KeyError, ")
-    assert [record.getMessage() for record in caplog.records] == [error]
+    assert str(error).startswith(f"Error creating the remote query of '{remote_server.id_on_remote}': KeyError, ")
+    assert [record.getMessage() for record in caplog.records] == [str(error)]
 
 
 @pytest.mark.unit
@@ -631,7 +649,7 @@ def test_load_remote_queries_keeps_the_previous_queries_of_a_remote_unable_to_an
     assert [q.name for q in load.queries] == ["PREVIOUS"]
     assert load.errors == []
     assert load.remote_error is error
-    assert load.remote_error_msg == "La remote n'a pas réussi à se connecter à Remote Server :\nserver unreachable"
+    assert load.remote_error_msg == "The remote couldn't connect to Remote Server:\nserver unreachable"
 
 
 @pytest.mark.unit
@@ -643,7 +661,23 @@ def test_remote_error_msg_names_the_server_by_its_id_without_description(
 
     load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
 
-    assert load.remote_error_msg == "La remote n'a pas réussi à se connecter à REMOTE_SRV :\nserver unreachable"
+    assert load.remote_error_msg == "The remote couldn't connect to REMOTE_SRV:\nserver unreachable"
+
+
+@pytest.mark.unit
+def test_remote_error_msg_shows_the_error_of_the_remote_translated(
+    mock_app_ctx, mock_user_ctx, remote_server, monkeypatch
+):
+    """The error keeps its English text for the logs: translated_msg() gives the one shown"""
+    msgid = N_("The remote {remote} is unreachable: {error}")
+    error = translatable_err(RemoteRequestError, msgid, remote="alice@srv:8000", error="timed out")
+    _remote_failing(monkeypatch, remote_server, error)
+    monkeypatch.setattr(i18n, "_", lambda text: f"<{text}>")
+
+    load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
+
+    expected = "<The remote alice@srv:8000 is unreachable: timed out>"
+    assert load.remote_error_msg == f"The remote couldn't connect to Remote Server:\n{expected}"
 
 
 @pytest.mark.unit
@@ -658,7 +692,9 @@ def test_load_remote_queries_never_raises(mock_app_ctx, mock_user_ctx, remote_se
     load = load_remote_queries(mock_app_ctx, mock_user_ctx, remote_server)
 
     assert load.queries == []
-    assert load.errors == ["boom"]
+    [error] = load.errors
+    assert isinstance(error, RuntimeError)
+    assert str(error) == "boom"
     assert load.remote_server is remote_server
     assert load.remote_error is None
     assert load.remote_error_msg == ""

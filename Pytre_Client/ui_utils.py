@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from tkinter import font, messagebox, ttk
 
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import _
 
 
 def ui_center(tk_window: tk.Tk | tk.Toplevel, tk_parent: tk.Tk | tk.Toplevel | None = None) -> None:
@@ -37,6 +38,13 @@ def ui_undisable_parent(tk_window: tk.Tk | tk.Toplevel, tk_parent: tk.Tk | tk.To
         tk_parent.wm_attributes("-disabled", False)
 
 
+def menu_last_entry_idx(menu: tk.Menu) -> int:
+    """Position of the entry just added to `menu`"""
+    index = menu.index("end")
+    assert index is not None  # an entry was just added
+    return index
+
+
 def textbox_ctx_menu(textbox: tk.Text, extra_items: list[tuple[str, Callable[[], None]]] | None = None) -> tk.Menu:
     """Adds a right-click menu to `textbox`: Copy, Select all, then `extra_items` as (label, command).
     Returns the menu, so a caller can still add entries to it."""
@@ -47,8 +55,8 @@ def textbox_ctx_menu(textbox: tk.Text, extra_items: list[tuple[str, Callable[[],
         menu.tk_popup(event.x_root, event.y_root)
 
     menu = tk.Menu(textbox, tearoff=0)
-    menu.add_command(label="Copier (Ctrl+C)", command=lambda: textbox.event_generate("<<Copy>>"))
-    menu.add_command(label="Tout sélectionner (Ctrl+A)", command=lambda: textbox.event_generate("<<SelectAll>>"))
+    menu.add_command(label=_("Copy (Ctrl+C)"), command=lambda: textbox.event_generate("<<Copy>>"))
+    menu.add_command(label=_("Select all (Ctrl+A)"), command=lambda: textbox.event_generate("<<SelectAll>>"))
 
     if extra_items:
         menu.add_separator()
@@ -62,9 +70,9 @@ def textbox_ctx_menu(textbox: tk.Text, extra_items: list[tuple[str, Callable[[],
 
 
 def listbox_add_sorted(listbox: tk.Listbox, new_value: str | None) -> bool:
-    """Insère new_value dans listbox en position triée.
-    Ignore les doublons (insensibles à la casse).
-    Retourne True si inséré, False si ignoré (vide ou doublon)."""
+    """Inserts `new_value` in `listbox` at its sorted position, and selects it.
+    Ignores the duplicates (case insensitive).
+    Returns True if inserted, False if ignored (empty or duplicate)."""
 
     curr_values: list[str] = listbox.get(0, tk.END)
     if not new_value or any(new_value.lower() == v.lower() for v in curr_values):
@@ -84,10 +92,10 @@ def listbox_add_sorted(listbox: tk.Listbox, new_value: str | None) -> bool:
 
 def toggle_password(w_caller: ttk.Button, w_target: ttk.Entry, hide_char: str = "\U000025cf") -> None:
     if w_target["show"] == "":
-        w_caller.config(text="Voir")
+        w_caller.config(text=_("Show"))
         w_target.config(show=hide_char)
     else:
-        w_caller.config(text="Masquer")
+        w_caller.config(text=_("Hide"))
         w_target.config(show="")
 
 

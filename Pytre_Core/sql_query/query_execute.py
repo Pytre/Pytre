@@ -11,7 +11,7 @@ from Pytre_Core.remote_http import RemoteError, RemoteRequestError, RemoteStoppe
 from Pytre_Core.remote_job import RemoteCursor
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.servers import Server
-from Pytre_Core.sql_query.converter import SqlTypeConverter
+from Pytre_Core.sql_query.converter import ResultConverter
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 from Pytre_Core.sql_query.log_utils import _STANDALONE_BROADCAST_LOGGER
@@ -20,8 +20,6 @@ from Pytre_Core.sql_query.query_drivers_client import DriverErrors, LocalCursor,
 
 Cursor = RemoteCursor | LocalCursor
 
-PRINT_DATE_FORMAT: str = "%d/%m/%Y à %H:%M:%S"  # date format for logs and output
-
 
 class QueryExecute:
     def __init__(self, app_ctx: AppContext, user_ctx: UserContext, query: Query | None = None):
@@ -29,17 +27,12 @@ class QueryExecute:
         self.user_ctx: UserContext = user_ctx
         self.query: Query | None = query
 
-        display_format = query.display_format if query else user_ctx.display_format
-        self.converter: SqlTypeConverter = SqlTypeConverter(
-            date_display=display_format.date_format,
-            decimal_separator=display_format.decimal_separator,
-        )
-
         self.config: LocalExecuteCfg | RemoteExecuteCfg | None = None
         self.server: Server | None = None
         self.remote: RemoteServer | None = None
+        self.converter: ResultConverter | None = None  # of the result, set by _load_exec_config()
 
-        self.print_date_format = PRINT_DATE_FORMAT
+        self.print_date_format: str = user_ctx.display_format.datetime_format  # dates of the messages
 
         self.queue: Queue = Queue()  # to relay message to UI
         self.stop_requested: ProcEvent = proc_get_event()  # to signal that execution must be stopped
@@ -58,6 +51,7 @@ class QueryExecute:
             self._get_server(config.server_id)
 
         self.config = config
+        self.converter = ResultConverter(config.csv_format)
 
     def _get_server(self, server_id: str) -> Server | None:
         """Gets, sets and returns a local server from its `server_id`"""
@@ -382,6 +376,8 @@ class QueryExecute:
 
     def _convert_sql_record(self, record: tuple[Any, ...] | None) -> list:
         """Converts record's values to display text"""
+
+        assert self.converter is not None  # set by _load_exec_config()
 
         charset = self.server.charset if self.server is not None else None  # a remote already returns clean encoding
         convert_func = self.converter.from_result

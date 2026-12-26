@@ -13,9 +13,10 @@ from tkinter import messagebox
 
 from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
+from Pytre_Client.ui_utils import show_msg_alone
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Core import utils
-from Pytre_Core.about import APP_NAME, CLIENT_BASENAME, AppVersion, full_version
+from Pytre_Core.about import CLIENT_BASENAME, AppVersion, full_version
 from Pytre_Core.policy import UpdatePolicy
 from Pytre_Core.updater import Release, UpdateError, Updater, UpdateStartError
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
@@ -259,7 +260,7 @@ def install_update(new_exe: Path, restart: bool):
         Updater.install(current_exe, new_exe)
     except UpdateError as e:
         log(f"Update install failed: {e}", logging.ERROR)
-        _show_error_after_exit(f"La mise à jour n'a pas pu être installée :\n{e}")
+        show_msg_alone(f"La mise à jour n'a pas pu être installée :\n{e}")
         return
 
     if restart:
@@ -267,12 +268,4 @@ def install_update(new_exe: Path, restart: bool):
             Updater.restart(current_exe)
         except OSError as e:
             log(f"Restart after update failed: {e}", logging.ERROR)
-            _show_error_after_exit(f"La mise à jour a été installée mais le redémarrage a échoué :\n{e}")
-
-
-def _show_error_after_exit(msg: str):
-    """Shows `msg` once the main window is gone, over a hidden window of its own"""
-    root = tk.Tk()
-    root.withdraw()
-    messagebox.showerror(APP_NAME, msg, parent=root)
-    root.destroy()
+            show_msg_alone(f"La mise à jour a été installée mais le redémarrage a échoué :\n{e}")

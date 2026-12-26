@@ -5,10 +5,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from tkinter import Event, messagebox, ttk
+from typing import Any
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
+from Pytre_Core import i18n
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.i18n import Language
 from Pytre_Core.settings import Settings
 from Pytre_Core.user_prefs import CsvFormat, PrefEnum, UserPrefs
 
@@ -22,6 +25,7 @@ class SetupInfos:
 class EntryType(Enum):
     TEXT = "text"
     CHECKBOX = "checkbox"
+    COMBOBOX = "combobox"
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,7 @@ class EntrySpec:
     type: EntryType = EntryType.TEXT
     cmd: Callable[[], None] | None = None
     transform: Callable[[str | Path], str] | None = None
+    choices: dict[str, str] = field(default_factory=dict)  # of a combobox: value -> label, first one is the default
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,25 @@ class EntryWidgets:
     w_entry: ttk.Widget
     w_var: tk.Variable
     transform: Callable[[str | Path], str] | None
+    choices: dict[str, str] = field(default_factory=dict)
+
+    def get_value(self) -> Any:
+        """Value of the entry: for a combobox, the value of the choice at the position selected"""
+        if self.choices:
+            assert isinstance(self.w_entry, ttk.Combobox)
+            position = max(self.w_entry.current(), 0)  # nothing selected: the first choice, the default
+            return list(self.choices.keys())[position]
+        return self.w_var.get()
+
+    def set_value(self, value: Any) -> None:
+        """Shows `value`: for a combobox, selects the choice of this value, the first one (the default) if it isn't
+        one of them"""
+        if self.choices:
+            assert isinstance(self.w_entry, ttk.Combobox)
+            values = list(self.choices.keys())
+            self.w_entry.current(values.index(value) if value in values else 0)
+            return
+        self.w_var.set(value)
 
 
 class MainSettingsWindow(tk.Toplevel):
@@ -117,11 +141,17 @@ class MainSettingsWindow(tk.Toplevel):
                 w_var = tk.BooleanVar()
                 w_entry = ttk.Checkbutton(self.entries_frame, variable=w_var, onvalue=True, offvalue=False)
                 w_entry.configure(command=spec.cmd or "")
+            elif spec.type == EntryType.COMBOBOX:
+                w_var = tk.StringVar()
+                w_entry = ttk.Combobox(self.entries_frame, textvariable=w_var, state="readonly")
+                w_entry.configure(values=list(spec.choices.values()))  # the labels
             else:
                 w_var = tk.StringVar()
                 w_entry = ttk.Entry(self.entries_frame, textvariable=w_var)
 
-            self.entries[key] = EntryWidgets(w_label=w_label, w_entry=w_entry, w_var=w_var, transform=spec.transform)
+            self.entries[key] = EntryWidgets(
+                w_label=w_label, w_entry=w_entry, w_var=w_var, transform=spec.transform, choices=spec.choices
+            )
 
             w_label.grid(row=num_row, column=0, padx=2, pady=2, sticky="nswe")
             w_entry.grid(row=num_row, column=1, columnspan=2, padx=2, pady=2, sticky="nswe")
@@ -225,9 +255,14 @@ class SettingsWindow(MainSettingsWindow):
 
 
 class UserPrefsWindow(MainSettingsWindow):
-    def __init__(self, user_prefs: UserPrefs, parent=None, on_close_callback=None):
+    def __init__(
+        self, user_prefs: UserPrefs, parent=None, on_close_callback=None, on_restart: Callable[[], None] | None = None
+    ):
+        """`on_restart` restarts the app, proposed when the language changed"""
         self.user_prefs = user_prefs
-        super().__init__(parent=parent, on_close_callback=on_close_callback)
+        self.on_restart = on_restart
+        self.language_at_open: Language = user_prefs.get(PrefEnum.LANGUAGE)
+        super().__init__(parent=parent, on_close_callback=on_close_callback)  # builds the entries: needs the above
 
     # ------------------------------------------------------------------------------------------
     # Création de l'interface
@@ -240,13 +275,26 @@ class UserPrefsWindow(MainSettingsWindow):
 
     def _get_entries_spec(self) -> dict[str, EntrySpec]:
         return {
-            PrefEnum.DATE_FORMAT.json_name: EntrySpec(text="Format date"),
-            PrefEnum.DECIMAL_SEPARATOR.json_name: EntrySpec(text="Séparateur décimal"),
+            PrefEnum.LANGUAGE.json_name: EntrySpec(
+                text="Langue", type=EntryType.COMBOBOX, choices=self._language_choices()
+            ),
+            PrefEnum.CSV_DATE_FORMAT.json_name: EntrySpec(text="CSV format date"),
+            PrefEnum.CSV_DECIMAL_SEPARATOR.json_name: EntrySpec(text="CSV séparateur décimal"),
             PrefEnum.CSV_DELIMITER.json_name: EntrySpec(text="CSV séparateur de champs"),
             PrefEnum.CSV_QUOTECHAR.json_name: EntrySpec(text="CSV identificateur de texte"),
             PrefEnum.CSV_ENCODING.json_name: EntrySpec(text="CSV format d'encodage"),
             PrefEnum.CACHE_DAYS.json_name: EntrySpec(text="Jours de cache à conserver"),
         }
+
+    @staticmethod
+    def _language_choices() -> dict[str, str]:
+        """The system's language first, then the others in alphabetical order, each written in itself"""
+        others = sorted(
+            (language for language in Language if language is not Language.SYSTEM),
+            key=lambda language: language.native_name.casefold(),
+        )
+        system = f"Système ({Language.SYSTEM.effective().native_name})"
+        return {Language.SYSTEM.value: system, **{language.value: language.native_name for language in others}}
 
     # ------------------------------------------------------------------------------------------
     # Autres traitements
@@ -261,7 +309,7 @@ class UserPrefsWindow(MainSettingsWindow):
             val = prefs_dict[key]
             if item.transform:
                 val = item.transform(val)
-            item.w_var.set(val)
+            item.set_value(val)
 
     def settings_save(self):
         delimiter = self.entries[PrefEnum.CSV_DELIMITER.json_name].w_var.get()
@@ -273,7 +321,7 @@ class UserPrefsWindow(MainSettingsWindow):
             return
 
         for json_name, item in self.entries.items():
-            val = item.w_var.get()
+            val = item.get_value()
 
             try:
                 pref_enum = PrefEnum.from_json_name(json_name)
@@ -295,7 +343,14 @@ class UserPrefsWindow(MainSettingsWindow):
                 return
 
         if self.user_prefs.save():
+            language: Language = self.user_prefs.get(PrefEnum.LANGUAGE)
+            restart = False
+            if language is not self.language_at_open and language.effective() is not i18n.active_language():
+                msg = "La langue sera appliquée au prochain démarrage.\nRedémarrer maintenant ?"
+                restart = self.on_restart is not None and messagebox.askyesno(title="Langue", message=msg, parent=self)
             self.app_exit()
+            if restart and self.on_restart is not None:
+                self.on_restart()
         else:
             msg = "Problème lors de l'enregistrement !"
             messagebox.showerror(title="Mise à jour paramètres", message=msg, parent=self)

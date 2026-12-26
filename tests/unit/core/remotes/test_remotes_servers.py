@@ -178,7 +178,7 @@ def test_get_serialized_queries_sends_server_id_and_auth_header(remote_server, m
     assert captured["url"] == "http://127.0.0.1:8000/queries"
     assert captured["params"] == {
         "server_id": "SRV1",
-        "display_format": json.dumps({"date_format": "%d/%m/%Y", "decimal_separator": ","}),
+        "display_format": json.dumps({"date_format": "%Y-%m-%d", "decimal_separator": "."}),
     }
     assert captured["headers"] == {"Authorization": f"Bearer {remote_server.address.access_token}"}
 

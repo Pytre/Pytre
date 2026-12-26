@@ -7,6 +7,7 @@ is built and no process is started.
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from queue import Queue
 from typing import Any, cast
@@ -16,10 +17,12 @@ import pytest
 
 import Pytre_Client.app_execution as app_execution_module
 from Pytre_Client.app_execution import PROCESS_WAIT_TRIES, TIMER_TAG, QueryExecution
-from Pytre_Core import utils
+from Pytre_Core import i18n, utils
 from Pytre_Core.context import AppMode
+from Pytre_Core.i18n import Language
 from Pytre_Core.remote_http import RemoteAuthError, RemoteRequestError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
+from Pytre_Core.user_prefs import DisplayFormat
 
 pytestmark = pytest.mark.unit
 
@@ -29,7 +32,8 @@ EXTRACTED = Path("C:/Users/u/AppData/Local/Pytre/cache/Q1.csv")
 class _FakeRunner:
     """Stands for ExecutionRunner: a process ready at once by default, the tasks it got recorded"""
 
-    def __init__(self, app_mode: AppMode) -> None:
+    def __init__(self, app_mode: AppMode, language: Language) -> None:
+        self.language = language
         self.process_ready = True
         self.creating_process = False
         self.queue_result: Queue = Queue()
@@ -150,7 +154,7 @@ def env(monkeypatch) -> _Env:
         parent=cast(Any, parent),
         app_mode=AppMode.CLIENT,
         output=output,
-        user_prefs=Mock(),
+        user_prefs=Mock(display_format=DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")),
         lock_ui=lock_ui,
         unlock_ui=unlock_ui,
         central_logs=lambda: central_logs,
@@ -304,6 +308,33 @@ def test_a_stop_asked_kills_the_task_and_tells_it_on_its_own_line(env, before):
     assert env.output.text.endswith(" - Requête interrompue")
     assert not env.execution.is_running
     env.dialogs.messagebox.showwarning.assert_called_once()
+
+
+def test_a_stop_is_dated_in_the_display_format(env):
+    env.execution.start("SRV1", env.query)
+
+    env.execution.request_stop()
+    env.check()
+
+    stamp = env.output.text.removesuffix(" - Requête interrompue").strip()
+    assert datetime.strptime(stamp, "%d/%m/%Y %H:%M:%S")
+
+
+def test_the_execution_process_gets_the_active_language(env, monkeypatch):
+    """A process started by spawn begins in English: it's told the language of the interface"""
+    monkeypatch.setattr(i18n, "_active", Language.FR)
+
+    execution = QueryExecution(
+        parent=cast(Any, env.parent),
+        app_mode=AppMode.CLIENT,
+        output=env.output,
+        user_prefs=Mock(),
+        lock_ui=Mock(),
+        unlock_ui=Mock(),
+        central_logs=lambda: None,
+    )
+
+    assert cast(_FakeRunner, execution._runner).language is Language.FR
 
 
 def test_closing_the_app_during_an_execution_lets_it_stop_cleanly(env):

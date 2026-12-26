@@ -396,6 +396,48 @@ def test_sql_param_test_ctrl_pattern_empty(display_format, mock_user):
     assert param.test_ctrl_pattern("") is True
 
 
+@pytest.mark.unit
+def test_sql_param_decimal_default_is_shown_in_the_display_format(mock_user):
+    """Written with a point in the query file, as SQL wants it"""
+    french = DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")
+
+    param = SqlParam(french, mock_user, "@amount as decimal(18,2) = 12.5 -- Amount")
+
+    assert param.display_value == "12,5"
+    assert param.value_cmd == "12.5"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("typed", ["1.5", "1,5"])
+def test_sql_param_decimal_typed_is_shown_back_in_the_display_format(mock_user, typed):
+    """Like a date: whatever the separator typed, the value is shown back with the one of the interface"""
+    french = DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")
+    param = SqlParam(french, mock_user, "@amount as decimal(18,2) = 12.5 -- Amount")
+
+    param.display_value = typed
+    param.update_value_cmd()
+
+    assert param.value_cmd == "1.5"
+    assert param.display_value == "1,5"
+
+
+@pytest.mark.unit
+def test_sql_param_empty_optional_decimal_is_zero(display_format, mock_user):
+    param = SqlParam(display_format, mock_user, "@amount as decimal(18,2) = '' -- Amount|optional")
+
+    assert param.display_value == "0"
+    assert param.value_cmd == "0"
+
+
+@pytest.mark.unit
+def test_sql_param_decimal_beyond_its_declared_size_is_refused(display_format, mock_user):
+    param = SqlParam(display_format, mock_user, "@amount as decimal(18,2) = 12.5 -- Amount")
+
+    param.display_value = "1.555"
+    with pytest.raises(ValueError, match="trop de décimales"):
+        param.update_value_cmd()
+
+
 # ================================================================================
 # SqlParam Dynamic Functions Tests
 # ================================================================================
@@ -479,8 +521,8 @@ def test_sql_param_month_end_with_offset(display_format, mock_user):
     param_text = "@month_end as date = ''  -- Month End|month_end(0, 0)"
     param = SqlParam(display_format, mock_user, param_text)
 
-    # Should be end of current month in DD/MM/YYYY format
-    assert re.match(r"\d{2}/\d{2}/\d{4}", param.display_value)
+    # Should be end of current month in the display format, YYYY-MM-DD by default
+    assert re.match(r"\d{4}-\d{2}-\d{2}", param.display_value)
     # Should have a valid date
     assert len(param.display_value) == 10
 

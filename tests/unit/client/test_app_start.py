@@ -3,16 +3,20 @@ Tests for Pytre_Client/app.py app_start() and Pytre_Client/app_updater.py instal
 replaced by mocks, so these tests never start a UI nor touch a real executable
 """
 
+import sys
 from pathlib import Path
+from tkinter import messagebox
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-from Pytre_Client.app import app_start
+from Pytre_Client.app import App, app_start, start_new_instance  # the real ones, before the fixtures patch them
 from Pytre_Client.app_updater import install_update
+from Pytre_Core import i18n
 from Pytre_Core.about import AppVersion
 from Pytre_Core.app_folders import UserFolderError
 from Pytre_Core.context import AppMode
+from Pytre_Core.i18n import Language
 from Pytre_Core.updater import UpdateError
 
 CURRENT_EXE = Path("C:/Apps/Pytre.exe")
@@ -44,7 +48,23 @@ def app_without_pending_update():
     with patch("Pytre_Client.app.App") as mock_app:
         mock_app.return_value.app_updater.pending = None
         mock_app.return_value.app_updater.restart_after = False
+        mock_app.return_value.restart_after_exit = False
         yield mock_app
+
+
+@pytest.fixture(autouse=True)
+def mock_start_new_instance():
+    """Never let app_start() start the real client again - a bare Mock attribute of an App patched by a test would
+    ask for a restart"""
+    with patch("Pytre_Client.app.start_new_instance") as start:
+        yield start
+
+
+@pytest.fixture(autouse=True)
+def restore_active_language(monkeypatch):
+    """app_start() activates a language: each test gets back the one it started with"""
+    monkeypatch.setattr(i18n, "_translator", i18n._translator)
+    monkeypatch.setattr(i18n, "_active", i18n._active)
 
 
 @pytest.mark.unit
@@ -94,11 +114,12 @@ def test_app_start_in_hybrid_mode_without_secret_key_shows_a_message_instead_of_
         patch("Pytre_Client.app.App") as MockApp,
         patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.HYBRID),
         patch("Pytre_Client.app.secret_key_available", return_value=False),
-        patch("Pytre_Client.app.show_hybrid_unavailable") as mock_show,
+        patch("Pytre_Client.app.show_msg_alone") as mock_show,
     ):
         app_start(mode)
 
-    mock_show.assert_called_once_with()
+    mock_show.assert_called_once()
+    assert "mode hybride" in mock_show.call_args.args[0]
     MockApp.assert_not_called()
 
 
@@ -108,7 +129,7 @@ def test_app_start_in_client_mode_does_not_need_the_secret_key():
         patch("Pytre_Client.app.App") as MockApp,
         patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT),
         patch("Pytre_Client.app.secret_key_available", return_value=False),
-        patch("Pytre_Client.app.show_hybrid_unavailable") as mock_show,
+        patch("Pytre_Client.app.show_msg_alone") as mock_show,
     ):
         app_start()
 
@@ -228,16 +249,12 @@ def test_install_update_swaps_and_restarts(mock_updater):
 def test_install_update_failure_shows_an_error_and_does_not_restart(mock_updater):
     mock_updater.install.side_effect = UpdateError("Pytre.exe is locked")
 
-    with (
-        patch("Pytre_Client.app_updater.tk.Tk") as mock_tk,
-        patch("Pytre_Client.app_updater.messagebox.showerror") as mock_showerror,
-    ):
+    with patch("Pytre_Client.app_updater.show_msg_alone") as mock_show:
         install_update(NEW_EXE, restart=True)
 
     mock_updater.restart.assert_not_called()
-    mock_showerror.assert_called_once()
-    assert "Pytre.exe is locked" in mock_showerror.call_args.args[1]
-    mock_tk.return_value.destroy.assert_called_once()
+    mock_show.assert_called_once()
+    assert "Pytre.exe is locked" in mock_show.call_args.args[0]
 
 
 @pytest.mark.unit
@@ -245,16 +262,12 @@ def test_install_update_failing_to_restart_shows_an_error(mock_updater):
     """The new version is installed: only its start failed, such as when Windows refuses it"""
     mock_updater.restart.side_effect = PermissionError("Access is denied")
 
-    with (
-        patch("Pytre_Client.app_updater.tk.Tk") as mock_tk,
-        patch("Pytre_Client.app_updater.messagebox.showerror") as mock_showerror,
-    ):
+    with patch("Pytre_Client.app_updater.show_msg_alone") as mock_show:
         install_update(NEW_EXE, restart=True)  # must not raise
 
     mock_updater.install.assert_called_once_with(CURRENT_EXE, NEW_EXE)
-    mock_showerror.assert_called_once()
-    assert "Access is denied" in mock_showerror.call_args.args[1]
-    mock_tk.return_value.destroy.assert_called_once()
+    mock_show.assert_called_once()
+    assert "Access is denied" in mock_show.call_args.args[0]
 
 
 @pytest.mark.unit
@@ -279,10 +292,159 @@ def test_app_start_warns_and_starts_anyway_when_user_folders_cant_be_prepared(
     mock_prepare_user_folders.side_effect = error
 
     with (
-        patch("Pytre_Client.app.show_user_folder_warning") as show_warning,
+        patch("Pytre_Client.app.show_msg_alone") as show_message,
         patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT),
     ):
         app_start()
 
-    show_warning.assert_called_once_with(error)
+    show_message.assert_called_once()
+    msg, show = show_message.call_args.args
+    assert str(error) in msg
+    assert show is messagebox.showwarning  # a warning: the client starts anyway
     app_without_pending_update.assert_called_once_with(AppMode.CLIENT)
+
+
+# ================================================================================
+# app_start - language
+# ================================================================================
+
+
+@pytest.mark.unit
+def test_app_start_activates_the_system_language_then_the_saved_one_before_opening_the_app(
+    mock_prepare_user_folders, app_without_pending_update
+):
+    """The system's one for a message about the user's folders, read before them; the saved one once they're
+    ready, before the app loads its preferences, so they take the defaults of this language"""
+    calls = Mock()
+    calls.attach_mock(mock_prepare_user_folders, "prepare_user_folders")
+    calls.attach_mock(app_without_pending_update, "app")
+
+    with (
+        patch("Pytre_Core.i18n.activate_language", calls.activate_language),
+        patch("Pytre_Client.app.UserPrefs.get_language_from_file", return_value=Language.FR),
+        patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT),
+    ):
+        app_start()
+
+    called = [(name, args) for name, args, _kwargs in calls.mock_calls if "." not in name]
+    assert called[:4] == [
+        ("activate_language", (Language.SYSTEM,)),
+        ("prepare_user_folders", ()),
+        ("activate_language", (Language.FR,)),
+        ("app", (AppMode.CLIENT,)),
+    ]
+
+
+# ================================================================================
+# app_start - restart
+# ================================================================================
+
+
+@pytest.mark.unit
+def test_app_start_starts_the_client_again_once_asked_by_the_app(app_without_pending_update, mock_start_new_instance):
+    app_without_pending_update.return_value.restart_after_exit = True
+
+    with patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT):
+        app_start()
+
+    mock_start_new_instance.assert_called_once_with()
+
+
+@pytest.mark.unit
+def test_app_start_without_a_restart_asked_starts_nothing(mock_start_new_instance):
+    with patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT):
+        app_start()
+
+    mock_start_new_instance.assert_not_called()
+
+
+@pytest.mark.unit
+def test_app_start_restart_with_a_pending_update_starts_the_new_version(
+    mock_updater, app_without_pending_update, mock_start_new_instance
+):
+    """The update installed restarts the client itself: not a second start of the former version"""
+    mock_updater.is_updatable.return_value = True
+    app_without_pending_update.return_value.app_updater.pending = NEW_EXE
+    app_without_pending_update.return_value.restart_after_exit = True
+
+    with (
+        patch("Pytre_Client.app.install_update") as mock_install,
+        patch("Pytre_Client.app.detect_client_mode", return_value=AppMode.CLIENT),
+    ):
+        app_start()
+
+    mock_install.assert_called_once_with(NEW_EXE, True)
+    mock_start_new_instance.assert_not_called()
+
+
+# ================================================================================
+# start_new_instance
+# ================================================================================
+
+
+@pytest.mark.unit
+def test_start_new_instance_of_a_build_starts_its_executable(mock_updater, monkeypatch):
+    monkeypatch.setattr("sys.frozen", True, raising=False)
+
+    with patch("Pytre_Client.app.subprocess.Popen") as mock_popen:
+        start_new_instance()
+
+    mock_updater.restart.assert_called_once_with(CURRENT_EXE)
+    mock_popen.assert_not_called()
+
+
+@pytest.mark.unit
+def test_start_new_instance_from_the_sources_runs_the_package(mock_updater, monkeypatch):
+    monkeypatch.delattr("sys.frozen", raising=False)
+
+    with patch("Pytre_Client.app.subprocess.Popen") as mock_popen:
+        start_new_instance()
+
+    mock_popen.assert_called_once()
+    assert mock_popen.call_args.args[0] == [sys.executable, "-m", "Pytre_Client"]
+    mock_updater.restart.assert_not_called()
+
+
+@pytest.mark.unit
+def test_start_new_instance_failing_tells_it(monkeypatch):
+    """Once the window is gone: the user starts the client again"""
+    monkeypatch.delattr("sys.frozen", raising=False)
+
+    with (
+        patch("Pytre_Client.app.subprocess.Popen", side_effect=OSError("Access is denied")),
+        patch("Pytre_Client.app.show_msg_alone") as mock_show,
+    ):
+        start_new_instance()  # must not raise
+
+    mock_show.assert_called_once()
+    assert "Access is denied" in mock_show.call_args.args[0]
+
+
+# ================================================================================
+# App.restart
+# ================================================================================
+
+
+@pytest.mark.unit
+def test_app_restart_ends_the_app_to_start_it_again():
+    app = Mock(restart_after_exit=False)
+    app.query_exec.is_running = False
+
+    App.restart(app)
+
+    assert app.restart_after_exit is True
+    app.app_exit.assert_called_once_with()
+
+
+@pytest.mark.unit
+def test_app_restart_during_an_execution_only_tells_the_language_applies_at_the_next_start():
+    """A restart would stop the execution running"""
+    app = Mock(restart_after_exit=False)
+    app.query_exec.is_running = True
+
+    with patch("Pytre_Client.app.messagebox.showinfo") as mock_info:
+        App.restart(app)
+
+    mock_info.assert_called_once()
+    assert app.restart_after_exit is False
+    app.app_exit.assert_not_called()

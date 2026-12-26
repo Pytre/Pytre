@@ -4,7 +4,7 @@ from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 
-from Pytre_Core.sql_query.converter import SqlTypeConverter
+from Pytre_Core.sql_query.converter import DATE_CMD_FORMAT, DECIMAL_TYPES, ParamConverter
 from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import User
 
@@ -23,10 +23,7 @@ class SqlParam:
     def __init__(self, display_format: DisplayFormat, user: User, sql_declare: str):
         self.sql_declare = sql_declare
 
-        self.converter = SqlTypeConverter(
-            date_display=display_format.date_format,
-            decimal_separator=display_format.decimal_separator,
-        )  # object to convert string to value or value to string
+        self.converter = ParamConverter(display_format)  # object to convert string to value or value to string
 
         self.user: User = user
 
@@ -175,7 +172,7 @@ class SqlParam:
                 + relativedelta(days=-1 + days_offset)
             )
 
-            return datetime.strftime(my_date, self.converter.date_cmd_format)
+            return datetime.strftime(my_date, DATE_CMD_FORMAT)
 
         def month_end(month_offset: int = 0, days_offset: int = 0) -> str:
             month_offset = int(month_offset)
@@ -184,7 +181,7 @@ class SqlParam:
             my_date = datetime(datetime.today().year, datetime.today().month, 1)
             my_date += relativedelta(months=month_offset + 1) + relativedelta(days=-1 + days_offset)
 
-            return datetime.strftime(my_date, self.converter.date_cmd_format)
+            return datetime.strftime(my_date, DATE_CMD_FORMAT)
 
         def today(days_offset: int = 0) -> str:
             days_offset = int(days_offset)
@@ -192,7 +189,7 @@ class SqlParam:
             my_date = datetime.today()
             my_date += relativedelta(days=days_offset)
 
-            return datetime.strftime(my_date, self.converter.date_cmd_format)
+            return datetime.strftime(my_date, DATE_CMD_FORMAT)
 
         return {"user_info": user_info, "fiscal_year": fiscal_year, "month_end": month_end, "today": today}
 
@@ -228,8 +225,8 @@ class SqlParam:
         self.value_cmd = self.convert_display_value_to_cmd(self.display_value)  # ValueError if validation fails
         self.ctrl_pattern_is_ok = self.test_ctrl_pattern(self.display_value)  # ValueError if ctrl_pattern invalid
 
-        # update display_value for date to default format
-        if self.type_name in ("date", "datetime") and self.display_value != "":
+        # update display_value for date and decimal to the format of the interface
+        if self.type_name in ("date", "datetime", *DECIMAL_TYPES) and self.display_value != "":
             self.display_value = self.converter.to_display(self.type_name, self.value_cmd)
 
         self.value_is_ok = True

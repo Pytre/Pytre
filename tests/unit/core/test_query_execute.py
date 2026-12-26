@@ -4,7 +4,8 @@ Tests for Pytre/sql_query/query_execute.py
 
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -19,6 +20,7 @@ from Pytre_Core.remote_http import (
     RemoteStopped,
 )
 from Pytre_Core.remote_job import RemoteCursor
+from Pytre_Core.sql_query.converter import ResultConverter
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.query_drivers_client import ServerConnectionError
 from Pytre_Core.sql_query.query_execute import QueryExecute
@@ -207,6 +209,7 @@ def test_load_exec_config_local_sets_server_and_config(qe, base_config):
     assert qe.config is base_config
     assert qe.server is not None
     assert qe.remote is None
+    assert qe.converter is not None and qe.converter.csv_format is base_config.csv_format
 
 
 @pytest.mark.unit
@@ -228,6 +231,7 @@ def test_load_exec_config_remote_sets_remote_and_skips_local_lookup(qe, mock_que
     assert qe.remote is fake_remote
     assert qe.server is None
     assert qe.config is remote_config
+    assert qe.converter is not None and qe.converter.csv_format is remote_config.csv_format
 
 
 # ================================================================================
@@ -475,6 +479,7 @@ def test_extract_to_list_stops_if_requested(exec_app_ctx, exec_user_ctx, mock_cu
     qe = QueryExecute(exec_app_ctx, exec_user_ctx)
     mock_cursor.__iter__ = Mock(return_value=iter([("a", 1), ("b", 2)]))
     qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
+    qe.converter = ResultConverter(CsvFormat())
     qe.stop_requested.set()
 
     rows_count, buffer = qe._extract_to_list(mock_cursor)
@@ -500,6 +505,7 @@ def test_extract_to_list_counts_the_rows_but_not_the_header(
     mock_cursor.__iter__ = Mock(return_value=iter(records))
     mock_cursor.description = description
     qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
+    qe.converter = ResultConverter(CsvFormat())
 
     rows_count, buffer = qe._extract_to_list(mock_cursor)
 
@@ -525,6 +531,7 @@ def test_extract_to_file_uses_csv_format_from_config(exec_app_ctx, exec_user_ctx
     extract_file = tmp_path / "out.csv"
     csv_format = CsvFormat(delimiter="|", quotechar="'", encoding="latin-1")
     qe.config = replace(base_config, extract_file=extract_file, csv_format=csv_format)
+    qe.converter = ResultConverter(csv_format)
     mock_cursor.__iter__ = Mock(return_value=iter([("é|x", 1)]))
 
     rows_count, _path = qe._extract_to_file(mock_cursor)
@@ -535,16 +542,18 @@ def test_extract_to_file_uses_csv_format_from_config(exec_app_ctx, exec_user_ctx
 
 @pytest.mark.unit
 def test_extract_to_file_uses_default_csv_format(exec_app_ctx, exec_user_ctx, base_config, mock_cursor, tmp_path):
+    """The defaults of CsvFormat, those of English: comma delimiter, utf-8 with BOM"""
     qe = QueryExecute(exec_app_ctx, exec_user_ctx)
     qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
     extract_file = tmp_path / "out.csv"
     qe.config = replace(base_config, extract_file=extract_file)
-    mock_cursor.__iter__ = Mock(return_value=iter([("a;b", "é")]))
+    qe.converter = ResultConverter(qe.config.csv_format)
+    mock_cursor.__iter__ = Mock(return_value=iter([("a,b", "é")]))
 
     rows_count, _path = qe._extract_to_file(mock_cursor)
 
     assert rows_count == 1
-    assert extract_file.read_bytes().decode("utf-8-sig") == 'col1;col2\r\n"a;b";é\r\n'
+    assert extract_file.read_bytes().decode("utf-8-sig") == 'col1,col2\r\n"a,b",é\r\n'
 
 
 @pytest.mark.unit
@@ -553,6 +562,7 @@ def test_extract_to_file_removes_empty_file(exec_app_ctx, exec_user_ctx, base_co
     qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
     extract_file = tmp_path / "out.csv"
     qe.config = replace(base_config, extract_file=extract_file)
+    qe.converter = ResultConverter(qe.config.csv_format)
     mock_cursor.__iter__ = Mock(return_value=iter([]))
 
     rows_count, _path = qe._extract_to_file(mock_cursor)
@@ -567,6 +577,7 @@ def test_extract_to_file_stops_if_requested(exec_app_ctx, exec_user_ctx, base_co
     qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
     extract_file = tmp_path / "out.csv"
     qe.config = replace(base_config, extract_file=extract_file)
+    qe.converter = ResultConverter(qe.config.csv_format)
     mock_cursor.__iter__ = Mock(return_value=iter([("a", 1), ("b", 2)]))
     qe.stop_requested.set()
 
@@ -580,6 +591,7 @@ def test_extract_to_file_stops_if_requested(exec_app_ctx, exec_user_ctx, base_co
 def test_sql_record_to_text_converts_values(exec_app_ctx, exec_user_ctx):
     qe = QueryExecute(exec_app_ctx, exec_user_ctx)
     qe.server = exec_app_ctx.servers.servers_dict["SRV1"]
+    qe.converter = ResultConverter(CsvFormat())
 
     result = qe._convert_sql_record((1, "hello", None))
 
@@ -593,6 +605,7 @@ def test_sql_record_to_text_without_server_skips_charset_fixup(exec_app_ctx, exe
     practice), so the pymssql/psycopg2 charset fixup must be skipped rather than raising -
     the server already fixed the text up, so there is nothing to do for a remote record."""
     qe = QueryExecute(exec_app_ctx, exec_user_ctx)
+    qe.converter = ResultConverter(CsvFormat())
 
     result = qe._convert_sql_record((1, "hello", None))
 
@@ -605,10 +618,37 @@ def test_sql_record_to_text_handles_decode_error(exec_app_ctx, exec_user_ctx):
     server = Mock()
     server.charset = "ascii"  # too narrow, forces encode/decode fallback
     qe.server = server
+    qe.converter = ResultConverter(CsvFormat())
 
     result = qe._convert_sql_record(("café",))
 
     assert result == ["café"]
+
+
+@pytest.mark.unit
+def test_result_is_written_in_the_csv_format_of_the_loaded_config(qe, mock_query, base_config, mock_cursor):
+    """The csv format of the execution, not the display format the parameters were typed in"""
+    mock_query.display_format = DisplayFormat(date_format="%Y-%m-%d", decimal_separator=".")
+    csv_format = CsvFormat(delimiter=";", date_format="%d/%m/%Y", decimal_separator=",")
+    mock_query.get_exec_config.return_value = replace(base_config, extract_file=Path(), csv_format=csv_format)
+    mock_cursor.__iter__ = Mock(return_value=iter([(Decimal("1.5"), date(2025, 12, 25), True)]))
+
+    qe._load_exec_config("SRV1", False)  # no file: rows as a list
+    rows_count, buffer = qe._extract_records(mock_cursor, datetime.now())
+
+    assert rows_count == 1
+    assert isinstance(buffer, list)
+    assert buffer[1] == ["1,5", "25/12/2025", "1"]
+
+
+@pytest.mark.unit
+def test_message_dates_use_the_display_format(exec_app_ctx, exec_user_ctx):
+    exec_user_ctx.display_format = DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")
+
+    qe = QueryExecute(exec_app_ctx, exec_user_ctx)
+
+    assert qe.print_date_format == "%d/%m/%Y %H:%M:%S"
+    assert datetime.strptime(qe._time_log(), "%d/%m/%Y %H:%M:%S")
 
 
 # ================================================================================

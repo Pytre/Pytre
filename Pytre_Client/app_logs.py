@@ -9,10 +9,7 @@ from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
 from Pytre_Client.save_as import save_as
 from Pytre_Core import logs_user, utils
 from Pytre_Core.about import APP_NAME
-from Pytre_Core.user_prefs import UserPrefs
-
-DATE_FORMAT = "%d/%m/%Y"
-TIME_FORMAT = "%H:%M:%S"
+from Pytre_Core.user_prefs import TIME_FORMAT, UserPrefs
 
 
 class LogsWindow(tk.Toplevel):
@@ -239,6 +236,8 @@ class LogsWindow(tk.Toplevel):
         self.tree.delete(*self.tree.get_children())
         self.set_cols_to_display()
 
+        date_format = self.user_prefs.display_format.date_format
+
         cols_to_update: dict = self.get_cols_to_update()
         rows_to_insert = (
             self.user_logs.get_stats() if self.stats_mode else self.user_logs.get_last_records(self.query_name)
@@ -259,7 +258,7 @@ class LogsWindow(tk.Toplevel):
 
                 # Formatage des valeurs
                 if col in ("date", "last_date"):
-                    value = datetime.strftime(value, DATE_FORMAT) if isinstance(value, datetime) else ""
+                    value = datetime.strftime(value, date_format) if isinstance(value, datetime) else ""
                 elif col in ("time", "last_time"):
                     value = datetime.strftime(value, TIME_FORMAT) if isinstance(value, datetime) else ""
                 elif col in ("duration", "min_run", "max_run"):
@@ -310,6 +309,7 @@ class LogsWindow(tk.Toplevel):
     def show_query_stats(self):
         stats_lst: list
         stats_txt: str = ""
+        date_format = self.user_prefs.display_format.date_format
 
         item = self.tree.selection()
         query = self.tree.item(item[0])["values"][self.col_idx("query")] if item else self.query_name
@@ -321,7 +321,7 @@ class LogsWindow(tk.Toplevel):
             stats_txt += f"\nDurée mini : {self.duration_format(stats.min_run)}"
             stats_txt += f"\nDurée maxi : {self.duration_format(stats.max_run)}"
             if isinstance(stats.last_run, datetime):
-                stats_txt += f"\nDernière execution : le {datetime.strftime(stats.last_run, DATE_FORMAT)}"
+                stats_txt += f"\nDernière execution : le {datetime.strftime(stats.last_run, date_format)}"
                 stats_txt += f" à {datetime.strftime(stats.last_run, TIME_FORMAT)}"
 
         self.textbox["state"] = "normal"

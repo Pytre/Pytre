@@ -1,7 +1,9 @@
 import sys
 import tkinter as tk
 from collections.abc import Callable, Sequence
-from tkinter import font, ttk
+from tkinter import font, messagebox, ttk
+
+from Pytre_Core.about import APP_NAME
 
 
 def ui_center(tk_window: tk.Tk | tk.Toplevel, tk_parent: tk.Tk | tk.Toplevel | None = None) -> None:
@@ -136,3 +138,11 @@ def tree_autosize(
 
         max_width = max(max_width, min_size)
         tree.column(col, width=max_width)
+
+
+def show_msg_alone(msg: str, show: Callable[..., str] = messagebox.showerror) -> None:
+    """Shows `msg` over a hidden window of its own: before the main window exists or once it's gone"""
+    root = tk.Tk()
+    root.withdraw()
+    show(APP_NAME, msg, parent=root)
+    root.destroy()

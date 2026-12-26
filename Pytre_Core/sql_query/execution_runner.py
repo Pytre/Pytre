@@ -5,7 +5,9 @@ from multiprocessing.synchronize import Event as ProcEvent
 from queue import Empty as QueueIsEmpty
 from threading import Lock, Thread
 
+from Pytre_Core import i18n
 from Pytre_Core.context import AppContext, AppMode, UserContext
+from Pytre_Core.i18n import Language
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg, ExecTaskMsg
 from Pytre_Core.sql_query.log_utils import log as _log, set_log_queue
 from Pytre_Core.sql_query.query import Query
@@ -20,6 +22,7 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 class ProcessConfig:
     """What the execution process shares with the interface, see ExecutionRunner"""
 
+    language: Language  # of the interface: a new process starts in English otherwise
     queue_task: Queue
     queue_result: Queue
     stop_requested: ProcEvent
@@ -33,7 +36,7 @@ class ExecutionRunner:
     (output, logs, result). `stop_requested` asks the task running to stop, `cannot_stop` tells it can't stop
     cleanly, e.g. a local query running on its SQL server."""
 
-    def __init__(self, app_mode: AppMode):
+    def __init__(self, app_mode: AppMode, language: Language):
         self.process: Process | None = None
         self.queue_task: Queue = Queue()
         self.queue_result: Queue = Queue()
@@ -47,6 +50,7 @@ class ExecutionRunner:
         self.task_killed: bool = False
 
         self.app_mode: AppMode = app_mode
+        self.language: Language = language
 
         self.create_process()
 
@@ -56,6 +60,7 @@ class ExecutionRunner:
 
         def create():
             config = ProcessConfig(
+                language=self.language,
                 queue_task=self.queue_task,
                 queue_result=self.queue_result,
                 stop_requested=self.stop_requested,
@@ -184,6 +189,7 @@ class ExecutionProcess:
 
     def __init__(self, config: ProcessConfig, app_mode: AppMode):
         set_log_queue(config.queue_result)
+        i18n.activate_language(config.language)  # before the contexts: the user's preferences take its defaults
         self.queue_task: Queue = config.queue_task
         self.queue_result: Queue = config.queue_result
         self.stop_requested: ProcEvent = config.stop_requested

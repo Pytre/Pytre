@@ -182,10 +182,10 @@ def test_query_deserialize_uses_serialized_display_format(mock_app_ctx, mock_use
     query1.set_display_values({"@param3": "03/10/2025"})  # 10 March in %m/%d/%Y
     data = query1.serialize()
 
-    mock_user_ctx.display_format = DisplayFormat()  # %d/%m/%Y would read 3 October
+    mock_user_ctx.display_format = DisplayFormat(date_format="%d/%m/%Y")  # would read 3 October
     query2 = Query.deserialize(mock_app_ctx, mock_user_ctx, data)
 
-    assert data["display_format"] == {"date_format": "%m/%d/%Y", "decimal_separator": ","}
+    assert data["display_format"] == {"date_format": "%m/%d/%Y", "decimal_separator": "."}
     assert query2.display_format == DisplayFormat(date_format="%m/%d/%Y")
     assert query2.parameters.params["@param3"].value_cmd == "2025-03-10"
 

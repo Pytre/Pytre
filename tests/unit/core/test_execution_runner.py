@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from Pytre_Core.context import AppMode
+from Pytre_Core.i18n import Language
 from Pytre_Core.sql_query.execution_msg import ExecTaskMsg
 from Pytre_Core.sql_query.execution_runner import ExecutionRunner, ProcessConfig
 
@@ -31,12 +32,14 @@ def test_process_config_creation():
     cannot_stop = proc_get_event()
 
     config = ProcessConfig(
+        language=Language.FR,
         queue_task=queue_task,
         queue_result=queue_result,
         stop_requested=stop_requested,
         cannot_stop=cannot_stop,
     )
 
+    assert config.language is Language.FR
     assert config.queue_task == queue_task
     assert config.queue_result == queue_result
     assert config.stop_requested == stop_requested
@@ -47,6 +50,7 @@ def test_process_config_creation():
 def test_process_config_frozen():
     """ProcessConfig should be immutable (frozen)"""
     config = ProcessConfig(
+        language=Language.EN,
         queue_task=Queue(),
         queue_result=Queue(),
         stop_requested=proc_get_event(),
@@ -107,7 +111,7 @@ def fake_process_factory():
 def test_execution_runner_initialization(fake_process_factory):
     """ExecutionRunner should initialize with queues and events, and become ready"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
 
         assert runner.queue_task is not None
         assert runner.queue_result is not None
@@ -131,7 +135,7 @@ def test_execution_runner_stays_not_ready_if_child_signals_failure():
         return mock_proc
 
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.creating_process is False)
 
     assert runner.process_ready is False
@@ -141,7 +145,7 @@ def test_execution_runner_stays_not_ready_if_child_signals_failure():
 def test_execution_runner_create_process(fake_process_factory):
     """ExecutionRunner should create process in background"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
 
         # Should have process
         _wait_until(lambda: runner.process is not None)
@@ -158,11 +162,29 @@ def test_execution_runner_passes_app_mode_to_process(fake_process_factory, app_m
         return fake_process_factory(target=target, args=args, daemon=daemon)
 
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=factory):
-        runner = ExecutionRunner(app_mode)
+        runner = ExecutionRunner(app_mode, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
     assert captured_args[0] == (captured_args[0][0], app_mode)
     assert runner.app_mode is app_mode
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("language", [Language.EN, Language.FR])
+def test_execution_runner_passes_the_language_to_process(fake_process_factory, language):
+    """A process started by spawn begins in English: it gets the active language of the interface"""
+    captured_args = []
+
+    def factory(target=None, args: tuple = (), daemon=None):
+        captured_args.append(args)
+        return fake_process_factory(target=target, args=args, daemon=daemon)
+
+    with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=factory):
+        runner = ExecutionRunner(AppMode.CLIENT, language)
+        _wait_until(lambda: runner.process_ready is True)
+
+    assert captured_args[0][0].language is language
+    assert runner.language is language
 
 
 # ================================================================================
@@ -174,7 +196,7 @@ def test_execution_runner_passes_app_mode_to_process(fake_process_factory, app_m
 def test_execution_runner_kill_and_restart(fake_process_factory):
     """ExecutionRunner should terminate the process and recreate it"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         old_process = cast(Mock, runner.process)
@@ -194,7 +216,7 @@ def test_execution_runner_shutdown_asks_the_task_to_stop_cleanly(fake_process_fa
     """As the app closes: a task running gets the time to stop, e.g. to tell a remote server it stopped, and no
     other process is created"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         process = cast(Mock, runner.process)
@@ -214,7 +236,7 @@ def test_execution_runner_shutdown_asks_the_task_to_stop_cleanly(fake_process_fa
 @pytest.mark.unit
 def test_execution_runner_shutdown_terminates_a_process_that_does_not_stop(fake_process_factory):
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         process = cast(Mock, runner.process)
@@ -232,7 +254,7 @@ def test_execution_runner_shutdown_terminates_a_process_that_does_not_stop(fake_
 def test_execution_runner_shutdown_terminates_at_once_a_task_that_cannot_stop_cleanly(fake_process_factory):
     """E.g. a local query running on its SQL server: nothing is asked, nothing is waited for"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         process = cast(Mock, runner.process)
@@ -251,7 +273,7 @@ def test_execution_runner_shutdown_terminates_at_once_a_task_that_cannot_stop_cl
 def test_execution_runner_kill_and_restart_falls_back_to_kill(fake_process_factory):
     """kill_and_restart should escalate to kill() if terminate() didn't stop the process"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         old_process = cast(Mock, runner.process)
@@ -269,7 +291,7 @@ def test_execution_runner_kill_and_restart_falls_back_to_kill(fake_process_facto
 def test_execution_runner_kill_and_restart_without_process(fake_process_factory):
     """kill_and_restart should log a warning and still recreate the process if none existed"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         runner.process = None
@@ -288,7 +310,7 @@ def test_execution_runner_kill_and_restart_without_process(fake_process_factory)
 def test_input_task_raises_if_creating_process(fake_process_factory):
     """input_task should raise if a process is currently being created"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         runner.creating_process = True
@@ -301,7 +323,7 @@ def test_input_task_raises_if_creating_process(fake_process_factory):
 def test_input_task_raises_if_not_ready(fake_process_factory):
     """input_task should raise if the process isn't ready yet"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.creating_process is False)
         runner.process_ready = False
 
@@ -313,7 +335,7 @@ def test_input_task_raises_if_not_ready(fake_process_factory):
 def test_input_task_recreates_process_if_dead(fake_process_factory):
     """input_task should recreate the process and raise if it's no longer alive"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         process = cast(Mock, runner.process)
@@ -327,7 +349,7 @@ def test_input_task_recreates_process_if_dead(fake_process_factory):
 def test_input_task_queues_start_message(fake_process_factory):
     """input_task should put a 'start' message on the task queue"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         runner.task_killed = True
@@ -349,7 +371,7 @@ def test_execution_runner_queues_are_multiprocessing_queues(fake_process_factory
     from multiprocessing.queues import Queue as MpQueue
 
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
 
         assert isinstance(runner.queue_task, MpQueue)
         assert isinstance(runner.queue_result, MpQueue)
@@ -364,7 +386,7 @@ def test_execution_runner_queues_are_multiprocessing_queues(fake_process_factory
 def test_execution_runner_has_lock(fake_process_factory):
     """ExecutionRunner should have lock for thread safety"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
 
         # Should have lock
         assert hasattr(runner, "_create_lock")
@@ -375,7 +397,7 @@ def test_execution_runner_has_lock(fake_process_factory):
 def test_execution_runner_prevents_concurrent_creation(fake_process_factory):
     """ExecutionRunner should not spawn a second process while one is already being created"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         nb_created_before = len(fake_process_factory.created)
@@ -390,7 +412,7 @@ def test_execution_runner_prevents_concurrent_creation(fake_process_factory):
 def test_execution_runner_skips_creation_if_process_already_alive(fake_process_factory):
     """create_process should be a no-op if the current process is already alive"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         nb_created_before = len(fake_process_factory.created)
@@ -424,7 +446,7 @@ def test_execution_runner_handles_process_init_timeout_and_kills_stuck_process()
         patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=factory),
         patch("Pytre_Core.sql_query.execution_runner.Queue", side_effect=[Mock(), fake_result_queue]),
     ):
-        runner = ExecutionRunner(AppMode.HYBRID)
+        runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.creating_process is False)
 
     assert runner.process_ready is False
@@ -486,13 +508,18 @@ def _make_execution_process(queue_task=None, queue_result=None):
 def test_execution_process_init_builds_context():
     """ExecutionProcess.__init__ should route logs through the result queue and build both contexts"""
     config = ProcessConfig(
-        queue_task=Mock(), queue_result=Mock(), stop_requested=proc_get_event(), cannot_stop=proc_get_event()
+        language=Language.FR,
+        queue_task=Mock(),
+        queue_result=Mock(),
+        stop_requested=proc_get_event(),
+        cannot_stop=proc_get_event(),
     )
 
     with (
         patch("Pytre_Core.sql_query.execution_runner.AppContext") as MockAppContext,
         patch("Pytre_Core.sql_query.execution_runner.UserContext") as MockUserContext,
         patch("Pytre_Core.sql_query.execution_runner.set_log_queue") as mock_set_log_queue,
+        patch("Pytre_Core.i18n.activate_language"),  # would change the language of the tests after
     ):
         mock_app_ctx = Mock(acts_as_server=True)
         MockAppContext.return_value = mock_app_ctx
@@ -510,16 +537,47 @@ def test_execution_process_init_builds_context():
 
 
 @pytest.mark.unit
+def test_execution_process_activates_the_language_between_the_logs_and_the_contexts():
+    """After the logs are routed, so a warning of the activation reaches the interface. Before the contexts, so the
+    user's preferences take the defaults of the language."""
+    config = ProcessConfig(
+        language=Language.FR,
+        queue_task=Mock(),
+        queue_result=Mock(),
+        stop_requested=proc_get_event(),
+        cannot_stop=proc_get_event(),
+    )
+    calls = Mock()
+
+    with (
+        patch("Pytre_Core.sql_query.execution_runner.AppContext", calls.app_context),
+        patch("Pytre_Core.sql_query.execution_runner.UserContext", calls.user_context),
+        patch("Pytre_Core.sql_query.execution_runner.set_log_queue", calls.set_log_queue),
+        patch("Pytre_Core.i18n.activate_language", calls.activate_language),
+    ):
+        ExecutionProcess(config, AppMode.CLIENT)
+
+    called = [name for name, _args, _kwargs in calls.mock_calls if "." not in name]
+    assert called[:4] == ["set_log_queue", "activate_language", "app_context", "user_context"]
+    calls.activate_language.assert_called_once_with(Language.FR)
+
+
+@pytest.mark.unit
 def test_execution_process_init_in_client_mode_has_no_users_database():
     """In CLIENT mode the user context is built without a users database - app_ctx.users is never touched"""
     config = ProcessConfig(
-        queue_task=Mock(), queue_result=Mock(), stop_requested=proc_get_event(), cannot_stop=proc_get_event()
+        language=Language.FR,
+        queue_task=Mock(),
+        queue_result=Mock(),
+        stop_requested=proc_get_event(),
+        cannot_stop=proc_get_event(),
     )
 
     with (
         patch("Pytre_Core.sql_query.execution_runner.AppContext") as MockAppContext,
         patch("Pytre_Core.sql_query.execution_runner.UserContext") as MockUserContext,
         patch("Pytre_Core.sql_query.execution_runner.set_log_queue"),
+        patch("Pytre_Core.i18n.activate_language"),  # would change the language of the tests after
     ):
         MockAppContext.return_value = Mock(spec=["acts_as_server"], acts_as_server=False)
 
@@ -653,7 +711,11 @@ def test_execution_process_execute_task_handles_error():
 def test_run_serves_a_new_execution_process():
     """Entry point of the process: an ExecutionProcess built from the config, then serving its tasks"""
     config = ProcessConfig(
-        queue_task=Mock(), queue_result=Mock(), stop_requested=proc_get_event(), cannot_stop=proc_get_event()
+        language=Language.FR,
+        queue_task=Mock(),
+        queue_result=Mock(),
+        stop_requested=proc_get_event(),
+        cannot_stop=proc_get_event(),
     )
 
     with (

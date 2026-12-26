@@ -5,14 +5,24 @@ listbox_add_sorted/tree_select_pos/tree_select_move/toggle_password have real, i
 logic worth locking in - unlike most of this module (ui_center, ui_disable_parent, ...),
 which are thin wrappers around live widget geometry with little logic of their own. These
 four are tested here against real (hidden) Tk widgets, since a display is available.
+show_msg_alone is tested with its window faked: it would show a real message box.
 """
 
+import inspect
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
+from unittest.mock import Mock, patch
 
 import pytest
 
-from Pytre_Client.ui_utils import listbox_add_sorted, toggle_password, tree_select_move, tree_select_pos
+from Pytre_Client.ui_utils import (
+    listbox_add_sorted,
+    show_msg_alone,
+    toggle_password,
+    tree_select_move,
+    tree_select_pos,
+)
+from Pytre_Core.about import APP_NAME
 
 
 @pytest.fixture
@@ -214,3 +224,25 @@ def test_uses_custom_hide_char(root):
     toggle_password(button, entry, hide_char="*")
 
     assert entry["show"] == "*"
+
+
+# ================================================================================
+# show_msg_alone
+# ================================================================================
+
+
+def test_show_msg_alone_shows_the_message_over_a_hidden_window_of_its_own_then_destroys_it():
+    """Before the main window exists or once it's gone: nothing else to show it over"""
+    show = Mock()
+
+    with patch("Pytre_Client.ui_utils.tk.Tk") as mock_tk:
+        show_msg_alone("Something went wrong", show)
+
+    window = mock_tk.return_value
+    window.withdraw.assert_called_once_with()
+    show.assert_called_once_with(APP_NAME, "Something went wrong", parent=window)
+    window.destroy.assert_called_once_with()
+
+
+def test_show_msg_alone_is_an_error_by_default():
+    assert inspect.signature(show_msg_alone).parameters["show"].default is messagebox.showerror

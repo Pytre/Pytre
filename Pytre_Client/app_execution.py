@@ -16,14 +16,13 @@ from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.save_as import save_as
 from Pytre_Client.sso_login import prompt_sso_login
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
-from Pytre_Core import utils
+from Pytre_Core import i18n, utils
 from Pytre_Core.context import AppMode
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 from Pytre_Core.sql_query.execution_runner import ExecutionRunner
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.sql_query.query_execute import PRINT_DATE_FORMAT
 from Pytre_Core.user_prefs import UserPrefs
 
 TIMER_TAG = "timer_tag"  # tag of the elapsed time in the output area
@@ -73,7 +72,7 @@ class QueryExecution:
         self._unlock_ui: Callable[[], None] = unlock_ui
         self._central_logs: Callable[[], CentralLogs | None] = central_logs
 
-        self._runner: ExecutionRunner = ExecutionRunner(app_mode)
+        self._runner: ExecutionRunner = ExecutionRunner(app_mode, i18n.active_language())
         self._running: bool = False
         self._start_time: datetime | None = None
         self._timer_after_id: str | None = None
@@ -298,7 +297,7 @@ class QueryExecution:
     def _force_stop(self, kill_worker: bool = True) -> None:
         if kill_worker:
             self._runner.kill_and_restart()
-        msg = datetime.now().strftime(PRINT_DATE_FORMAT) + " - Requête interrompue"
+        msg = datetime.now().strftime(self._user_prefs.display_format.datetime_format) + " - Requête interrompue"
         if not self._output.output_at_line_start():
             msg = "\n" + msg
         self._output.output_msg(msg, "end")

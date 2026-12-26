@@ -1,4 +1,5 @@
 import logging
+import subprocess
 import sys
 import tkinter as tk
 import traceback
@@ -28,13 +29,15 @@ from Pytre_Client.MsgDialog import MsgDialog
 from Pytre_Client.MsgOverlay import MsgOverlay
 from Pytre_Client.remote_login import prompt_remote_credentials
 from Pytre_Client.sso_login import prompt_sso_login
+from Pytre_Client.ui_utils import show_msg_alone
 from Pytre_Client.ui_utils_thread import tk_call_when_ready
 from Pytre_Client.ui_window_state import RememberedWindow
-from Pytre_Core import utils
+from Pytre_Core import i18n, utils
 from Pytre_Core.about import APP_NAME, AppImage, AppVersion
 from Pytre_Core.app_folders import UserFolderError, get_cache_folder, get_config_folder, prepare_user_folders
 from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
 from Pytre_Core.credentials import secret_key_available
+from Pytre_Core.i18n import Language
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.old_files import delete_files, list_old_files
 from Pytre_Core.remote_http import RemoteAuthError, RemoteSsoRequiredError
@@ -50,7 +53,7 @@ from Pytre_Core.sql_query.loader import (
 )
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.updater import Updater
-from Pytre_Core.user_prefs import PrefEnum
+from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 from Pytre_Core.users import AuthType
 
 
@@ -75,6 +78,7 @@ class App(tk.Toplevel):
         self.servers_dict: dict[str, Server | RemoteServer] = {}
         self.server_id: str = ""
         self._central_logs: CentralLogs | None = None
+        self.restart_after_exit: bool = False
 
         self.queries_by_remote_server: dict[str, list[Query]] = {}
         self.queries_all_local: list[Query] = []
@@ -819,6 +823,17 @@ class App(tk.Toplevel):
         """Saves at once whether the window is remembered: unchecked, it's forgotten when the app closes"""
         self.user_ctx.user_prefs.set(PrefEnum.WINDOW_REMEMBER, self.remember_window_var.get())
 
+    def restart(self) -> None:
+        """Ends the app, started again once its window is closed: a language chosen applies from then. Not during
+        an execution, which would be stopped: the language then applies at the next start."""
+        if self.query_exec.is_running:
+            msg = "Une exécution est en cours : la langue s'appliquera au prochain démarrage."
+            messagebox.showinfo(APP_NAME, msg, parent=self)
+            return
+
+        self.restart_after_exit = True
+        self.app_exit()
+
     def app_exit(self, event: tkEvent | None = None) -> None:
         if logs := self.get_central_logs():
             logs.stop()
@@ -1012,7 +1027,7 @@ class App(tk.Toplevel):
             self.refresh_queries(reload_remotes=True, hide_end_msg=True)
 
     def manage_user_prefs(self) -> None:
-        UserPrefsWindow(self.user_ctx.user_prefs, parent=self)
+        UserPrefsWindow(self.user_ctx.user_prefs, parent=self, on_restart=self.restart)
 
     def manage_settings(self) -> None:
         SettingsWindow(self.app_ctx.settings, parent=self, on_close_callback=self.app_ctx.settings.reload)
@@ -1028,15 +1043,29 @@ class App(tk.Toplevel):
 
 
 def app_start(mode: AppMode | None = None) -> None:
+    i18n.activate_language(Language.SYSTEM)  # the texts shown before the preferences can be read
     try:
         prepare_user_folders()  # before any user file is opened
     except UserFolderError as e:
         log(f"{e}", logging.WARNING)
-        show_user_folder_warning(e)
+        show_msg_alone(
+            f"Le dossier des données utilisateur n'a pas pu être préparé :\n{e}"
+            f"\n\nVos données restent dans {get_config_folder()} pour cette session. Le déplacement sera"
+            f" retenté au prochain démarrage : vérifiez qu'aucune autre fenêtre de {APP_NAME} n'est ouverte"
+            " et que vous avez les droits d'écriture sur ces dossiers.",
+            messagebox.showwarning,
+        )
+
+    i18n.activate_language(UserPrefs.get_language_from_file())  # before loading any prefs so this language is used
 
     mode = mode or detect_client_mode()
     if mode == AppMode.HYBRID and not secret_key_available():
-        show_hybrid_unavailable()
+        show_msg_alone(
+            "Le mode hybride n'est pas disponible. Utilisez une version compilée avec la clé de votre"
+            " installation pour pouvoir l'utiliser."
+            "\nVous pouvez aussi lancer l'application depuis un dossier sans Pytre.db pour vous en servir"
+            " en tant que client pur.",
+        )
         return
 
     cleanup_previous_update()
@@ -1047,42 +1076,28 @@ def app_start(mode: AppMode | None = None) -> None:
         my_app = App(mode)
         my_app.mainloop()
         pending_update = my_app.app_updater.pending
-        restart = my_app.app_updater.restart_after
+        restart = my_app.app_updater.restart_after or my_app.restart_after_exit
     except SystemExit:
         pass
 
     if Updater.is_updatable() and pending_update:  # never rename the running executable outside a real updatable build
-        install_update(pending_update, restart)
+        install_update(pending_update, restart)  # starts the new version if a restart was asked
+    elif restart:
+        start_new_instance()
 
 
-def show_hybrid_unavailable() -> None:
-    """Explains why this build can't open a shared settings database (built without credentials_secrets.py)"""
-    root = tk.Tk()
-    root.withdraw()
-    messagebox.showerror(
-        APP_NAME,
-        "Le mode hybride n'est pas disponible. Utilisez une version compilée avec la clé de votre"
-        " installation pour pouvoir l'utiliser."
-        "\nVous pouvez aussi lancer l'application depuis un dossier sans Pytre.db pour vous en servir"
-        " en tant que client pur.",
-        parent=root,
-    )
-    root.destroy()
-
-
-def show_user_folder_warning(error: UserFolderError) -> None:
-    """Warns that the user's files couldn't be moved or their folder created - the client starts anyway"""
-    root = tk.Tk()
-    root.withdraw()
-    messagebox.showwarning(
-        APP_NAME,
-        f"Le dossier des données utilisateur n'a pas pu être préparé :\n{error}"
-        f"\n\nVos données restent dans {get_config_folder()} pour cette session. Le déplacement sera"
-        f" retenté au prochain démarrage : vérifiez qu'aucune autre fenêtre de {APP_NAME} n'est ouverte"
-        " et que vous avez les droits d'écriture sur ces dossiers.",
-        parent=root,
-    )
-    root.destroy()
+def start_new_instance() -> None:
+    """Starts the client again: its executable once built, `python -m Pytre_Client` from the sources"""
+    try:
+        if getattr(sys, "frozen", False):
+            Updater.restart(Updater.current_exe())
+        else:
+            subprocess.Popen([sys.executable, "-m", "Pytre_Client"], close_fds=True)
+    except OSError as e:
+        log(f"Restart failed: {e}", logging.ERROR)
+        show_msg_alone(
+            f"{APP_NAME} n'a pas pu être relancé automatiquement :\n{e}\n\nMerci de relancer vous-même l'application."
+        )
 
 
 if __name__ == "__main__":

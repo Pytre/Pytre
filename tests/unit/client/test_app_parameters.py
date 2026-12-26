@@ -38,7 +38,8 @@ class FakeQuery:
     def __init__(self, declare: str, admin: bool = False) -> None:
         user = Mock()
         user.admin = admin
-        self.parameters = SqlParameters(DisplayFormat(), user, declare)
+        french = DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")  # the tests type French dates
+        self.parameters = SqlParameters(french, user, declare)
 
     def update_values(self, key: str | None = None) -> bool:
         return self.parameters.update_values(key)

@@ -3,6 +3,7 @@ import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import Event, messagebox, ttk
+from typing import Any
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
@@ -30,6 +31,7 @@ class LogsWindow(tk.Toplevel):
         self.saved_query_name: str = ""  # to filter on the query again after showing every query
         self.stats_mode: bool = False
         self.sort_info: dict[str, str | bool | None] = {"col": None, "reverse": None}
+        self._sort_values: dict[str, dict[str, Any]] = {}  # iid -> column -> value before formatting
 
         set_theme(self)
         self._setup_ui()
@@ -122,8 +124,7 @@ class LogsWindow(tk.Toplevel):
             "query": {"attr": "query", "text": _("Query"), "width": 125, "stretch": False},
         }
         queries = {
-            "date": {"attr": "start", "text": _("Date"), "width": 75, "anchor": "e", "stretch": False},
-            "time": {"attr": "start", "text": _("Time"), "width": 75, "anchor": "e", "stretch": False},
+            "date": {"attr": "start", "text": _("Date"), "width": 140, "anchor": "e", "stretch": False},
             "duration": {"attr": "duration", "text": _("Duration"), "width": 75, "anchor": "e", "stretch": False},
             "nb_rows": {"attr": "nb_rows", "text": _("Rows"), "width": 75, "anchor": "e", "stretch": False},
             "file": {"attr": "file", "text": "", "width": 40, "stretch": True},
@@ -133,11 +134,10 @@ class LogsWindow(tk.Toplevel):
             "parameters": {"attr": "parameters", "text": "", "width": 40, "stretch": False},
         }
         stats = {
-            "nb_run": {"attr": "nb_run", "text": _("Nb Runs"), "width": 45, "anchor": "e", "stretch": False},
+            "nb_run": {"attr": "nb_run", "text": _("Runs"), "width": 45, "anchor": "e", "stretch": False},
             "min_run": {"attr": "min_run", "text": _("Min"), "width": 75, "anchor": "e", "stretch": False},
             "max_run": {"attr": "max_run", "text": _("Max"), "width": 75, "anchor": "e", "stretch": False},
-            "last_date": {"attr": "last_run", "text": _("Date"), "width": 75, "anchor": "e", "stretch": False},
-            "last_time": {"attr": "last_run", "text": _("Time"), "width": 70, "anchor": "e", "stretch": True},
+            "last_date": {"attr": "last_run", "text": _("Date"), "width": 140, "anchor": "e", "stretch": True},
         }
 
         cols_grp = {
@@ -237,9 +237,8 @@ class LogsWindow(tk.Toplevel):
 
     def tree_refresh(self):
         self.tree.delete(*self.tree.get_children())
+        self._sort_values = {}
         self.set_cols_to_display()
-
-        date_format = self.user_prefs.display_format.date_format
 
         cols_to_update: dict = self.get_cols_to_update()
         rows_to_insert = (
@@ -247,29 +246,28 @@ class LogsWindow(tk.Toplevel):
         )
 
         for count, rows in enumerate(rows_to_insert, start=1):
-            count += 1
-
             if self.stats_mode:
                 iid = count
             else:
                 assert isinstance(rows, logs_user.LogRecord)
                 iid = rows.id
             self.tree.insert("", tk.END, iid=iid)
+            sort_values = self._sort_values.setdefault(str(iid), {})
 
             for col, val in cols_to_update.items():
                 value = count if col == "num" else getattr(rows, val["attr"], "")
+                sort_values[col] = value  # numbers, dates and durations sort as such, not as their text
 
                 # format the values
                 if col in ("date", "last_date"):
-                    value = datetime.strftime(value, date_format) if isinstance(value, datetime) else ""
-                elif col in ("time", "last_time"):
-                    value = datetime.strftime(value, TIME_FORMAT) if isinstance(value, datetime) else ""
+                    value = self.datetime_format(value) if isinstance(value, datetime) else ""
                 elif col in ("duration", "min_run", "max_run"):
                     value = self.duration_format(value) if isinstance(value, float | int) else ""
                 elif col == "file":
                     nb_rows = getattr(rows, "nb_rows", "")
                     file_exists = isinstance(value, (Path, str)) and Path(value).exists()
                     value = "" if nb_rows == 0 or file_exists else "\U0000274c"
+                    sort_values[col] = value  # sorts on whether the file is missing, as shown
                 elif col in ("num", "nb_rows", "nb_run"):
                     value = format(value, ",").replace(",", " ")
 
@@ -292,16 +290,14 @@ class LogsWindow(tk.Toplevel):
         self.tree_sort(col, reverse)
 
     def tree_sort(self, sort_col: str = "query", reverse: bool = False):
-        # value of the column to sort on
-        def get_col_value(key):
-            value = self.tree.set(key, sort_col)
-            if sort_col in ("num", "nb_rows", "nb_run"):
-                value = int(value)
-            return value
+        # value of the column to sort on, before formatting
+        def sort_key(iid: str) -> tuple[bool, Any]:
+            value = self._sort_values.get(iid, {}).get(sort_col)
+            return value is None, value  # items with a value before those without
 
         # sort the column
         items = list(self.tree.get_children(""))
-        items.sort(reverse=reverse, key=lambda k: get_col_value(k))
+        items.sort(reverse=reverse, key=sort_key)
         for i, item in enumerate(items):
             self.tree.move(item, "", i)
 
@@ -402,6 +398,11 @@ class LogsWindow(tk.Toplevel):
     # ------------------------------------------------------------------------------------------
     # Other methods
     # ------------------------------------------------------------------------------------------
+    def datetime_format(self, value: datetime) -> str:
+        """`value` as the date in the format of the language, then the time: 31/01/2026 at 14:05:12"""
+        date_txt = datetime.strftime(value, self.user_prefs.display_format.date_format)
+        return _("{date} at {time}").format(date=date_txt, time=datetime.strftime(value, TIME_FORMAT))
+
     def duration_format(self, secs: float) -> str:
         min = int(secs // 60)
         sec = round(secs % 60)

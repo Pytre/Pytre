@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-27 23:40+0100\n"
+"POT-Creation-Date: 2026-12-28 12:43+0100\n"
 "PO-Revision-Date: 2026-12-26 11:41+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -706,9 +706,6 @@ msgstr "Colonnes manquantes dans le fichier à importer : {columns}"
 msgid "Missing folder"
 msgstr "Répertoire inexistant"
 
-msgid "Nb Runs"
-msgstr "Nb"
-
 msgid "New"
 msgstr "Nouveau"
 
@@ -964,6 +961,9 @@ msgstr "Requêtes restreintes aux groupes sélectionnés"
 
 msgid "Rows"
 msgstr "Lignes"
+
+msgid "Runs"
+msgstr "Nb"
 
 #, python-brace-format
 msgid "SQL error: {error}"
@@ -1360,9 +1360,6 @@ msgstr ""
 msgid "This remote already exists"
 msgstr "Cette remote existe déjà"
 
-msgid "Time"
-msgstr "Heure"
-
 msgid "Timed out waiting for the sign-in in the browser"
 msgstr "Délai d'attente de connexion dans le navigateur dépassé"
 
@@ -1648,6 +1645,10 @@ msgid "{count} user has been deleted"
 msgid_plural "{count} users have been deleted"
 msgstr[0] "{count} utilisateur a été supprimé"
 msgstr[1] "{count} utilisateurs ont été supprimés"
+
+#, python-brace-format
+msgid "{date} at {time}"
+msgstr "{date} à {time}"
 
 #, python-brace-format
 msgid "{deleted} and {count} couldn't be:"

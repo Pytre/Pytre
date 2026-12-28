@@ -39,7 +39,7 @@ from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_m
 from Pytre_Core.credentials import secret_key_available
 from Pytre_Core.i18n import Language, _, ngettext, translated_msg
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
-from Pytre_Core.old_files import delete_files, list_old_files
+from Pytre_Core.old_files import delete_old_files
 from Pytre_Core.remote_http import RemoteAuthError, RemoteSsoRequiredError
 from Pytre_Core.remotes import Remote, RemoteServer
 from Pytre_Core.servers import Server
@@ -274,10 +274,7 @@ class App(tk.Toplevel):
     def cache_folder_cleanup(self) -> None:
         cache_folder = get_cache_folder()
         cache_number_of_days = self.user_ctx.user_prefs.get(PrefEnum.CACHE_DAYS)
-
-        files = list_old_files(cache_folder, age_in_days=cache_number_of_days)
-        if files:
-            delete_files(files)
+        delete_old_files(cache_folder, age_in_days=cache_number_of_days)
 
     # ------------------------------------------------------------------------------------------
     # App identity, style and theme

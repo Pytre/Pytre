@@ -1,29 +1,34 @@
-from datetime import date, datetime
+"""Deletion of the files of a folder older than a number of days. Used by the client to clean up its cache folder"""
+
+import logging
+from datetime import date, timedelta
 from pathlib import Path
 
-from dateutil.relativedelta import relativedelta
+from Pytre_Core.utils import log as _log
 
 
-def list_old_files(folder: Path, age_in_days: int = 10) -> list[Path]:
-    """Return a list of files in 'folder' whose modification date is older than 'age_in_days' days."""
+def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__) -> None:
+    _log(msg, level=level, sublogger=sublogger)
 
-    if not folder.exists():
-        return []
 
-    delete_threshold: date = datetime.now().date() + relativedelta(days=-age_in_days)
+def delete_old_files(folder: Path, age_in_days: int = 10) -> None:
+    """Deletes the files of `folder` last modified more than `age_in_days` days ago. Its subfolders are left as they
+    are, and a file that can't be deleted, e.g. open in another application, is kept until the next time."""
 
-    old_files: list[Path] = []
+    if not folder.is_dir():
+        return
+
+    errors: dict[str, list[str]] = {}  # reason -> files kept
+    delete_threshold: date = date.today() - timedelta(days=age_in_days)
+
     for file in folder.iterdir():
-        modification_date = datetime.fromtimestamp(file.stat().st_mtime).date()
-        if modification_date < delete_threshold:
-            old_files.append(file)
+        try:
+            if file.is_file() and date.fromtimestamp(file.stat().st_mtime) < delete_threshold:
+                file.unlink(missing_ok=True)
+        except OSError as e:
+            reason = e.strerror or str(e)
+            errors.setdefault(reason, []).append(file.name)
 
-    return old_files
-
-
-def delete_files(files: list[Path]) -> None:
-    """Delete files from a list of files."""
-    for file in files:
-        if file.is_dir():
-            continue
-        file.unlink(missing_ok=True)
+    if errors:
+        details = "\n".join(f"- {reason}: {files}" for reason, files in errors.items())
+        log(f"Couldn't delete old files from '{folder}':\n{details}", logging.WARNING)

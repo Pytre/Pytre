@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.sql_query.parameters import (
     DECLARE_EXTRACT_PATTERN,
     DISPLAY_VALUE_PATTERN,
@@ -17,7 +18,6 @@ from Pytre_Core.sql_query.parameters import (
     SqlParam,
     SqlParameters,
 )
-from Pytre_Core.user_prefs import DisplayFormat
 
 # ================================================================================
 # Fixtures

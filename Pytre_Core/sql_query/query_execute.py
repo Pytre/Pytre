@@ -7,6 +7,7 @@ from typing import Any
 
 from Pytre_Core import logs_user, users
 from Pytre_Core.context import AppContext, UserContext
+from Pytre_Core.formats import CsvFormat
 from Pytre_Core.i18n import _, ngettext, translated_msg
 from Pytre_Core.remote_http import RemoteError, RemoteRequestError, RemoteStopped
 from Pytre_Core.remote_job import RemoteCursor
@@ -39,12 +40,12 @@ class QueryExecute:
         self.stop_requested: ProcEvent = proc_get_event()  # to signal that execution must be stopped
         self.cannot_stop: ProcEvent = proc_get_event()  # to know if execution cannot be stopped cleanly
 
-    def _load_exec_config(self, server_id: str, file_output: bool) -> None:
+    def _load_exec_config(self, server_id: str, file_output: bool, csv_format: CsvFormat | None = None) -> None:
         """Load execution config from query"""
         if self.query is None:
-            raise ValueError("A query is required to load a config grom it")
+            raise ValueError("A query is required to load a config from it")
 
-        config = self.query.get_exec_config(server_id, file_output)
+        config = self.query.get_exec_config(server_id=server_id, file_output=file_output, csv_format=csv_format)
 
         if isinstance(config, RemoteExecuteCfg):
             self.remote = config.remote_server
@@ -101,10 +102,13 @@ class QueryExecute:
     # Execution functions: executions are dispatched to _execute_local / _execute_remote
     # then both converge on _extract_records then _execute_log_results() on successful extraction
     # ------------------------------------------------------------------------------------------
-    def execute(self, server_id: str = "", file_output: bool = True) -> tuple[int, Path | list[list[str]] | None]:
+    def execute(
+        self, server_id: str = "", file_output: bool = True, csv_format: CsvFormat | None = None
+    ) -> tuple[int, Path | list[list[str]] | None]:
         """Executes a Query locally or via a remote Pytre_Server.
         Returns as a tuple how many lines have been extracted and, depending on `file_output`,
         a list of records if false or a filepath if True.
+        `csv_format` is the one the records are written in, the standard one if None.
         Raises ValueError if no query is set, any other error returns (-1, None) instead."""
 
         if self.query is None:
@@ -118,7 +122,7 @@ class QueryExecute:
 
         # Load and check execution config
         try:
-            self._load_exec_config(server_id, file_output)
+            self._load_exec_config(server_id, file_output, csv_format)
             self._check_exec_config()
         except Exception as e:
             self._broadcast("\n" + _("Error loading the execution config: {error}").format(error=translated_msg(e)))

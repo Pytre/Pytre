@@ -29,6 +29,8 @@ from Pytre_Core.utils import log as _log
 DOMAIN: str = "pytre"  # name of the catalog files: res/locales/<language>/LC_MESSAGES/pytre.mo
 
 _LOCALE_ENV_VARS: tuple[str, ...] = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")  # in gettext's lookup order
+_REGIONAL_ENV_VARS: tuple[str, ...] = ("LC_ALL", "LC_NUMERIC", "LANG")  # in the C library's lookup order
+
 _WINDOWS_LANG_IDS: dict[int, str] = {0x09: "en", 0x0C: "fr"}  # primary language of a Windows LANGID (its 10 low bits)
 
 
@@ -99,25 +101,27 @@ class Language(StrEnum):
         return profile
 
     def effective(self) -> Language:
-        """Language the texts actually show in for this member: the language detected on the system for SYSTEM,
-        the language itself otherwise. Never SYSTEM."""
-        return Language.from_system() if self is Language.SYSTEM else self
+        """Language the texts actually show in for this member: for SYSTEM the language detected on the system,
+        English if the texts aren't translated in it; the language itself otherwise. Never SYSTEM."""
+        if self is not Language.SYSTEM:
+            return self
+        return Language.from_system() or Language.EN
 
     @classmethod
-    def from_code(cls, code: str) -> Language:
-        """Language of a locale code as "fr_FR.UTF-8", "fr-FR" or "fr", English if the texts aren't translated in it"""
+    def from_code(cls, code: str) -> Language | None:
+        """Language of a locale code as "fr_FR.UTF-8", "fr-FR" or "fr", None if the texts aren't translated in it"""
         prefix = re.split(r"[_.@-]", code.strip(), maxsplit=1)[0].lower()
         if prefix == cls.SYSTEM:
-            return cls.EN
+            return None
 
         try:
             return cls(prefix)
         except ValueError:
-            return cls.EN
+            return None
 
     @classmethod
-    def from_system(cls) -> Language:
-        """Language of the system's interface, English if the texts aren't translated in it.
+    def from_system(cls) -> Language | None:
+        """Language of the system's interface, None if the texts aren't translated in it.
         Windows: the display language of the user's session. Elsewhere: the locale environment variables."""
         if sys.platform == "win32":
             import ctypes  # Windows only for WinDLL
@@ -129,7 +133,26 @@ class Language(StrEnum):
             if value := os.environ.get(var, "").strip():
                 return cls.from_code(value.split(":")[0])  # LANGUAGE may list several, by preference
 
-        return cls.EN
+        return None
+
+    @classmethod
+    def from_regional_format(cls) -> Language | None:
+        """Language of the system's regional format, the one Excel follows to read the csv files, None if the texts
+        aren't translated in it. It may differ from the language of the interface (from_system()).
+        Windows: the user's locale. Elsewhere: the locale environment variables of numbers."""
+        if sys.platform == "win32":
+            import ctypes  # Windows only for WinDLL
+
+            buffer = ctypes.create_unicode_buffer(85)  # LOCALE_NAME_MAX_LENGTH
+            if not ctypes.WinDLL("kernel32").GetUserDefaultLocaleName(buffer, len(buffer)):
+                return None
+            return cls.from_code(buffer.value)  # e.g. "fr-FR"
+
+        for var in _REGIONAL_ENV_VARS:
+            if value := os.environ.get(var, "").strip():
+                return cls.from_code(value)
+
+        return None
 
 
 # ------------------------------------------------------------------------------------------

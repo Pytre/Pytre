@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.remotes import RemoteServer
-from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 
 @dataclass(frozen=True)

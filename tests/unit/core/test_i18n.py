@@ -30,7 +30,7 @@ from Pytre_Core.i18n import (
 )
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
-LOCALE_ENV_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
+LOCALE_ENV_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LC_NUMERIC", "LANG")
 
 TEST_PO = r"""
 msgid ""
@@ -93,6 +93,25 @@ def windows_ui_language(monkeypatch):
         monkeypatch.setattr(ctypes, "WinDLL", lambda name: kernel32, raising=False)  # missing out of Windows
 
     return set_lang_id
+
+
+@pytest.fixture
+def windows_locales(monkeypatch):
+    """A Windows system whose session's display language (LANGID) and regional format (locale name, "" when
+    GetUserDefaultLocaleName fails) are the ones the test sets"""
+    monkeypatch.setattr(i18n.sys, "platform", "win32")
+
+    def set_locales(lang_id: int, locale_name: str) -> None:
+        def get_user_default_locale_name(buffer, _size: int) -> int:
+            buffer.value = locale_name
+            return len(locale_name) + 1 if locale_name else 0  # characters written with the final NUL, 0 on failure
+
+        kernel32 = SimpleNamespace(
+            GetUserDefaultUILanguage=lambda: lang_id, GetUserDefaultLocaleName=get_user_default_locale_name
+        )
+        monkeypatch.setattr(ctypes, "WinDLL", lambda name: kernel32, raising=False)  # missing out of Windows
+
+    return set_locales
 
 
 @pytest.fixture
@@ -166,20 +185,21 @@ def test_language_profiles():
         ("fr_FR@euro", Language.FR),
         (" fr_BE ", Language.FR),
         ("en_US.UTF-8", Language.EN),
-        ("de_DE.UTF-8", Language.EN),
-        ("C", Language.EN),
-        ("POSIX", Language.EN),
-        ("", Language.EN),
+        ("de_DE.UTF-8", None),
+        ("C", None),
+        ("POSIX", None),
+        ("", None),
     ],
 )
 def test_language_from_code(code, expected):
+    """None for a language the texts aren't translated in: the caller chooses what it falls back to"""
     assert Language.from_code(code) is expected
 
 
 @pytest.mark.unit
 def test_language_from_code_never_gives_system():
     """A locale code "system" would otherwise make SYSTEM.effective() look the system up again and again"""
-    assert Language.from_code("system") is Language.EN
+    assert Language.from_code("system") is None
 
 
 # ================================================================================
@@ -191,9 +211,10 @@ def test_language_from_code_never_gives_system():
 @pytest.mark.parametrize(
     "env, expected",
     [
-        ({}, Language.EN),
+        ({}, None),
         ({"LANG": "fr_FR.UTF-8"}, Language.FR),
-        ({"LANG": "de_DE.UTF-8"}, Language.EN),
+        ({"LANG": "de_DE.UTF-8"}, None),
+        ({"LANG": "en_US.UTF-8", "LC_NUMERIC": "fr_FR.UTF-8"}, Language.EN),  # not the language of the texts
         ({"LANG": "en_US.UTF-8", "LC_MESSAGES": "fr_FR.UTF-8"}, Language.FR),
         ({"LC_MESSAGES": "en_US.UTF-8", "LC_ALL": "fr_FR.UTF-8"}, Language.FR),
         ({"LC_ALL": "en_US.UTF-8", "LANGUAGE": "fr"}, Language.FR),
@@ -218,7 +239,7 @@ def test_language_from_system_reads_the_locale_variables_in_gettext_order(linux_
         (0x080C, Language.FR),  # fr-BE
         (0x0409, Language.EN),  # en-US
         (0x0809, Language.EN),  # en-GB
-        (0x0407, Language.EN),  # de-DE
+        (0x0407, None),  # de-DE
     ],
 )
 def test_language_from_system_reads_the_display_language_on_windows(
@@ -227,7 +248,7 @@ def test_language_from_system_reads_the_display_language_on_windows(
     """The primary language only (10 low bits of the LANGID), whatever the country. The locale variables are
     ignored: they may be set to anything by a tool, the session's display language is the user's choice."""
     windows_ui_language(lang_id)
-    monkeypatch.setenv("LANG", "fr_FR.UTF-8" if expected is Language.EN else "en_US.UTF-8")
+    monkeypatch.setenv("LANG", "en_US.UTF-8" if expected is Language.FR else "fr_FR.UTF-8")
 
     assert Language.from_system() is expected
 
@@ -241,11 +262,72 @@ def test_effective_language_of_system_is_the_detected_one(linux_locale):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("lang", ["de_DE.UTF-8", "C", ""])
+def test_effective_language_of_system_is_english_when_the_detected_one_isnt_translated(linux_locale, lang):
+    linux_locale.setenv("LANG", lang)
+
+    assert Language.SYSTEM.effective() is Language.EN
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("language", [Language.EN, Language.FR])
 def test_effective_language_of_a_language_is_itself(linux_locale, language):
     linux_locale.setenv("LANG", "de_DE.UTF-8")
 
     assert language.effective() is language
+
+
+# ================================================================================
+# Language.from_regional_format
+# ================================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "env, expected",
+    [
+        ({}, None),
+        ({"LANG": "fr_FR.UTF-8"}, Language.FR),
+        ({"LANG": "de_DE.UTF-8"}, None),
+        ({"LANG": "C"}, None),
+        ({"LANG": "en_US.UTF-8", "LC_NUMERIC": "fr_FR.UTF-8"}, Language.FR),
+        ({"LC_NUMERIC": "en_US.UTF-8", "LC_ALL": "fr_FR.UTF-8"}, Language.FR),
+        ({"LC_NUMERIC": "", "LANG": "fr_FR.UTF-8"}, Language.FR),
+        ({"LANG": "en_US.UTF-8", "LC_MESSAGES": "fr_FR.UTF-8"}, Language.EN),
+        ({"LANG": "en_US.UTF-8", "LANGUAGE": "fr"}, Language.EN),
+    ],
+)
+def test_language_from_regional_format_reads_the_locale_variables_of_numbers(linux_locale, env, expected):
+    """LC_ALL, then LC_NUMERIC, then LANG, as the C library reads them for numbers: the decimal separator decides
+    the csv format a spreadsheet expects. LANGUAGE and LC_MESSAGES, the language of the texts, are ignored."""
+    for var, value in env.items():
+        linux_locale.setenv(var, value)
+
+    assert Language.from_regional_format() is expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "locale_name, expected",
+    [("fr-FR", Language.FR), ("fr-CA", Language.FR), ("en-US", Language.EN), ("de-DE", None), ("", None)],
+)
+def test_language_from_regional_format_reads_the_user_locale_on_windows(
+    windows_locales, monkeypatch, locale_name, expected
+):
+    """The locale name of the user's regional format, "" when it can't be read. The locale variables are ignored."""
+    windows_locales(0x0409, locale_name)
+    monkeypatch.setenv("LANG", "en_US.UTF-8" if expected is Language.FR else "fr_FR.UTF-8")
+
+    assert Language.from_regional_format() is expected
+
+
+@pytest.mark.unit
+def test_regional_format_and_display_language_may_differ_on_windows(windows_locales):
+    """An English Windows used with a French regional format: texts in English, csv files as Excel reads them"""
+    windows_locales(0x0409, "fr-FR")
+
+    assert Language.from_system() is Language.EN
+    assert Language.from_regional_format() is Language.FR
 
 
 # ================================================================================

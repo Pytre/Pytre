@@ -10,8 +10,8 @@ from decimal import Decimal
 
 import pytest
 
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.sql_query.converter import DECIMAL_TYPES, ParamConverter, ResultConverter
-from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 # ================================================================================
 # Fixtures
@@ -654,7 +654,7 @@ def test_from_result_unknown_type(result_converter):
 def test_param_and_result_converters_use_their_own_format():
     """The interface and the csv file have formats of their own: each converter only reads its own"""
     param_converter = ParamConverter(DisplayFormat(date_format="%Y-%m-%d", decimal_separator="."))
-    result_converter = ResultConverter(CsvFormat(date_format="%d/%m/%Y", decimal_separator=","))
+    result_converter = ResultConverter(CsvFormat(delimiter=";", date_format="%d/%m/%Y", decimal_separator=","))
 
     assert param_converter.to_display("date", "2025-12-25") == "2025-12-25"
     assert result_converter.from_result(date(2025, 12, 25)) == "25/12/2025"

@@ -4,17 +4,16 @@ from datetime import datetime
 from pathlib import Path
 
 from Pytre_Core.app_folders import get_cache_folder
+from Pytre_Core.formats import CsvFormat
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
-from Pytre_Core.user_prefs import UserPrefs
 
 REPLACE_PARAM_PATTERN = re.compile(r"(?<![\d\w#_\$@])(@[\d\w#_\$@]+)")
 
 
 class CmdBuilder:
-    def __init__(self, user_prefs: UserPrefs, raw_cmd: str, parameters: SqlParameters):
-        self.user_prefs: UserPrefs = user_prefs
+    def __init__(self, raw_cmd: str, parameters: SqlParameters):
         self.raw_cmd: str = raw_cmd
         self.parameters: SqlParameters = parameters
         self.template: str = self._build_template()
@@ -33,7 +32,9 @@ class CmdBuilder:
 
         return cmd_template
 
-    def build_exec_local_cfg(self, server_id: str, query_id: str, file_output: bool = True) -> LocalExecuteCfg:
+    def build_exec_local_cfg(
+        self, server_id: str, query_id: str, file_output: bool = True, csv_format: CsvFormat | None = None
+    ) -> LocalExecuteCfg:
         cmd_template, cmd_parameters = self.build_command()
 
         # extraction file to write to
@@ -57,15 +58,22 @@ class CmdBuilder:
             query_id=query_id,
             cmd_template=cmd_template,
             extract_file=extract_file,
-            csv_format=self.user_prefs.csv_format,
+            csv_format=csv_format or CsvFormat(),
             params_metadata=params_metadata,
             cmd_parameters=cmd_parameters,
         )
 
     def build_exec_remote_cfg(
-        self, server: RemoteServer, query_id: str, remote_query_id: str, file_output: bool = True
+        self,
+        server: RemoteServer,
+        query_id: str,
+        remote_query_id: str,
+        file_output: bool = True,
+        csv_format: CsvFormat | None = None,
     ) -> RemoteExecuteCfg:
-        base_cfg = self.build_exec_local_cfg(server.id_on_remote, query_id, file_output=file_output)
+        base_cfg = self.build_exec_local_cfg(
+            server.id_on_remote, query_id, file_output=file_output, csv_format=csv_format
+        )
 
         display_parameters: dict[str, str] = {}
         param: SqlParam

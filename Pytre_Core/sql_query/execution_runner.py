@@ -7,6 +7,7 @@ from threading import Lock, Thread
 
 from Pytre_Core import i18n
 from Pytre_Core.context import AppContext, AppMode, UserContext
+from Pytre_Core.formats import CsvFormat
 from Pytre_Core.i18n import Language
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg, ExecTaskMsg
 from Pytre_Core.sql_query.log_utils import log as _log, set_log_queue
@@ -27,6 +28,15 @@ class ProcessConfig:
     queue_result: Queue
     stop_requested: ProcEvent
     cannot_stop: ProcEvent
+
+
+@dataclass(frozen=True)
+class ExecTaskCfg:
+    """A query to execute, sent by the interface to the execution process, see ExecutionRunner.input_task()"""
+
+    server_id: str
+    query_data: dict  # the query, from Query.serialize()
+    csv_format: CsvFormat  # the csv format its result is written in
 
 
 class ExecutionRunner:
@@ -146,7 +156,7 @@ class ExecutionRunner:
             if not self.cannot_stop.is_set():
                 log("Trying to stop task normally")
                 self.stop_requested.set()
-                self.queue_task.put((ExecTaskMsg.STOP, "", ""))
+                self.queue_task.put((ExecTaskMsg.STOP, None))
                 self.process.join(timeout=5.0)
 
             if self.process.is_alive():
@@ -161,9 +171,9 @@ class ExecutionRunner:
 
             log("Task stopped")
 
-    def input_task(self, server_id: str, query_data):
-        """Sends the execution process a task: the serialized query `query_data`, to execute on `server_id`. Raises
-        RuntimeError if the process isn't ready: still being created, or gone, then created again."""
+    def input_task(self, task: ExecTaskCfg):
+        """Sends the execution process `task`. Raises RuntimeError if the process isn't ready: still being created,
+        or gone, then created again."""
         with self._create_lock:
             if self.creating_process:
                 raise RuntimeError("Can't run the query task, execution process being created...")
@@ -179,7 +189,7 @@ class ExecutionRunner:
 
         self.cannot_stop.clear()
         self.stop_requested.clear()
-        self.queue_task.put((ExecTaskMsg.START, server_id, query_data))
+        self.queue_task.put((ExecTaskMsg.START, task))
 
 
 class ExecutionProcess:
@@ -189,7 +199,7 @@ class ExecutionProcess:
 
     def __init__(self, config: ProcessConfig, app_mode: AppMode):
         set_log_queue(config.queue_result)
-        i18n.activate_language(config.language)  # before the contexts: the user's preferences take its defaults
+        i18n.activate_language(config.language)  # before the contexts: the interface's formats follow it
         self.queue_task: Queue = config.queue_task
         self.queue_result: Queue = config.queue_result
         self.stop_requested: ProcEvent = config.stop_requested
@@ -223,32 +233,30 @@ class ExecutionProcess:
 
         try:
             while True:
-                msg_type, server_id, query_data = self.queue_task.get()
+                msg_type, task = self.queue_task.get()
                 if msg_type == ExecTaskMsg.STOP:
                     break
                 elif msg_type == ExecTaskMsg.START:
-                    self._execute_task(server_id, query_data)
+                    self._execute_task(task)
         except Exception as e:
             log(f"Execution process unexpected error: {e}", logging.ERROR)
         finally:
             log("Execution process ending")
 
-    def _execute_task(self, server_id: str, query_data: dict):
-        """Executes the serialized query `query_data` on `server_id`: its output and logs go to `queue_result`, then
-        its result, the number of rows extracted and the file. Always ends with DONE, after an ERROR if it failed
-        unexpectedly."""
+    def _execute_task(self, task: ExecTaskCfg):
+        """Executes `task`: its output and logs go to `queue_result`, then its result, the number of rows extracted
+        and the file. Always ends with DONE, after an ERROR if it failed unexpectedly."""
         try:
             self.queue_result.put((ExecResultMsg.PRINT, "Query task starting"))
 
-            self.user_ctx.user_prefs.load()  # prefs may have been changed
-            query: Query = Query.deserialize(self.app_ctx, self.user_ctx, query_data)
+            query: Query = Query.deserialize(self.app_ctx, self.user_ctx, task.query_data)
 
             query_execute: QueryExecute = QueryExecute(self.app_ctx, self.user_ctx, query=query)
             query_execute.queue = self.queue_result
             query_execute.stop_requested = self.stop_requested
             query_execute.cannot_stop = self.cannot_stop
 
-            result = query_execute.execute(server_id=server_id, file_output=True)
+            result = query_execute.execute(server_id=task.server_id, file_output=True, csv_format=task.csv_format)
             rows_number, output_file = result
             del query
             self.queue_result.put((ExecResultMsg.RESULT, (rows_number, output_file)))

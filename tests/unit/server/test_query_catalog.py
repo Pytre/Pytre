@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.sql_query.loader import QueryBuildError, QuerySource
-from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Server.query_catalog import QueryCatalog, log_build_errors
 
 

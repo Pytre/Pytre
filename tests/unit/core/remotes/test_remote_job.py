@@ -15,6 +15,7 @@ import httpx2
 import pytest
 
 from Pytre_Core import remote_job as remote_job_module
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.remote_http import (
     REQUEST_TIMEOUT,
     RemoteAuthError,
@@ -27,7 +28,6 @@ from Pytre_Core.remote_http import (
 from Pytre_Core.remote_job import _JOB_READ_TIMEOUT, _JOB_RETRY_SECS, RemoteJob
 from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, Batch
 from Pytre_Core.remotes import RemoteServer
-from Pytre_Core.user_prefs import DisplayFormat
 from tests.unit.core.remotes.fakes import (
     HTTPS_REQUIRED,
     FakeResponse,

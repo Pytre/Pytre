@@ -1,8 +1,8 @@
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.i18n import N_, translatable_err
-from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 DATE_CMD_FORMAT: str = "%Y-%m-%d"  # date in the SQL command
 DATETIME_CMD_FORMAT: str = "%Y-%m-%d %H:%M:%S"  # datetime in the SQL command

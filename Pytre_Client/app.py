@@ -13,6 +13,7 @@ from types import TracebackType
 from Pytre_Client import ui_utils
 from Pytre_Client.app_about import AboutWindow
 from Pytre_Client.app_console import ConsoleWindow
+from Pytre_Client.app_csv_picker import CsvPresetPicker
 from Pytre_Client.app_debug import DebugWindow
 from Pytre_Client.app_execution import QueryExecution
 from Pytre_Client.app_logs import LogsWindow
@@ -494,7 +495,7 @@ class App(tk.Toplevel):
             height=7,
             wrap="word",
             state="disabled",
-            font=("TkFixedFont", self.font_size),
+            font=(font.nametofont("TkDefaultFont").actual("family"), self.font_size),
         )
         self.output_textbox_scrollbar = ttk.Scrollbar(
             self.output_frame,
@@ -519,18 +520,20 @@ class App(tk.Toplevel):
         self.btn_frame = ttk.Frame(self.output_and_btn_frame, borderwidth=2)
         self.btn_frame.grid(row=1, column=0, padx=0, pady=0, sticky="nswe")
 
-        self.btn_log = ttk.Button(self.btn_frame, text="\U0001f56e", width=4, command=self.open_logs)
+        self.btn_log = ttk.Button(self.btn_frame, text="\U0001f56e", width=5, command=self.open_logs)
+        self.csv_picker = CsvPresetPicker(self.btn_frame, user_prefs=self.user_ctx.user_prefs, output=self)
         self.btn_execute = ttk.Button(self.btn_frame, text=_("Execute"), state="disable", command=self.execute_query)
         self.btn_debug = ttk.Button(self.btn_frame, text=_("Debug"), state="disable", command=self.debug_query)
 
         self.btn_log.grid(row=0, column=0, padx=2, pady=0, sticky="nswe")
-        self.btn_execute.grid(row=0, column=2, padx=2, pady=0, sticky="nswe")
-        self.btn_debug.grid(row=0, column=3, padx=2, pady=0, sticky="nswe")
+        self.csv_picker.grid(row=0, column=1, columnspan=3, padx=2, pady=0, sticky="nsw")
+        self.btn_execute.grid(row=0, column=5, padx=2, pady=0, sticky="nswe")
+        self.btn_debug.grid(row=0, column=6, padx=2, pady=0, sticky="nswe")
 
         # weights of the rows and columns
         self.btn_frame.rowconfigure(0, weight=1)
         for column in range(self.btn_frame.grid_size()[0]):
-            my_weight = 1 if column == 1 else 0
+            my_weight = 1 if column == 4 else 0
             self.btn_frame.columnconfigure(column, weight=my_weight)
 
     def setup_ui_position(self) -> None:
@@ -569,6 +572,7 @@ class App(tk.Toplevel):
         self.queries_btn_refresh["state"] = "disable"
         self.queries_tree["selectmode"] = "none"
         self.params_frame.set_enabled(False)
+        self.csv_picker.set_enabled(False)
 
     def unlock_ui(self, query_exec: bool = False) -> None:
         if query_exec:
@@ -585,6 +589,7 @@ class App(tk.Toplevel):
         self.queries_btn_refresh["state"] = "enable"
         self.queries_tree["selectmode"] = "browse"
         self.params_frame.set_enabled(True)
+        self.csv_picker.set_enabled(True)
 
     # ------------------------------------------------------------------------------------------
     # Loading of the queries, the servers and the logins to the remotes
@@ -914,6 +919,20 @@ class App(tk.Toplevel):
         except AttributeError:
             pass
 
+    def output_tab_aligned(self, txt_message: str) -> None:
+        """Writes `txt_message` in place of the output, the text after the first tab of each line in a column just
+        past the widest text before it"""
+        aligned_tag = "aligned"
+
+        text_font = font.Font(font=self.output_textbox["font"])
+        widths = [text_font.measure(line.partition("\t")[0]) for line in txt_message.splitlines() if "\t" in line]
+
+        tab_stop = max(widths, default=0) + text_font.measure(" ")
+        self.output_textbox.tag_configure(aligned_tag, tabs=(tab_stop,))
+
+        self.output_msg("")
+        self.output_msg(txt_message, tag=aligned_tag)
+
     def output_is_empty(self) -> bool:
         return not self.output_textbox.get("1.0", "end-1c")
 
@@ -1042,7 +1061,9 @@ class App(tk.Toplevel):
             self.refresh_queries(reload_remotes=True, hide_end_msg=True)
 
     def manage_user_prefs(self) -> None:
-        UserPrefsWindow(self.user_ctx.user_prefs, parent=self, on_restart=self.restart)
+        UserPrefsWindow(
+            self.user_ctx.user_prefs, parent=self, on_close_callback=self.csv_picker.refresh, on_restart=self.restart
+        )
 
     def manage_settings(self) -> None:
         SettingsWindow(self.app_ctx.settings, parent=self, on_close_callback=self.app_ctx.settings.reload)

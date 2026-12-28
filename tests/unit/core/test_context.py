@@ -18,7 +18,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from Pytre_Core.context import AppContext, AppMode, UserContext, detect_client_mode
-from Pytre_Core.user_prefs import DisplayFormat
+from Pytre_Core.formats import DisplayFormat
 
 # ================================================================================
 # AppContext

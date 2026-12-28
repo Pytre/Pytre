@@ -4,9 +4,9 @@ from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.sql_query.converter import DATE_CMD_FORMAT, DECIMAL_TYPES, ParamConverter
-from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import User
 
 # Patterns for parsing SQL parameters when SqlParam is initializated

@@ -7,6 +7,7 @@ import json
 import httpx2
 import pytest
 
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remote_http import (
     RemoteAuthError,
@@ -16,7 +17,6 @@ from Pytre_Core.remote_http import (
     RemoteRequestError,
 )
 from Pytre_Core.remotes import Remote, RemoteServer
-from Pytre_Core.user_prefs import DisplayFormat
 from tests.unit.core.remotes.fakes import (
     FakeResponse,
     make_token,

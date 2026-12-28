@@ -2,12 +2,12 @@ from pathlib import Path
 from typing import Self
 
 from Pytre_Core.context import AppContext, UserContext
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.remotes import RemoteServer
 from Pytre_Core.sql_query.cmd_builder import CmdBuilder
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.file_parser import FileParser
 from Pytre_Core.sql_query.parameters import SqlParam, SqlParameters
-from Pytre_Core.user_prefs import DisplayFormat
 
 
 class Query:
@@ -33,7 +33,7 @@ class Query:
         self.servers_id: list[str] = self.infos.get("servers", all_servers_id)
 
         self.parameters = SqlParameters(self.user_ctx.display_format, self.user_ctx.user, self.file_content)
-        self.cmd_builder = CmdBuilder(self.user_ctx.user_prefs, self.raw_cmd, self.parameters)
+        self.cmd_builder = CmdBuilder(self.raw_cmd, self.parameters)
 
     @property
     def file_id(self):
@@ -87,12 +87,20 @@ class Query:
         """Position and length of the parameters once replaced by their values"""
         return self.cmd_builder.params_pos_for_debug(only_inlined)
 
-    def get_exec_config(self, server_id: str = "", file_output: bool = True) -> LocalExecuteCfg | RemoteExecuteCfg:
+    def get_exec_config(
+        self, server_id: str = "", file_output: bool = True, csv_format: CsvFormat | None = None
+    ) -> LocalExecuteCfg | RemoteExecuteCfg:
+        """Configuration to execute the query on `server_id`, from the remote server's when set.
+        `csv_format` is the one the result is written in, the standard one if None."""
         if self.remote_server:
-            return self.cmd_builder.build_exec_remote_cfg(self.remote_server, self.name, self.file_id, file_output)
+            return self.cmd_builder.build_exec_remote_cfg(
+                self.remote_server, self.name, self.file_id, file_output=file_output, csv_format=csv_format
+            )
         else:
             select_server_id: str = server_id or (self.servers_id[0] if self.servers_id else "")
-            return self.cmd_builder.build_exec_local_cfg(select_server_id, self.name, file_output)
+            return self.cmd_builder.build_exec_local_cfg(
+                select_server_id, self.name, file_output=file_output, csv_format=csv_format
+            )
 
     def get_template_hash(self) -> str:
         return self.cmd_builder.get_template_hash()
@@ -148,7 +156,7 @@ class Query:
 
         display_format = DisplayFormat(**data["display_format"])  # format display_params were rendered with
         query.parameters = SqlParameters(display_format, query_user_ctx.user, query.file_content)
-        query.cmd_builder = CmdBuilder(query_user_ctx.user_prefs, query.raw_cmd, query.parameters)
+        query.cmd_builder = CmdBuilder(query.raw_cmd, query.parameters)
 
         display_params: dict[str, str] = data["display_params"]
         query.set_display_values(display_params)

@@ -1,3 +1,4 @@
+import copy
 import sys
 import tkinter as tk
 from collections.abc import Callable
@@ -11,9 +12,20 @@ import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_theme
 from Pytre_Core import i18n
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.csv_prefs import CsvPrefs, CsvPreset
+from Pytre_Core.formats import CsvFormat
 from Pytre_Core.i18n import Language, _, translated_msg
 from Pytre_Core.settings import Settings
-from Pytre_Core.user_prefs import CsvFormat, PrefEnum, UserPrefs
+from Pytre_Core.user_prefs import PrefEnum, UserPrefs
+
+CSV_PRESET_KEY: str = "csv_preset"  # entry of the csv preset, the CSV_FIELD_KEYS ones show its values
+CSV_FIELD_KEYS: dict[str, str] = {  # entry -> CsvFormat field it shows
+    "csv_date_format": "date_format",
+    "csv_decimal_separator": "decimal_separator",
+    "csv_delimiter": "delimiter",
+    "csv_quotechar": "quotechar",
+}
+CSV_ENCODING_KEY: str = "csv_encoding"  # entry of the csv encoding, the same whatever the preset
 
 
 @dataclass(frozen=True)
@@ -145,6 +157,8 @@ class MainSettingsWindow(tk.Toplevel):
                 w_var = tk.StringVar()
                 w_entry = ttk.Combobox(self.entries_frame, textvariable=w_var, state="readonly")
                 w_entry.configure(values=list(spec.choices.values()))  # the labels
+                if spec.cmd:
+                    w_entry.bind("<<ComboboxSelected>>", lambda _event, cmd=spec.cmd: cmd())
             else:
                 w_var = tk.StringVar()
                 w_entry = ttk.Entry(self.entries_frame, textvariable=w_var)
@@ -265,6 +279,14 @@ class UserPrefsWindow(MainSettingsWindow):
         self.user_prefs = user_prefs
         self.on_restart = on_restart
         self.language_at_open: Language = user_prefs.get(PrefEnum.LANGUAGE)
+
+        self.csv_prefs: CsvPrefs = user_prefs.get(PrefEnum.CSV_PREFS)
+        self.csv_presets: dict[str, CsvPreset | Language] = {
+            preset.value: preset for preset in self.csv_prefs.ordered_presets_list()
+        }
+        self.csv_shown: CsvPreset | Language = self.csv_prefs.preset  # preset whose values the csv entries show
+        self.csv_custom_texts: dict[str, str] = self.csv_prefs.custom.to_dict()  # Custom's, kept while another shows
+
         super().__init__(parent=parent, on_close_callback=on_close_callback)  # builds the entries: needs the above
 
     # ------------------------------------------------------------------------------------------
@@ -277,15 +299,23 @@ class UserPrefsWindow(MainSettingsWindow):
         )
 
     def _get_entries_spec(self) -> dict[str, EntrySpec]:
+        csv_choices = {preset.value: CsvPrefs.label_of(preset) for preset in self.csv_prefs.ordered_presets_list()}
+
         return {
             PrefEnum.LANGUAGE.json_name: EntrySpec(
                 text=_("Language"), type=EntryType.COMBOBOX, choices=self._language_choices()
             ),
-            PrefEnum.CSV_DATE_FORMAT.json_name: EntrySpec(text=_("CSV date format")),
-            PrefEnum.CSV_DECIMAL_SEPARATOR.json_name: EntrySpec(text=_("CSV decimal separator")),
-            PrefEnum.CSV_DELIMITER.json_name: EntrySpec(text=_("CSV field separator")),
-            PrefEnum.CSV_QUOTECHAR.json_name: EntrySpec(text=_("CSV text qualifier")),
-            PrefEnum.CSV_ENCODING.json_name: EntrySpec(text=_("CSV encoding")),
+            CSV_PRESET_KEY: EntrySpec(
+                text=_("CSV format"),
+                type=EntryType.COMBOBOX,
+                choices=csv_choices,
+                cmd=self._csv_preset_changed,
+            ),
+            "csv_date_format": EntrySpec(text=_("CSV date format")),
+            "csv_decimal_separator": EntrySpec(text=_("CSV decimal separator")),
+            "csv_delimiter": EntrySpec(text=_("CSV field separator")),
+            "csv_quotechar": EntrySpec(text=_("CSV text qualifier")),
+            CSV_ENCODING_KEY: EntrySpec(text=_("CSV encoding")),
             PrefEnum.CACHE_DAYS.json_name: EntrySpec(text=_("Days of cache to keep")),
         }
 
@@ -300,7 +330,21 @@ class UserPrefsWindow(MainSettingsWindow):
         return {Language.SYSTEM.value: system, **{language.value: language.native_name for language in others}}
 
     # ------------------------------------------------------------------------------------------
-    # Loading and saving the settings
+    # CSV format
+    # ------------------------------------------------------------------------------------------
+    def _csv_preset_changed(self) -> None:
+        """Shows the values of the preset selected, editable for Custom only: those typed for it are kept meanwhile"""
+        if self.csv_shown is CsvPreset.CUSTOM:
+            self.csv_custom_texts = self._csv_get_current_values()
+        self.csv_shown = self.csv_presets[self.entries[CSV_PRESET_KEY].get_value()]
+        self._csv_settings_load(self.csv_shown)
+
+    def _csv_get_current_values(self) -> dict[str, str]:
+        """Values of the csv entries, by CsvFormat field"""
+        return {field_name: self.entries[key].w_var.get() for key, field_name in CSV_FIELD_KEYS.items()}
+
+    # ------------------------------------------------------------------------------------------
+    # Loading the settings
     # ------------------------------------------------------------------------------------------
     def settings_load(self):
         prefs_dict = self.user_prefs.to_json()
@@ -314,32 +358,44 @@ class UserPrefsWindow(MainSettingsWindow):
                 val = item.transform(val)
             item.set_value(val)
 
+        self.entries[CSV_PRESET_KEY].set_value(self.csv_shown.value)
+        self.entries[CSV_ENCODING_KEY].set_value(self.csv_prefs.encoding)
+        self._csv_settings_load(self.csv_shown)
+
+    def _csv_settings_load(self, preset: CsvPreset | Language) -> None:
+        """Shows the values of `preset` in the csv entries, greyed but for Custom"""
+        is_custom = preset is CsvPreset.CUSTOM
+        format_values = self.csv_custom_texts if is_custom else self.csv_prefs.format_of(preset).to_dict()
+        for key, field_name in CSV_FIELD_KEYS.items():
+            item = self.entries[key]
+            item.w_var.set(format_values[field_name])
+            item.w_entry["state"] = "normal" if is_custom else "disabled"
+
+    # ------------------------------------------------------------------------------------------
+    # Saving the settings
+    # ------------------------------------------------------------------------------------------
     def settings_save(self):
-        delimiter = self.entries[PrefEnum.CSV_DELIMITER.json_name].w_var.get()
-        quotechar = self.entries[PrefEnum.CSV_QUOTECHAR.json_name].w_var.get()
         try:
-            CsvFormat.validate_dialect(delimiter, quotechar)
+            prefs = self._entries_to_prefs()
+        except KeyError as e:
+            msg = _("Saving failed, key '{key}' unknown in PrefEnum").format(key=e.args[0])
+            messagebox.showwarning(title=_("Settings update"), message=msg, parent=self)
+            return
         except ValueError as e:
             messagebox.showerror(title=_("Settings update"), message=translated_msg(e), parent=self)
             return
 
-        for json_name, item in self.entries.items():
-            val = item.get_value()
-
+        for pref_enum, val in prefs.items():
             try:
-                pref_enum = PrefEnum.from_json_name(json_name)
                 warning = self.user_prefs.set(pref_enum, val, False)
                 if warning:
-                    msg = _("Warning '{key}':\n{warning}\n\nContinue?").format(key=json_name, warning=warning)
+                    msg = _("Warning '{key}':\n{warning}\n\nContinue?")
+                    msg = msg.format(key=pref_enum.json_name, warning=warning)
                     confirm = messagebox.askyesno(title=_("Settings update"), message=msg, parent=self)
                     if not confirm:
                         return
-            except KeyError:
-                msg = _("Saving failed, key '{key}' unknown in PrefEnum").format(key=json_name)
-                messagebox.showwarning(title=_("Settings update"), message=msg, parent=self)
-                return
             except (TypeError, ValueError, AttributeError) as e:
-                msg = _("Saving '{key}' failed:\n{error}").format(key=json_name, error=translated_msg(e))
+                msg = _("Saving '{key}' failed:\n{error}").format(key=pref_enum.json_name, error=translated_msg(e))
                 messagebox.showerror(title=_("Settings update"), message=msg, parent=self)
                 return
 
@@ -357,6 +413,27 @@ class UserPrefsWindow(MainSettingsWindow):
         else:
             msg = _("Problem while saving!")
             messagebox.showerror(title=_("Settings update"), message=msg, parent=self)
+
+    def _entries_to_prefs(self) -> dict[PrefEnum, Any]:
+        """Values of the entries by preference, the csv ones gathered in the csv preferences.
+        Raises KeyError if an entry isn't a preference, ValueError if the csv values aren't usable."""
+        csv_keys = {CSV_PRESET_KEY, CSV_ENCODING_KEY, *CSV_FIELD_KEYS}
+        prefs = {
+            PrefEnum.from_json_name(key): item.get_value() for key, item in self.entries.items() if key not in csv_keys
+        }
+        prefs[PrefEnum.CSV_PREFS] = self._csv_prefs_to_save()
+        return prefs
+
+    def _csv_prefs_to_save(self) -> CsvPrefs:
+        """The csv preferences chosen, Custom's values kept only when it's the preset chosen, the encoding whatever
+        the preset. A copy: the user's preferences change only once saved. Raises ValueError if Custom's values or
+        the encoding aren't usable."""
+        csv_prefs = copy.deepcopy(self.csv_prefs)
+        if self.csv_shown is CsvPreset.CUSTOM:
+            csv_prefs.custom = CsvFormat.from_dict(self._csv_get_current_values())
+        csv_prefs.encoding = self.entries[CSV_ENCODING_KEY].w_var.get()
+        csv_prefs.use_preset(self.csv_shown)
+        return csv_prefs
 
 
 if __name__ == "__main__":

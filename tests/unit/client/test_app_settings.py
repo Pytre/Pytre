@@ -1,6 +1,6 @@
 """
-Tests for Pytre_Client/app_settings.py: the list of the user preferences window and the restart proposed when the
-language changes. Against a real (hidden) Tk window, since a display is available.
+Tests for Pytre_Client/app_settings.py: the lists of the user preferences window, the csv format block and the
+restart proposed when the language changes. Against a real (hidden) Tk window, since a display is available.
 """
 
 from tkinter import ttk
@@ -8,20 +8,29 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from Pytre_Client.app_settings import UserPrefsWindow
+from Pytre_Client.app_settings import CSV_ENCODING_KEY, CSV_FIELD_KEYS, CSV_PRESET_KEY, UserPrefsWindow
 from Pytre_Core import i18n
+from Pytre_Core.csv_prefs import CsvPrefs, CsvPreset
+from Pytre_Core.formats import CsvFormat
 from Pytre_Core.i18n import Language
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 
 pytestmark = pytest.mark.unit
 
 LANGUAGE_KEY = PrefEnum.LANGUAGE.json_name
+CACHE_DAYS_KEY = PrefEnum.CACHE_DAYS.json_name
 
 
 @pytest.fixture(autouse=True)
 def english_active(monkeypatch):
     """English as the active language, as before any activation: whatever a former test activated"""
     monkeypatch.setattr(i18n, "_active", Language.EN)
+
+
+@pytest.fixture(autouse=True)
+def french_regional_format(monkeypatch):
+    """A French regional format, the one of the System csv preset, whatever the machine running the tests"""
+    monkeypatch.setattr(Language, "from_regional_format", classmethod(lambda _cls: Language.FR))
 
 
 @pytest.fixture
@@ -107,11 +116,208 @@ def test_get_value_is_the_value_at_the_position_selected_not_its_label(open_wind
 
 
 def test_the_other_entries_keep_their_text(open_window):
-    entry = open_window().entries[PrefEnum.CSV_DELIMITER.json_name]
+    entry = open_window().entries[CACHE_DAYS_KEY]
 
-    entry.set_value("|")
+    entry.set_value("30")
 
-    assert entry.get_value() == "|"
+    assert entry.get_value() == "30"
+
+
+# ================================================================================
+# The csv format
+# ================================================================================
+
+
+def csv_combobox(window: UserPrefsWindow) -> ttk.Combobox:
+    combobox = window.entries[CSV_PRESET_KEY].w_entry
+    assert isinstance(combobox, ttk.Combobox)
+    return combobox
+
+
+def choose_csv_preset(window: UserPrefsWindow, preset: CsvPreset | Language) -> None:
+    """Selects `preset` as the user does, the event of the list included"""
+    window.entries[CSV_PRESET_KEY].set_value(preset.value)
+    csv_combobox(window).event_generate("<<ComboboxSelected>>")
+
+
+def csv_texts(window: UserPrefsWindow) -> dict[str, str]:
+    """Texts of the csv entries showing the format of the preset, by CsvFormat field"""
+    return {field_name: window.entries[key].w_var.get() for key, field_name in CSV_FIELD_KEYS.items()}
+
+
+def csv_states(window: UserPrefsWindow) -> set[str]:
+    return {str(window.entries[key].w_entry.cget("state")) for key in CSV_FIELD_KEYS}
+
+
+def type_csv_texts(window: UserPrefsWindow, **texts: str) -> None:
+    for key, field_name in CSV_FIELD_KEYS.items():
+        if field_name in texts:
+            window.entries[key].w_var.set(texts[field_name])
+
+
+def saved_csv_prefs() -> CsvPrefs:
+    """The csv preferences of the file, as the next start reads them"""
+    return UserPrefs().get(PrefEnum.CSV_PREFS)
+
+
+def test_csv_presets_are_listed_in_the_order_of_the_csv_prefs(open_window, prefs):
+    expected = [CsvPrefs.label_of(preset) for preset in prefs.get(PrefEnum.CSV_PREFS).ordered_presets_list()]
+
+    labels = list(csv_combobox(open_window()).cget("values"))
+
+    assert labels == expected
+    assert labels[:3] == ["System", "Standard", "Custom"]
+
+
+def test_csv_preset_list_cannot_be_typed_in(open_window):
+    assert str(csv_combobox(open_window()).cget("state")) == "readonly"
+
+
+@pytest.mark.parametrize("preset", [CsvPreset.SYSTEM, CsvPreset.STANDARD, CsvPreset.CUSTOM, Language.EN])
+def test_the_saved_csv_preset_is_selected_with_its_values(open_window, prefs, preset):
+    csv_prefs = CsvPrefs(custom=CsvFormat(delimiter="|"))
+    csv_prefs.use_preset(preset)
+    prefs.set(PrefEnum.CSV_PREFS, csv_prefs, save=False)
+
+    window = open_window()
+
+    assert window.entries[CSV_PRESET_KEY].get_value() == preset.value
+    assert csv_texts(window) == {name: csv_prefs.format_of(preset).to_dict()[name] for name in CSV_FIELD_KEYS.values()}
+
+
+def test_the_values_of_a_preset_are_greyed(open_window):
+    window = open_window()
+
+    for preset in (CsvPreset.SYSTEM, CsvPreset.STANDARD, Language.EN):
+        choose_csv_preset(window, preset)
+        assert csv_states(window) == {"disabled"}
+
+
+def test_the_values_of_custom_can_be_typed(open_window):
+    window = open_window()
+
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+
+    assert csv_states(window) == {"normal"}
+
+
+def test_choosing_a_preset_shows_its_values(open_window):
+    window = open_window()
+
+    choose_csv_preset(window, CsvPreset.STANDARD)
+
+    assert csv_texts(window)["delimiter"] == ","
+    assert csv_texts(window)["date_format"] == "%Y-%m-%d"
+
+
+def test_the_values_typed_for_custom_are_found_back_after_looking_at_another_preset(open_window):
+    window = open_window()
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+    type_csv_texts(window, delimiter="|", date_format="%d.%m.%Y")
+
+    choose_csv_preset(window, Language.EN)
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+
+    assert (csv_texts(window)["delimiter"], csv_texts(window)["date_format"]) == ("|", "%d.%m.%Y")
+
+
+def test_the_encoding_can_always_be_typed(open_window):
+    window = open_window()
+
+    for preset in (CsvPreset.SYSTEM, CsvPreset.CUSTOM, Language.EN):
+        choose_csv_preset(window, preset)
+        assert str(window.entries[CSV_ENCODING_KEY].w_entry.cget("state")) == "normal"
+
+
+def test_the_saved_encoding_is_shown(open_window, prefs):
+    csv_prefs = CsvPrefs()
+    csv_prefs.encoding = "cp1252"
+    prefs.set(PrefEnum.CSV_PREFS, csv_prefs, save=False)
+
+    assert open_window().entries[CSV_ENCODING_KEY].get_value() == "cp1252"
+
+
+def test_a_preset_chosen_is_saved(open_window):
+    window = open_window()
+    choose_csv_preset(window, Language.EN)
+
+    window.settings_save()
+
+    assert saved_csv_prefs().preset is Language.EN
+    assert not window.winfo_exists()
+
+
+def test_the_values_typed_for_custom_are_saved_when_custom_is_chosen(open_window):
+    window = open_window()
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+    type_csv_texts(window, delimiter="|", quotechar="'", date_format="%d.%m.%Y", decimal_separator=".")
+
+    window.settings_save()
+
+    csv_prefs = saved_csv_prefs()
+    assert csv_prefs.preset is CsvPreset.CUSTOM
+    assert csv_prefs.format == CsvFormat(delimiter="|", quotechar="'", date_format="%d.%m.%Y", decimal_separator=".")
+
+
+def test_the_values_typed_for_custom_are_left_when_another_preset_is_chosen(open_window, prefs):
+    custom_before = prefs.get(PrefEnum.CSV_PREFS).custom
+    window = open_window()
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+    type_csv_texts(window, delimiter="|")
+    choose_csv_preset(window, CsvPreset.STANDARD)
+
+    window.settings_save()
+
+    csv_prefs = saved_csv_prefs()
+    assert csv_prefs.preset is CsvPreset.STANDARD
+    assert csv_prefs.custom == custom_before
+
+
+def test_the_encoding_is_saved_whatever_the_preset(open_window):
+    window = open_window()
+    choose_csv_preset(window, Language.FR)
+    window.entries[CSV_ENCODING_KEY].set_value("utf-8")
+
+    window.settings_save()
+
+    assert saved_csv_prefs().format.encoding == "utf-8"
+    assert saved_csv_prefs().preset is Language.FR
+
+
+@pytest.mark.parametrize(
+    ("custom_texts", "encoding"),
+    [({"delimiter": ";;"}, "utf-8"), ({"delimiter": '"'}, "utf-8"), ({}, "not-a-real-encoding")],
+    ids=["delimiter too long", "delimiter as the quote character", "unknown encoding"],
+)
+def test_unusable_csv_values_are_shown_and_nothing_is_saved(open_window, prefs, custom_texts, encoding):
+    prefs.save()
+    window = open_window()
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+    type_csv_texts(window, **custom_texts)
+    window.entries[CSV_ENCODING_KEY].set_value(encoding)
+    choose_language(window, Language.FR)
+
+    with patch("Pytre_Client.app_settings.messagebox.showerror") as mock_error:
+        window.settings_save()
+
+    mock_error.assert_called_once()
+    assert window.winfo_exists()
+    assert saved_csv_prefs().preset is CsvPreset.SYSTEM
+    assert UserPrefs().get(PrefEnum.LANGUAGE) is Language.SYSTEM  # nothing else saved either
+
+
+def test_the_csv_prefs_of_the_user_change_only_once_saved(open_window, prefs):
+    """The window works on a copy: closed without saving, the preferences in use are left as they were"""
+    window = open_window()
+    choose_csv_preset(window, CsvPreset.CUSTOM)
+    type_csv_texts(window, delimiter="|")
+    window.entries[CSV_ENCODING_KEY].set_value("utf-8")
+
+    window.app_exit()
+
+    csv_prefs: CsvPrefs = prefs.get(PrefEnum.CSV_PREFS)
+    assert csv_prefs.preset is CsvPreset.SYSTEM
+    assert csv_prefs.format == CsvPrefs().format
 
 
 # ================================================================================
@@ -150,7 +356,7 @@ def test_no_restart_proposed_when_the_language_is_not_changed(open_window):
     """Saving other preferences, after a restart refused once, doesn't ask again"""
     on_restart = Mock()
     window = open_window(on_restart)
-    window.entries[PrefEnum.CSV_DELIMITER.json_name].set_value("|")
+    window.entries[CACHE_DAYS_KEY].set_value("30")
 
     with patch("Pytre_Client.app_settings.messagebox.askyesno") as mock_ask:
         window.settings_save()
@@ -188,12 +394,12 @@ def test_the_language_compared_is_the_one_at_the_opening_of_the_window(open_wind
     on_restart = Mock()
     window = open_window(on_restart)
     choose_language(window, Language.FR)
-    window.entries[PrefEnum.CACHE_DAYS.json_name].set_value("not a number")
+    window.entries[CACHE_DAYS_KEY].set_value("not a number")
 
     with patch("Pytre_Client.app_settings.messagebox.showerror"):
         window.settings_save()  # fails on the cache days, after the language was set
 
-    window.entries[PrefEnum.CACHE_DAYS.json_name].set_value("10")
+    window.entries[CACHE_DAYS_KEY].set_value("10")
     with patch("Pytre_Client.app_settings.messagebox.askyesno", return_value=True) as mock_ask:
         window.settings_save()
 

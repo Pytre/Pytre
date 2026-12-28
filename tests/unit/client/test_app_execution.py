@@ -19,14 +19,16 @@ import Pytre_Client.app_execution as app_execution_module
 from Pytre_Client.app_execution import PROCESS_WAIT_TRIES, TIMER_TAG, QueryExecution
 from Pytre_Core import i18n, utils
 from Pytre_Core.context import AppMode
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.i18n import Language
 from Pytre_Core.remote_http import RemoteAuthError, RemoteRequestError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
-from Pytre_Core.user_prefs import DisplayFormat
+from Pytre_Core.sql_query.execution_runner import ExecTaskCfg
 
 pytestmark = pytest.mark.unit
 
 EXTRACTED = Path("C:/Users/u/AppData/Local/Pytre/cache/Q1.csv")
+USER_CSV_FORMAT = CsvFormat(delimiter="|", encoding="latin-1")  # the one of the user's preferences
 
 
 class _FakeRunner:
@@ -39,15 +41,20 @@ class _FakeRunner:
         self.queue_result: Queue = Queue()
         self.stop_requested = threading.Event()
         self.task_killed = False
-        self.sent: list[tuple[str, Any]] = []
+        self.tasks: list[ExecTaskCfg] = []
         self.created = 0
         self.killed = 0
         self.shut_down = 0
 
-    def input_task(self, server_id: str, query_data: Any) -> None:
+    @property
+    def sent(self) -> list[tuple[str, Any]]:
+        """Server and query of the tasks got"""
+        return [(task.server_id, task.query_data) for task in self.tasks]
+
+    def input_task(self, task: ExecTaskCfg) -> None:
         self.task_killed = False
         self.stop_requested.clear()
-        self.sent.append((server_id, query_data))
+        self.tasks.append(task)
 
     def create_process(self) -> None:
         self.created += 1
@@ -154,7 +161,9 @@ def env(monkeypatch) -> _Env:
         parent=cast(Any, parent),
         app_mode=AppMode.CLIENT,
         output=output,
-        user_prefs=Mock(display_format=DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")),
+        user_prefs=Mock(
+            display_format=DisplayFormat(date_format="%d/%m/%Y", decimal_separator=","), csv_format=USER_CSV_FORMAT
+        ),
         lock_ui=lock_ui,
         unlock_ui=unlock_ui,
         central_logs=lambda: central_logs,
@@ -184,6 +193,13 @@ def test_start_sends_the_query_to_a_ready_process_and_locks_the_ui(env):
     assert env.execution.is_running
     env.lock_ui.assert_called_once()
     assert env.parent.is_scheduled("_check_queue")
+
+
+def test_the_task_sent_carries_the_csv_format_of_the_user(env):
+    """The execution process doesn't read the preferences: the format chosen goes with the task"""
+    env.execution.start("SRV1", env.query)
+
+    assert [task.csv_format for task in env.runner.tasks] == [USER_CSV_FORMAT]
 
 
 def test_done_ends_the_execution_and_unlocks_the_ui(env):

@@ -14,6 +14,7 @@ import pytest
 
 import Pytre_Core.i18n as i18n
 from Pytre_Core.context import AppContext, AppMode
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.remote_http import (
     RemoteExecutionError,
@@ -26,7 +27,6 @@ from Pytre_Core.sql_query.converter import ResultConverter
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
 from Pytre_Core.sql_query.query_drivers_client import ServerConnectionError
 from Pytre_Core.sql_query.query_execute import QueryExecute
-from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 # ================================================================================
 # Fixtures
@@ -212,6 +212,25 @@ def test_load_exec_config_local_sets_server_and_config(qe, base_config):
     assert qe.server is not None
     assert qe.remote is None
     assert qe.converter is not None and qe.converter.csv_format is base_config.csv_format
+
+
+@pytest.mark.unit
+def test_load_exec_config_asks_the_query_for_the_csv_format_given(qe, mock_query):
+    """The execution process gives the user's csv format with the task: the config, then the converter, use it"""
+    csv_format = CsvFormat(delimiter="|")
+
+    qe._load_exec_config("SRV1", True, csv_format)
+
+    mock_query.get_exec_config.assert_called_once_with(server_id="SRV1", file_output=True, csv_format=csv_format)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("csv_format", [None, CsvFormat(delimiter="|")])
+def test_execute_passes_the_csv_format_on(qe, csv_format):
+    with patch.object(qe, "_load_exec_config", side_effect=ValueError("stop here")) as load:
+        qe.execute(server_id="SRV1", csv_format=csv_format)
+
+    load.assert_called_once_with("SRV1", True, csv_format)
 
 
 @pytest.mark.unit

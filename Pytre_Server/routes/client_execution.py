@@ -11,9 +11,9 @@ from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 
 from Pytre_Core.context import UserContext
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.sql_query.loader import build_queries_from_parsers, filter_queries
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.utils import log as _log
 from Pytre_Server.query_catalog import log_build_errors
 from Pytre_Server.server_state import ServerResources, ServerState

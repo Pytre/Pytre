@@ -14,9 +14,9 @@ from unittest.mock import Mock
 import pytest
 
 from Pytre_Client.app_parameters import DEFAULT_TITLE, NO_PARAM_KEY, ParamsFrame
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.sql_query.parameters import SqlParameters
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.user_prefs import DisplayFormat
 
 DECLARE = """DECLARE
 @start as date = '2025-01-31',  -- Début

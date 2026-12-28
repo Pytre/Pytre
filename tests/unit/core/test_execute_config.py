@@ -6,8 +6,8 @@ import dataclasses
 
 import pytest
 
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.sql_query.execute_config import LocalExecuteCfg, RemoteExecuteCfg
-from Pytre_Core.user_prefs import CsvFormat, DisplayFormat
 
 
 @pytest.mark.unit

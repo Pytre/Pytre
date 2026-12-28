@@ -5,6 +5,7 @@ Basic tests for SQL execution runner infrastructure.
 Full integration tests skipped due to multiprocessing complexity.
 """
 
+import pickle
 from dataclasses import FrozenInstanceError
 from multiprocessing import Event as proc_get_event, Queue
 from queue import Empty as QueueIsEmpty
@@ -14,9 +15,12 @@ from unittest.mock import Mock, patch
 import pytest
 
 from Pytre_Core.context import AppMode
+from Pytre_Core.formats import CsvFormat
 from Pytre_Core.i18n import Language
 from Pytre_Core.sql_query.execution_msg import ExecTaskMsg
-from Pytre_Core.sql_query.execution_runner import ExecutionRunner, ProcessConfig
+from Pytre_Core.sql_query.execution_runner import ExecTaskCfg, ExecutionRunner, ProcessConfig
+
+TASK = ExecTaskCfg(server_id="SRV1", query_data={"name": "Q1"}, csv_format=CsvFormat(delimiter="|"))
 
 # ================================================================================
 # ProcessConfig Tests
@@ -226,7 +230,7 @@ def test_execution_runner_shutdown_asks_the_task_to_stop_cleanly(fake_process_fa
         runner.shutdown()
 
         assert runner.stop_requested.is_set()
-        assert runner.queue_task.get(timeout=1) == (ExecTaskMsg.STOP, "", "")
+        assert runner.queue_task.get(timeout=1) == (ExecTaskMsg.STOP, None)
         process.join.assert_called_once_with(timeout=5.0)
         assert not process.terminate.called
         assert runner.process_ready is False
@@ -316,7 +320,7 @@ def test_input_task_raises_if_creating_process(fake_process_factory):
         runner.creating_process = True
 
         with pytest.raises(RuntimeError, match="being created"):
-            runner.input_task("SRV1", {})
+            runner.input_task(TASK)
 
 
 @pytest.mark.unit
@@ -328,7 +332,7 @@ def test_input_task_raises_if_not_ready(fake_process_factory):
         runner.process_ready = False
 
         with pytest.raises(RuntimeError, match="not ready"):
-            runner.input_task("SRV1", {})
+            runner.input_task(TASK)
 
 
 @pytest.mark.unit
@@ -342,22 +346,42 @@ def test_input_task_recreates_process_if_dead(fake_process_factory):
         process.is_alive = Mock(return_value=False)
 
         with pytest.raises(RuntimeError, match="not alive, recreating"):
-            runner.input_task("SRV1", {})
+            runner.input_task(TASK)
 
 
 @pytest.mark.unit
 def test_input_task_queues_start_message(fake_process_factory):
-    """input_task should put a 'start' message on the task queue"""
+    """input_task should put a 'start' message with the task on the task queue: the task goes through it whole,
+    its csv format included"""
     with patch("Pytre_Core.sql_query.execution_runner.Process", side_effect=fake_process_factory):
         runner = ExecutionRunner(AppMode.HYBRID, Language.EN)
         _wait_until(lambda: runner.process_ready is True)
 
         runner.task_killed = True
-        runner.input_task("SRV1", {"name": "Q1"})
+        runner.input_task(TASK)
 
         assert runner.task_killed is False
         msg = runner.queue_task.get(timeout=2)
-        assert msg == ("start", "SRV1", {"name": "Q1"})
+        assert msg == ("start", TASK)
+
+
+@pytest.mark.unit
+def test_exec_task_cfg_is_frozen():
+    with pytest.raises(FrozenInstanceError):
+        setattr(TASK, "server_id", "SRV2")
+
+
+@pytest.mark.unit
+def test_exec_task_cfg_needs_every_field():
+    """A field forgotten fails where the task is built, not in the execution process"""
+    with pytest.raises(TypeError):
+        ExecTaskCfg("SRV1", {"name": "Q1"})  # type: ignore
+
+
+@pytest.mark.unit
+def test_exec_task_cfg_survives_pickling():
+    """As the queue sends it to the execution process"""
+    assert pickle.loads(pickle.dumps(TASK)) == TASK
 
 
 # ================================================================================
@@ -539,7 +563,7 @@ def test_execution_process_init_builds_context():
 @pytest.mark.unit
 def test_execution_process_activates_the_language_between_the_logs_and_the_contexts():
     """After the logs are routed, so a warning of the activation reaches the interface. Before the contexts, so the
-    user's preferences take the defaults of the language."""
+    formats of the interface follow the language."""
     config = ProcessConfig(
         language=Language.FR,
         queue_task=Mock(),
@@ -607,7 +631,7 @@ def test_execution_process_serve_in_client_mode_skips_database_check():
     queue_result = Mock()
     proc = _make_execution_process(queue_task=ThreadQueue(), queue_result=queue_result)
     proc.app_ctx = Mock(spec=["acts_as_server"], acts_as_server=False)
-    proc.queue_task.put(("stop", "", ""))
+    proc.queue_task.put(("stop", None))
 
     proc._serve()
 
@@ -622,7 +646,7 @@ def test_execution_process_serve_signals_ready_then_processes_stop():
     proc = _make_execution_process(queue_task=ThreadQueue())
     proc.app_ctx.kee.is_ko = False
     proc.queue_result = Mock()
-    proc.queue_task.put(("stop", "", ""))
+    proc.queue_task.put(("stop", None))
 
     proc._serve()
 
@@ -638,12 +662,12 @@ def test_execution_process_serve_dispatches_to_execute_task():
     proc.app_ctx.kee.is_ko = False
     proc.queue_result = Mock()
     proc._execute_task = Mock()
-    proc.queue_task.put(("start", "SRV1", {"a": 1}))
-    proc.queue_task.put(("stop", "", ""))
+    proc.queue_task.put(("start", TASK))
+    proc.queue_task.put(("stop", None))
 
     proc._serve()
 
-    proc._execute_task.assert_called_once_with("SRV1", {"a": 1})
+    proc._execute_task.assert_called_once_with(TASK)
 
 
 @pytest.mark.unit
@@ -665,32 +689,30 @@ def test_execution_process_execute_task_success():
     ):
         MockQuery.deserialize = Mock(return_value=fake_query)
         MockQueryExecute.return_value = fake_query_execute
-        proc._execute_task("SRV1", {"name": "Q1"})
+        proc._execute_task(TASK)
 
+    MockQuery.deserialize.assert_called_once_with(proc.app_ctx, proc.user_ctx, TASK.query_data)
     MockQueryExecute.assert_called_once_with(proc.app_ctx, proc.user_ctx, query=fake_query)
-    fake_query_execute.execute.assert_called_once_with(server_id="SRV1", file_output=True)
+    fake_query_execute.execute.assert_called_once_with(server_id="SRV1", file_output=True, csv_format=TASK.csv_format)
     proc.queue_result.put.assert_any_call(("result", (42, "/tmp/out.csv")))
     proc.queue_result.put.assert_any_call(("done", None))
 
 
 @pytest.mark.unit
-def test_execution_process_execute_task_reloads_user_prefs_before_building_the_query():
-    """The process lives for the whole app session - prefs changed in the UI since it started
-    (csv format, cache folder...) must be picked up before the query and its config are built"""
+def test_execution_process_execute_task_does_not_read_the_user_prefs():
+    """The process lives for the whole app session: the csv format chosen since it started comes with the task,
+    the preferences file isn't read again"""
     proc = _make_execution_process()
     proc.queue_result = Mock()
-    calls = []
-    proc.user_ctx.user_prefs.load = Mock(side_effect=lambda: calls.append("load"))
 
     with (
-        patch("Pytre_Core.sql_query.execution_runner.Query") as MockQuery,
+        patch("Pytre_Core.sql_query.execution_runner.Query"),
         patch("Pytre_Core.sql_query.execution_runner.QueryExecute") as MockQueryExecute,
     ):
-        MockQuery.deserialize = Mock(side_effect=lambda *args, **kwargs: calls.append("deserialize") or Mock())
         MockQueryExecute.return_value.execute = Mock(return_value=(0, None))
-        proc._execute_task("SRV1", {"name": "Q1"})
+        proc._execute_task(TASK)
 
-    assert calls == ["load", "deserialize"]
+    proc.user_ctx.user_prefs.load.assert_not_called()
 
 
 @pytest.mark.unit
@@ -701,7 +723,7 @@ def test_execution_process_execute_task_handles_error():
 
     with patch("Pytre_Core.sql_query.execution_runner.Query") as MockQuery:
         MockQuery.deserialize = Mock(side_effect=ValueError("boom"))
-        proc._execute_task("SRV1", {})
+        proc._execute_task(TASK)
 
     proc.queue_result.put.assert_any_call(("error", "boom"))
     proc.queue_result.put.assert_any_call(("done", None))

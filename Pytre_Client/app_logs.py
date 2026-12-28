@@ -10,8 +10,9 @@ from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
 from Pytre_Client.save_as import save_as
 from Pytre_Core import logs_user, utils
 from Pytre_Core.about import APP_NAME
+from Pytre_Core.formats import TIME_FORMAT
 from Pytre_Core.i18n import _
-from Pytre_Core.user_prefs import TIME_FORMAT, UserPrefs
+from Pytre_Core.user_prefs import UserPrefs
 
 
 class LogsWindow(tk.Toplevel):

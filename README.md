@@ -48,14 +48,23 @@ The client runs in one of two modes, detected at startup:
 
 The client is in English or French. Without a choice in *Preferences > User settings...*, it follows the language of the system. A new choice applies at the next start, and the client offers to restart. The web administration of the server is in English only.
 
-The language sets the formats of the interface, to type the parameters of a query and to show the dates:
+The language sets the formats of the interface, to type the parameters of a query and to show the dates and numbers:
 
-|                   | English      | French       |
-|-------------------|--------------|--------------|
-| Dates             | `2026-01-31` | `31/01/2026` |
-| Decimal separator | `.`          | `,`          |
+|                     | English      | French         |
+|---------------------|--------------|----------------|
+| Dates               | `2026-01-31` | `31/01/2026`   |
+| Thousands separator | `,`          | no-break space |
+| Decimal separator   | `.`          | `,`            |
 
-The CSV files of the extractions have their own formats (dates, decimal separator, field separator, encoding), set in the same user settings. Booleans are always written `1` or `0`, and numbers without thousands separator.
+The CSV files of the extractions have their own format, chosen in the same user settings among presets, and applied from the next extraction without restarting:
+
+- **System**, the default: the values of the system's regional settings, those Excel follows to open a CSV file: the list separator between fields (on Linux, `;` when the decimal separator is `,`, `,` otherwise), the decimal separator and the short date, its year always on 4 digits. A value that can't be read takes the one of the preset of the regional format's language, or Standard's.
+- **Standard**: `,` between fields, `.` as decimal separator and dates as `2026-01-31`, whatever the language.
+- **One per language**: English as Standard, French with `;` between fields, `,` as decimal separator and dates as `31/01/2026`.
+- **Custom**: your own field separator, text qualifier, decimal separator and date format, kept when another preset is chosen.
+
+The encoding, UTF-8 with BOM by default so that Excel reads the accents, is set apart and applies whatever the preset. Booleans are always written `1` or `0`, and numbers without thousands separator.
+The preset can also be changed from the main window: the button next to the logs one shows the code of the preset in use and shows or hides the list of the presets beside it. A preset chosen in that list is saved at once, and its values are written in the messages area.
 
 ## Download
 

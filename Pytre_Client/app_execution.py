@@ -22,7 +22,7 @@ from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.logs_central import ClientDriven as CentralLogs
 from Pytre_Core.remote_http import RemoteAuthError, RemoteError, RemoteSsoRequiredError
 from Pytre_Core.sql_query.execution_msg import ExecResultMsg
-from Pytre_Core.sql_query.execution_runner import ExecutionRunner
+from Pytre_Core.sql_query.execution_runner import ExecTaskCfg, ExecutionRunner
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.user_prefs import UserPrefs
 
@@ -63,7 +63,7 @@ class QueryExecution:
     ) -> None:
         """`parent` the window the dialogs are shown over and whose event loop reads the messages,
         `output` its output area,
-        `user_prefs` for the folder a copy of the extracted file is saved to,
+        `user_prefs` for the csv format of the result and the folder a copy of the extracted file is saved to,
         `lock_ui` / `unlock_ui` frame an execution,
         `central_logs` the central logs an execution is recorded in, if any."""
         self._parent: tk.Toplevel = parent
@@ -122,7 +122,8 @@ class QueryExecution:
         try:
             if self._runner.process_ready:
                 self._timer(stop=True)  # reset the timer started while the process was being created
-                self._runner.input_task(server_id, query.serialize())
+                task = ExecTaskCfg(server_id, query.serialize(), self._user_prefs.csv_format)
+                self._runner.input_task(task)
                 self._check_queue()
                 return
         except RuntimeError as e:

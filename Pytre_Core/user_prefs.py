@@ -1,11 +1,6 @@
-import codecs
-import csv
-import io
 import json
 import logging
 import re
-import warnings
-from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
@@ -14,12 +9,11 @@ from typing import Any
 from Pytre_Core import i18n
 from Pytre_Core.about import AppStage, AppVersion
 from Pytre_Core.app_folders import SETTINGS_FILENAME, get_config_folder
+from Pytre_Core.csv_prefs import CsvPrefs
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.i18n import N_, Language, LanguageProfile, translatable_err
 from Pytre_Core.utils import log as _log, setup_standalone_logging
 
-TIME_FORMAT: str = "%H:%M:%S"  # the same in every language, following the date
-DEFAULT_CSV_QUOTECHAR: str = '"'  # the same in every language: the csv standard's one (RFC 4180)
-DEFAULT_CSV_ENCODING: str = "utf-8-sig"  # the same in every language: its BOM tells Excel the file is in UTF-8
 DEFAULT_CACHE_DAYS: int = 10
 
 GEOMETRY_PATTERN = re.compile(r"([1-9]\d*)x([1-9]\d*)\+(-?\d+)\+(-?\d+)")  # Tk's "WxH+X+Y", X and Y may be negative
@@ -39,11 +33,8 @@ class PrefEnum(Enum):
     """Values are the json names - the matching UserPrefs attribute is '_' + json name"""
 
     LANGUAGE = "language"
-    CSV_DATE_FORMAT = "csv_date_format"
-    CSV_DECIMAL_SEPARATOR = "csv_decimal_separator"
-    CSV_DELIMITER = "csv_delimiter"
-    CSV_QUOTECHAR = "csv_quotechar"
-    CSV_ENCODING = "csv_encoding"
+    CSV_PREFS = "csv_prefs"  # CsvPrefs, as a dict in the json
+    CSV_PRESETS_SHOWN = "csv_presets_shown"  # list of the csv presets shown in the main window
     CACHE_DAYS = "cache_days"
     SAVE_AS_FOLDER = "save_as_folder"
     LAST_SERVER = "last_server"
@@ -68,147 +59,6 @@ class PrefEnum(Enum):
                 return member
         raise KeyError(json_name)
 
-    @classmethod
-    def legacy_names(cls) -> dict[str, PrefEnum]:
-        """Former json names, used when loading a file, left out of it once saved"""
-        return {
-            "date_format": cls.CSV_DATE_FORMAT,
-            "decimal_separator": cls.CSV_DECIMAL_SEPARATOR,
-        }
-
-
-@dataclass(frozen=True)
-class DisplayFormat:
-    """How an user types and reads values in the interface: used to parse and render query parameters, and to show
-    dates. Those of English by default. Raises ValueError if a format is invalid."""
-
-    date_format: str = Language.EN.profile.display_date_format
-    decimal_separator: str = Language.EN.profile.display_decimal_separator
-
-    def __post_init__(self) -> None:
-        self.validate_date_format(self.date_format)
-        self.validate_decimal_separator(self.decimal_separator)
-
-    @property
-    def datetime_format(self) -> str:
-        return f"{self.date_format} {TIME_FORMAT}"
-
-    @property
-    def date_input_formats(self) -> tuple[str, ...]:
-        """Formats a date may be typed in: with or without the separators, with the year on 2 or 4 digits. Always the
-        day, month and year in the order of the display format, so a date typed in another order is refused rather
-        than read wrong. The year on 2 digits is tried first: without separators, a 4-digit year could take digits
-        of the day or month (251225 read as 2/5/1225)."""
-        short_year = self.date_format.replace("%Y", "%y")
-        directives_only = "".join(re.findall(r"%[A-Za-z]", short_year))
-        formats = (short_year, directives_only)
-        with_long_year = (fmt.replace("%y", "%Y") for fmt in formats)
-        return tuple(dict.fromkeys((*formats, *with_long_year)))  # without duplicates, in this order
-
-    @property
-    def datetime_input_formats(self) -> tuple[str, ...]:
-        """Formats a date and time may be typed in, see date_input_formats"""
-        return tuple(f"{fmt} {TIME_FORMAT}" for fmt in self.date_input_formats)
-
-    def to_dict(self) -> dict[str, str]:
-        return {"date_format": self.date_format, "decimal_separator": self.decimal_separator}
-
-    @staticmethod
-    def validate_date_format(date_format: str) -> bool:
-        """if not valid raise a ValueError"""
-        invalid = N_("Invalid date format: '{format}'")
-        if not isinstance(date_format, str) or not date_format:
-            raise translatable_err(ValueError, invalid, format=date_format)
-
-        test_date = datetime(2001, 2, 3)  # day as a valid month value and avoid strptime's defaults values (1/1/1900)
-
-        try:
-            formatted = test_date.strftime(date_format)
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", DeprecationWarning)  # a format without a year is refused below:
-                parsed = datetime.strptime(formatted, date_format)  # no need for Python's warning
-            if parsed.date() != test_date.date():
-                raise ValueError(f"Invalid date format: '{date_format}' does not round-trip")
-        except ValueError as e:
-            raise translatable_err(ValueError, invalid, format=date_format) from e
-
-        return True
-
-    @staticmethod
-    def validate_decimal_separator(decimal_separator: str) -> bool:
-        """if not valid raise a ValueError"""
-        if not isinstance(decimal_separator, str) or len(decimal_separator) != 1:
-            msg = N_("Invalid decimal separator: '{separator}' must be a single character")
-            raise translatable_err(ValueError, msg, separator=decimal_separator)
-
-        return True
-
-
-@dataclass(frozen=True)
-class CsvFormat:
-    """How query results are written to a csv file, dates and numbers included: for the spreadsheet reading it,
-    independently of the interface. Those of English by default. Raises ValueError if not usable."""
-
-    delimiter: str = Language.EN.profile.csv_delimiter
-    quotechar: str = DEFAULT_CSV_QUOTECHAR
-    encoding: str = DEFAULT_CSV_ENCODING
-    date_format: str = Language.EN.profile.csv_date_format
-    decimal_separator: str = Language.EN.profile.csv_decimal_separator
-
-    def __post_init__(self) -> None:
-        self.validate_dialect(self.delimiter, self.quotechar)
-        self.validate_encoding(self.encoding)
-        self.validate_date_format(self.date_format)
-        self.validate_decimal_separator(self.decimal_separator)
-
-    @property
-    def datetime_format(self) -> str:
-        return f"{self.date_format} {TIME_FORMAT}"
-
-    @staticmethod
-    def validate_date_format(date_format: str) -> bool:
-        """if not valid raise a ValueError, same rules as the interface's one"""
-        return DisplayFormat.validate_date_format(date_format)
-
-    @staticmethod
-    def validate_decimal_separator(decimal_separator: str) -> bool:
-        """if not valid raise a ValueError, same rules as the interface's one"""
-        return DisplayFormat.validate_decimal_separator(decimal_separator)
-
-    @staticmethod
-    def validate_encoding(encoding: str) -> bool:
-        """if not valid raise a ValueError"""
-        try:
-            codecs.lookup(encoding)
-        except (LookupError, TypeError) as e:
-            raise translatable_err(ValueError, N_("Unknown encoding: '{encoding}'"), encoding=encoding) from e
-
-        return True
-
-    @staticmethod
-    def validate_char(value: str) -> bool:
-        """Checks a csv delimiter or quote character, if not valid raise a ValueError.
-        To check both together use validate_dialect()."""
-        if not isinstance(value, str) or len(value) != 1 or value in "\r\n":
-            msg = N_("Invalid CSV character: '{value}' must be a single character and not a line break")
-            raise translatable_err(ValueError, msg, value=value)
-
-        return True
-
-    @staticmethod
-    def validate_dialect(delimiter: str, quotechar: str) -> bool:
-        """Checks delimiter and quote character are usable together, if not raise a ValueError"""
-        try:
-            csv.writer(io.StringIO(), delimiter=delimiter, quotechar=quotechar, quoting=csv.QUOTE_MINIMAL)
-        except (TypeError, ValueError) as e:
-            msg = N_(
-                "The CSV field separator '{delimiter}' and text qualifier '{quotechar}' can't be used together:"
-                " {error}"
-            )
-            raise translatable_err(ValueError, msg, delimiter=delimiter, quotechar=quotechar, error=e) from e
-
-        return True
-
 
 class WindowState(Enum):
     """State of a window, as Tk names it. A minimized window is remembered as a normal one."""
@@ -222,16 +72,10 @@ class UserPrefs:
         self.file: Path = settings_file()
 
         self._language: Language = Language.SYSTEM
-
-        self._csv_date_format: str = self.language_profile.csv_date_format
-        self._csv_decimal_separator: str = self.language_profile.csv_decimal_separator
-        self._csv_delimiter: str = self.language_profile.csv_delimiter
-        self._csv_quotechar: str = DEFAULT_CSV_QUOTECHAR
-        self._csv_encoding: str = DEFAULT_CSV_ENCODING
-
+        self._csv_prefs: CsvPrefs = CsvPrefs()  # default to system preset
+        self._csv_presets_shown: bool = False
         self._cache_days: int = DEFAULT_CACHE_DAYS
         self._save_as_folder: Path = Path.home()
-
         self._last_server: str = ""
 
         self._update_check: bool = True
@@ -267,23 +111,8 @@ class UserPrefs:
 
     @property
     def csv_format(self) -> CsvFormat:
-        """Always return a valid CsvFormat object. On invalid values return the defaults of the active language."""
-        try:
-            return CsvFormat(
-                delimiter=self._csv_delimiter,
-                quotechar=self._csv_quotechar,
-                encoding=self._csv_encoding,
-                date_format=self._csv_date_format,
-                decimal_separator=self._csv_decimal_separator,
-            )
-        except ValueError as e:
-            log(f"{e}, default csv format will be used", logging.WARNING)
-            profile = self.language_profile
-            return CsvFormat(
-                delimiter=profile.csv_delimiter,
-                date_format=profile.csv_date_format,
-                decimal_separator=profile.csv_decimal_separator,
-            )
+        """Format the csv files are written in, the one of the preset chosen"""
+        return self._csv_prefs.format
 
     # ------------------------------------------------------------------------------------------
     # Representation
@@ -298,11 +127,8 @@ class UserPrefs:
         update_blocked_at = self._update_blocked_at.isoformat() if self._update_blocked_at else ""
         return {
             PrefEnum.LANGUAGE.json_name: self._language.value,
-            PrefEnum.CSV_DATE_FORMAT.json_name: self._csv_date_format,
-            PrefEnum.CSV_DECIMAL_SEPARATOR.json_name: self._csv_decimal_separator,
-            PrefEnum.CSV_DELIMITER.json_name: self._csv_delimiter,
-            PrefEnum.CSV_QUOTECHAR.json_name: self._csv_quotechar,
-            PrefEnum.CSV_ENCODING.json_name: self._csv_encoding,
+            PrefEnum.CSV_PREFS.json_name: self._csv_prefs.to_json(),
+            PrefEnum.CSV_PRESETS_SHOWN.json_name: self._csv_presets_shown,
             PrefEnum.CACHE_DAYS.json_name: self._cache_days,
             PrefEnum.SAVE_AS_FOLDER.json_name: str(self._save_as_folder),
             PrefEnum.LAST_SERVER.json_name: self._last_server,
@@ -331,24 +157,12 @@ class UserPrefs:
             self._save_as_folder = Path(value) if value and Path(value).is_dir() else Path.home()
         elif key is PrefEnum.LANGUAGE:
             self._language = Language(value)  # a member or its value, ValueError otherwise
-        elif key is PrefEnum.CSV_DATE_FORMAT:
-            CsvFormat.validate_date_format(value)
-            self._csv_date_format = value
-        elif key is PrefEnum.CSV_DECIMAL_SEPARATOR:
-            CsvFormat.validate_decimal_separator(value)
-            self._csv_decimal_separator = value
-        elif key is PrefEnum.CSV_DELIMITER:
-            CsvFormat.validate_char(value)
-            self._csv_delimiter = value
-        elif key is PrefEnum.CSV_QUOTECHAR:
-            CsvFormat.validate_char(value)
-            self._csv_quotechar = value
-        elif key is PrefEnum.CSV_ENCODING:
-            CsvFormat.validate_encoding(value)
-            self._csv_encoding = value
+        elif key is PrefEnum.CSV_PREFS:
+            # a dict when loaded from the file, TypeError otherwise
+            self._csv_prefs = value if isinstance(value, CsvPrefs) else CsvPrefs.from_json(value)
         elif key is PrefEnum.CACHE_DAYS:
             self._cache_days = self.validate_cache_expiration_days(value)
-        elif key in (PrefEnum.UPDATE_CHECK, PrefEnum.WINDOW_REMEMBER):
+        elif key in (PrefEnum.CSV_PRESETS_SHOWN, PrefEnum.UPDATE_CHECK, PrefEnum.WINDOW_REMEMBER):
             if not isinstance(value, bool):
                 raise TypeError(f"Boolean expected for '{key.json_name}': {value!r}")
             setattr(self, key.attr_name, value)
@@ -404,18 +218,14 @@ class UserPrefs:
             except (TypeError, ValueError) as e:
                 log(f"Invalid value for '{enum.json_name}': {value} ({e})", logging.WARNING)
 
-        try:
-            CsvFormat.validate_dialect(self._csv_delimiter, self._csv_quotechar)
-        except ValueError as e:
-            log(f"{e}, default values used", logging.WARNING)
-            self._csv_delimiter, self._csv_quotechar = self.language_profile.csv_delimiter, DEFAULT_CSV_QUOTECHAR
+        if PrefEnum.CSV_PREFS.json_name not in json_dict and (legacy := CsvPrefs.from_legacy(json_dict)):
+            self._csv_prefs = legacy  # its former keys are left out of the file when it's next saved
 
         self._cache = self.to_json()
 
     @staticmethod
     def _read_file(file: Path) -> dict[str, Any]:
-        """Content of the preferences file, its keys in lower case and under their current names, empty if missing
-        or unreadable"""
+        """Content of the preferences file, its keys in lower case, empty if missing or unreadable"""
         json_dict: dict[str, Any] = {}
 
         if file.exists():
@@ -425,10 +235,6 @@ class UserPrefs:
                     json_dict = {k.lower(): v for k, v in json_load.items()}  # force key to lower case
             except (OSError, json.JSONDecodeError) as e:
                 log(f"Error while loading the user preferences: {e}", logging.WARNING)
-
-        for legacy_name, enum in PrefEnum.legacy_names().items():
-            if legacy_name in json_dict:
-                json_dict.setdefault(enum.json_name, json_dict.pop(legacy_name))
 
         return json_dict
 

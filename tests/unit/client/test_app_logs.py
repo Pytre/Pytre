@@ -9,8 +9,9 @@ from typing import cast
 import pytest
 
 from Pytre_Client.app_logs import LogsWindow
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.logs_user import UserLogs
-from Pytre_Core.user_prefs import DisplayFormat, UserPrefs
+from Pytre_Core.user_prefs import UserPrefs
 
 FRENCH_FORMAT = DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")
 

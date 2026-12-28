@@ -108,6 +108,15 @@ msgstr ""
 msgid "CSV file"
 msgstr ""
 
+msgid "CSV format"
+msgstr ""
+
+msgid "CSV format of the extractions set to:"
+msgstr ""
+
+msgid "CSV format:"
+msgstr ""
+
 msgid "CSV text qualifier"
 msgstr ""
 
@@ -218,6 +227,9 @@ msgstr ""
 msgid "Couldn't retrieve the servers of {remote}: {detail}"
 msgstr ""
 
+msgid "Custom"
+msgstr ""
+
 msgid "Database"
 msgstr ""
 
@@ -225,6 +237,15 @@ msgid "Database created"
 msgstr ""
 
 msgid "Date"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Date: {date_format} (e.g. {date_example})\n"
+"Decimal separator: {decimal}\n"
+"Field separator: {delimiter}\n"
+"Text qualifier: {quotechar}\n"
+"Encoding: {encoding}"
 msgstr ""
 
 msgid "Days of cache to keep"
@@ -1031,6 +1052,12 @@ msgid ""
 "{error}"
 msgstr ""
 
+msgid "Space"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
 #, python-brace-format
 msgid "Start: {date}"
 msgstr ""
@@ -1047,11 +1074,21 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
+msgid "System"
+msgstr ""
+
 #, python-brace-format
 msgid "System ({language})"
 msgstr ""
 
+msgid "Tab"
+msgstr ""
+
 msgid "Template"
+msgstr ""
+
+#, python-brace-format
+msgid "The CSV field separator '{delimiter}' and decimal separator '{decimal}' can't be identical"
 msgstr ""
 
 #, python-brace-format

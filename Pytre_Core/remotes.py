@@ -20,6 +20,7 @@ import httpx2
 from filelock import FileLock
 
 from Pytre_Core.app_folders import REMOTES_FILENAME, get_config_folder, get_install_folder
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.local_channel import request_local_session
 from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, LocalSignInError
@@ -40,7 +41,6 @@ from Pytre_Core.remote_http import (
 )
 from Pytre_Core.remote_job import RemoteCursor, RemoteJob
 from Pytre_Core.remote_protocol import JOB_MAX_DURATION
-from Pytre_Core.user_prefs import DisplayFormat
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.utils import detect_encoding, log as _log
 

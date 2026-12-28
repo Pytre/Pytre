@@ -12,6 +12,7 @@ import pytest
 import Pytre_Core.i18n as i18n
 import Pytre_Core.sql_query.loader as loader
 from Pytre_Core.context import UserContext
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remote_http import RemoteRequestError
@@ -29,7 +30,6 @@ from Pytre_Core.sql_query.loader import (
     orphan_queries,
 )
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.user_prefs import DisplayFormat
 
 # ================================================================================
 # Fixtures

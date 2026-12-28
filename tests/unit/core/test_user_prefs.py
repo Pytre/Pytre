@@ -2,10 +2,10 @@
 Tests for Pytre/user_prefs.py
 
 REGRESSION TESTS:
-- Input validation in user preferences (folder paths, date format, decimal separator, csv format, updates)
+- Input validation in user preferences (folder paths, csv preferences, updates)
+- Csv preferences saved before the presets, moved to a preset
 """
 
-import dataclasses
 import json
 import logging
 from datetime import date, datetime
@@ -16,14 +16,12 @@ import pytest
 from Pytre_Core import i18n
 from Pytre_Core.about import AppStage, AppVersion
 from Pytre_Core.app_folders import get_config_folder
+from Pytre_Core.csv_prefs import CsvPrefs, CsvPreset
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.i18n import Language
 from Pytre_Core.user_prefs import (
     DEFAULT_CACHE_DAYS,
-    DEFAULT_CSV_ENCODING,
-    DEFAULT_CSV_QUOTECHAR,
     SETTINGS_FILENAME,
-    CsvFormat,
-    DisplayFormat,
     PrefEnum,
     UserPrefs,
     WindowState,
@@ -31,6 +29,7 @@ from Pytre_Core.user_prefs import (
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
 TRANSLATED_LANGUAGES = [language for language in Language if language is not Language.SYSTEM]
+LEGACY_CSV_KEYS = ("csv_date_format", "csv_decimal_separator", "csv_delimiter", "csv_quotechar", "csv_encoding")
 
 
 @pytest.fixture
@@ -50,6 +49,17 @@ def active_language(monkeypatch):
         monkeypatch.setattr(i18n, "_active", language)
 
     return activate
+
+
+@pytest.fixture
+def regional_language(monkeypatch):
+    """Makes the language the test gives the one of the system's regional format, the one of the System csv
+    preset: None for a language without a preset"""
+
+    def set_regional(language: Language | None) -> None:
+        monkeypatch.setattr(Language, "from_regional_format", classmethod(lambda _cls: language))
+
+    return set_regional
 
 
 # ================================================================================
@@ -182,12 +192,10 @@ def test_to_json_returns_dict():
     assert "save_as_folder" in result
     assert "last_server" in result
     assert "language" in result
-    assert "csv_date_format" in result
-    assert "csv_decimal_separator" in result
-    assert "csv_delimiter" in result
-    assert "csv_quotechar" in result
-    assert "csv_encoding" in result
+    assert "csv_prefs" in result
+    assert "csv_presets_shown" in result
     assert "cache_days" in result
+    assert not any(key in result for key in LEGACY_CSV_KEYS)
 
 
 @pytest.mark.unit
@@ -411,109 +419,6 @@ def test_legacy_cache_folder_pref_is_ignored_then_dropped_on_save(setting_file, 
 
 
 # ================================================================================
-# DisplayFormat
-# ================================================================================
-
-
-@pytest.mark.unit
-def test_display_format_defaults_are_those_of_english():
-    """Fixed defaults, whatever the active language: the real formats always come from UserPrefs"""
-    display_format = DisplayFormat()
-
-    assert display_format.date_format == Language.EN.profile.display_date_format
-    assert display_format.decimal_separator == Language.EN.profile.display_decimal_separator
-
-
-@pytest.mark.unit
-def test_display_format_datetime_format_adds_the_time_to_the_date():
-    assert DisplayFormat(date_format="%d/%m/%Y").datetime_format == "%d/%m/%Y %H:%M:%S"
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("date_format", "expected"),
-    [
-        ("%d/%m/%Y", ("%d/%m/%y", "%d%m%y", "%d/%m/%Y", "%d%m%Y")),
-        ("%Y-%m-%d", ("%y-%m-%d", "%y%m%d", "%Y-%m-%d", "%Y%m%d")),
-        ("%d/%m/%y", ("%d/%m/%y", "%d%m%y", "%d/%m/%Y", "%d%m%Y")),  # a 4-digit year typed is accepted too
-        ("%d%m%Y", ("%d%m%y", "%d%m%Y")),  # without separators: no duplicates
-    ],
-)
-def test_date_input_formats_keep_the_order_of_the_display_format(date_format, expected):
-    """The year on 2 digits always comes first: without separators, a 4-digit year could take digits of the day or
-    month (251225 read as 2/5/1225), see test_converter.py"""
-    assert DisplayFormat(date_format=date_format).date_input_formats == expected
-
-
-@pytest.mark.unit
-def test_datetime_input_formats_add_the_time_to_each_date_input_format():
-    display_format = DisplayFormat(date_format="%d/%m/%Y")
-
-    expected = tuple(f"{fmt} %H:%M:%S" for fmt in display_format.date_input_formats)
-    assert display_format.datetime_input_formats == expected
-
-
-@pytest.mark.unit
-def test_display_format_to_dict():
-    display_format = DisplayFormat(date_format="%Y-%m-%d", decimal_separator=".")
-
-    assert display_format.to_dict() == {"date_format": "%Y-%m-%d", "decimal_separator": "."}
-    assert DisplayFormat(**display_format.to_dict()) == display_format
-
-
-@pytest.mark.unit
-def test_display_format_is_frozen():
-    display_format = DisplayFormat()
-
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        setattr(display_format, "date_format", "%Y-%m-%d")
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("date_format", ["%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y"])
-def test_validate_date_format_valid(date_format):
-    assert DisplayFormat.validate_date_format(date_format) is True
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "date_format",
-    [
-        "not-a-date",  # no usable directive
-        "%m/%Y",  # missing day
-        "%d/%m",  # missing year
-        "yyyy-MM-dd",  # not a strftime format
-        "",
-        None,
-    ],
-)
-def test_validate_date_format_invalid_raises_error(date_format):
-    with pytest.raises(ValueError, match="Invalid date format"):
-        DisplayFormat.validate_date_format(date_format)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("decimal_separator", [",", ".", "'"])
-def test_validate_decimal_separator_valid(decimal_separator):
-    assert DisplayFormat.validate_decimal_separator(decimal_separator) is True
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("decimal_separator", ["", ",,", None, 1])
-def test_validate_decimal_separator_invalid_raises_error(decimal_separator):
-    with pytest.raises(ValueError, match="Invalid decimal separator"):
-        DisplayFormat.validate_decimal_separator(decimal_separator)
-
-
-@pytest.mark.unit
-def test_display_format_rejects_invalid_values_on_creation():
-    with pytest.raises(ValueError, match="Invalid date format"):
-        DisplayFormat(date_format="%d/%m")
-    with pytest.raises(ValueError, match="Invalid decimal separator"):
-        DisplayFormat(decimal_separator=",,")
-
-
-# ================================================================================
 # UserPrefs - language
 # ================================================================================
 
@@ -637,144 +542,232 @@ def test_display_format_ignores_the_language_chosen_until_the_next_start(active_
 def test_display_format_ignores_the_csv_format():
     prefs = UserPrefs()
 
-    prefs.set(PrefEnum.CSV_DATE_FORMAT, "%d.%m.%Y", save=False)
-    prefs.set(PrefEnum.CSV_DECIMAL_SEPARATOR, ",", save=False)
+    prefs.set(PrefEnum.CSV_PREFS, CsvPrefs(preset=Language.FR), save=False)
 
     assert prefs.display_format == DisplayFormat()
 
 
 # ================================================================================
-# UserPrefs - csv date format / decimal separator
+# UserPrefs - csv preferences
 # ================================================================================
 
 
 @pytest.mark.unit
-def test_set_csv_date_format_and_decimal_separator_updates_csv_format():
+def test_csv_prefs_default_to_the_system_preset(regional_language):
+    regional_language(Language.FR)
+
     prefs = UserPrefs()
 
-    prefs.set(PrefEnum.CSV_DATE_FORMAT, "%d.%m.%Y", save=False)
-    prefs.set(PrefEnum.CSV_DECIMAL_SEPARATOR, ",", save=False)
-
-    assert prefs.get(PrefEnum.CSV_DATE_FORMAT) == "%d.%m.%Y"
-    assert prefs.get(PrefEnum.CSV_DECIMAL_SEPARATOR) == ","
-    assert (prefs.csv_format.date_format, prefs.csv_format.decimal_separator) == ("%d.%m.%Y", ",")
+    assert prefs.get(PrefEnum.CSV_PREFS).preset is CsvPreset.SYSTEM
+    assert prefs.csv_format == CsvPrefs().format_of(Language.FR)
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(
-    ("key", "value", "error"),
-    [
-        (PrefEnum.CSV_DATE_FORMAT, "not-a-date", "Invalid date format"),
-        (PrefEnum.CSV_DECIMAL_SEPARATOR, ",,", "Invalid decimal separator"),
-    ],
-)
-def test_set_invalid_csv_date_format_or_decimal_separator_raises_and_keeps_previous_value(key, value, error):
+def test_csv_format_is_the_one_of_the_preset_used():
     prefs = UserPrefs()
-    previous = prefs.get(key)
+    csv_prefs = CsvPrefs(custom=CsvFormat(delimiter="|"))
 
-    with pytest.raises(ValueError, match=error):
-        prefs.set(key, value, save=False)
+    csv_prefs.use_preset(CsvPreset.CUSTOM)
+    prefs.set(PrefEnum.CSV_PREFS, csv_prefs, save=False)
 
-    assert prefs.get(key) == previous
+    assert prefs.csv_format == CsvFormat(delimiter="|")
 
 
 @pytest.mark.unit
-def test_csv_date_format_and_decimal_separator_saved_and_reloaded(setting_file):
+def test_set_csv_prefs_accepts_their_json():
     prefs = UserPrefs()
-    prefs.set(PrefEnum.CSV_DATE_FORMAT, "%d.%m.%Y", save=False)
-    prefs.set(PrefEnum.CSV_DECIMAL_SEPARATOR, ",", save=False)
+
+    prefs.set(PrefEnum.CSV_PREFS, CsvPrefs(preset=CsvPreset.STANDARD).to_json(), save=False)
+
+    assert prefs.get(PrefEnum.CSV_PREFS).preset is CsvPreset.STANDARD
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["fr", None, 1, ["standard"]])
+def test_set_invalid_csv_prefs_raises_and_keeps_previous_value(value):
+    prefs = UserPrefs()
+    previous = prefs.get(PrefEnum.CSV_PREFS)
+
+    with pytest.raises(TypeError):
+        prefs.set(PrefEnum.CSV_PREFS, value, save=False)
+
+    assert prefs.get(PrefEnum.CSV_PREFS) is previous
+
+
+@pytest.mark.unit
+def test_csv_prefs_saved_and_reloaded(setting_file):
+    prefs = UserPrefs()
+    csv_prefs = CsvPrefs(custom=CsvFormat(delimiter="|", encoding="latin-1"))
+    csv_prefs.use_preset(Language.FR)
+    prefs.set(PrefEnum.CSV_PREFS, csv_prefs, save=False)
     assert prefs.save() is True
 
     data = json.loads(setting_file.read_text(encoding="utf-8"))
-    assert data["csv_date_format"] == "%d.%m.%Y"
-    assert data["csv_decimal_separator"] == ","
+    assert data["csv_prefs"] == csv_prefs.to_json()
 
-    reloaded = UserPrefs()
-    assert (reloaded.csv_format.date_format, reloaded.csv_format.decimal_separator) == ("%d.%m.%Y", ",")
+    reloaded = UserPrefs().get(PrefEnum.CSV_PREFS)
+    assert reloaded.to_json() == csv_prefs.to_json()
 
 
 @pytest.mark.unit
-def test_load_invalid_csv_date_format_and_decimal_separator_use_defaults(setting_file):
-    """Invalid values in the prefs file are ignored, the defaults of the active language are kept"""
-    setting_file.write_text(
-        json.dumps({"csv_date_format": "yyyy-MM-dd", "csv_decimal_separator": ",,"}), encoding="utf-8"
-    )
+def test_a_preset_used_on_the_csv_prefs_got_is_saved_by_set(setting_file):
+    """The csv preferences got are the user's own: a preset used on them then set() saves it, as a list of the
+    interface changing the preset at once does"""
+    prefs = UserPrefs()
+    prefs.save()
 
+    csv_prefs: CsvPrefs = prefs.get(PrefEnum.CSV_PREFS)
+    csv_prefs.use_preset(CsvPreset.STANDARD)
+    prefs.set(PrefEnum.CSV_PREFS, csv_prefs)
+
+    assert json.loads(setting_file.read_text(encoding="utf-8"))["csv_prefs"]["preset"] == "standard"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["fr", ["standard"], 1])
+def test_load_invalid_csv_prefs_uses_the_defaults(setting_file, caplog, value):
+    setting_file.write_text(json.dumps({"csv_prefs": value}), encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER_ROOT_NAME):
+        prefs = UserPrefs()
+
+    assert prefs.get(PrefEnum.CSV_PREFS).preset is CsvPreset.SYSTEM
+    assert "Invalid value for 'csv_prefs'" in caplog.text
+
+
+@pytest.mark.unit
+def test_csv_presets_hidden_by_default():
+    assert UserPrefs().get(PrefEnum.CSV_PRESETS_SHOWN) is False
+
+
+@pytest.mark.unit
+def test_csv_presets_shown_saved_and_reloaded(setting_file):
+    UserPrefs().set(PrefEnum.CSV_PRESETS_SHOWN, True)
+
+    assert json.loads(setting_file.read_text(encoding="utf-8"))["csv_presets_shown"] is True
+    assert UserPrefs().get(PrefEnum.CSV_PRESETS_SHOWN) is True
+
+
+@pytest.mark.unit
+def test_set_csv_presets_shown_leaves_the_other_booleans_alone():
+    """The booleans share a branch of set(): each must write its own attribute"""
     prefs = UserPrefs()
 
-    assert prefs.get(PrefEnum.CSV_DATE_FORMAT) == Language.EN.profile.csv_date_format
-    assert prefs.get(PrefEnum.CSV_DECIMAL_SEPARATOR) == Language.EN.profile.csv_decimal_separator
+    prefs.set(PrefEnum.CSV_PRESETS_SHOWN, True, save=False)
+
+    assert prefs.get(PrefEnum.CSV_PRESETS_SHOWN) is True
+    assert prefs.get(PrefEnum.UPDATE_CHECK) is True
+    assert prefs.get(PrefEnum.WINDOW_REMEMBER) is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_set_csv_presets_shown_rejects_non_booleans(value):
+    prefs = UserPrefs()
+
+    with pytest.raises(TypeError):
+        prefs.set(PrefEnum.CSV_PRESETS_SHOWN, value, save=False)
+
+    assert prefs.get(PrefEnum.CSV_PRESETS_SHOWN) is False
+
+
+@pytest.mark.unit
+def test_load_invalid_csv_presets_shown_keeps_them_hidden(setting_file, caplog):
+    setting_file.write_text(json.dumps({"csv_presets_shown": "true"}), encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING, logger=LOGGER_ROOT_NAME):
+        prefs = UserPrefs()
+
+    assert prefs.get(PrefEnum.CSV_PRESETS_SHOWN) is False
+    assert "Invalid value for 'csv_presets_shown'" in caplog.text
+
+
+# ================================================================================
+# UserPrefs - csv preferences saved before the presets
+# ================================================================================
+
+FRENCH_LEGACY_CSV_PREFS = {
+    "csv_date_format": "%d/%m/%Y",
+    "csv_decimal_separator": ",",
+    "csv_delimiter": ";",
+    "csv_quotechar": '"',
+    "csv_encoding": "utf-8-sig",
+}
 
 
 @pytest.mark.regression
-def test_legacy_csv_json_names_are_read_then_dropped_on_save(setting_file):
-    """date_format and decimal_separator were the names of the csv date format and decimal separator: a settings
-    file still holding them keeps its values, saved under the current names"""
-    legacy = {"date_format": "%d/%m/%Y", "decimal_separator": ","}
-    assert set(legacy) == set(PrefEnum.legacy_names())
-    setting_file.write_text(json.dumps(legacy), encoding="utf-8")
+def test_legacy_csv_prefs_equal_to_a_language_move_to_its_preset_then_are_dropped_on_save(
+    setting_file, regional_language
+):
+    """Unlike System's values: Standard's, without any value read nor language of the regional format"""
+    regional_language(None)
+    setting_file.write_text(json.dumps(FRENCH_LEGACY_CSV_PREFS), encoding="utf-8")
 
     prefs = UserPrefs()
 
-    assert prefs.get(PrefEnum.CSV_DATE_FORMAT) == "%d/%m/%Y"
-    assert prefs.get(PrefEnum.CSV_DECIMAL_SEPARATOR) == ","
+    csv_prefs: CsvPrefs = prefs.get(PrefEnum.CSV_PREFS)
+    assert csv_prefs.preset is Language.FR
+    assert csv_prefs.custom == CsvFormat.from_dict({key[4:]: value for key, value in FRENCH_LEGACY_CSV_PREFS.items()})
 
     prefs.save()
     data = json.loads(setting_file.read_text(encoding="utf-8"))
-    assert (data["csv_date_format"], data["csv_decimal_separator"]) == ("%d/%m/%Y", ",")
-    assert "date_format" not in data
-    assert "decimal_separator" not in data
+    assert data["csv_prefs"]["preset"] == "fr"
+    assert not set(FRENCH_LEGACY_CSV_PREFS) & set(data)
 
 
 @pytest.mark.regression
-def test_current_json_name_wins_over_the_legacy_one(setting_file):
-    setting_file.write_text(json.dumps({"date_format": "%d/%m/%Y", "csv_date_format": "%d.%m.%Y"}), encoding="utf-8")
+def test_legacy_csv_prefs_equal_to_the_system_preset_move_to_it(setting_file, regional_language):
+    """Before the French preset they equal too: here System's values are those of the French regional format"""
+    regional_language(Language.FR)
+    setting_file.write_text(json.dumps(FRENCH_LEGACY_CSV_PREFS), encoding="utf-8")
 
-    assert UserPrefs().get(PrefEnum.CSV_DATE_FORMAT) == "%d.%m.%Y"
+    prefs = UserPrefs()
+
+    assert prefs.get(PrefEnum.CSV_PREFS).preset is CsvPreset.SYSTEM
+    prefs.save()
+    assert json.loads(setting_file.read_text(encoding="utf-8"))["csv_prefs"]["preset"] == "system"
+
+
+@pytest.mark.regression
+def test_legacy_csv_prefs_unlike_any_language_move_to_the_custom_preset(setting_file):
+    setting_file.write_text(json.dumps(FRENCH_LEGACY_CSV_PREFS | {"csv_delimiter": "|"}), encoding="utf-8")
+
+    csv_prefs: CsvPrefs = UserPrefs().get(PrefEnum.CSV_PREFS)
+
+    assert csv_prefs.preset is CsvPreset.CUSTOM
+    assert csv_prefs.format.delimiter == "|"
+
+
+@pytest.mark.regression
+def test_legacy_csv_names_before_their_csv_prefix_are_read(setting_file, active_language):
+    """date_format and decimal_separator were the names of the csv date format and decimal separator"""
+    active_language(Language.EN)
+    legacy = {"date_format": "%d.%m.%Y", "decimal_separator": ",", "csv_delimiter": ";"}
+    setting_file.write_text(json.dumps(legacy), encoding="utf-8")
+
+    csv_format = UserPrefs().csv_format
+
+    assert (csv_format.date_format, csv_format.decimal_separator) == ("%d.%m.%Y", ",")
+
+
+@pytest.mark.regression
+def test_csv_prefs_win_over_the_legacy_ones(setting_file):
+    content = FRENCH_LEGACY_CSV_PREFS | {"csv_prefs": CsvPrefs(preset=CsvPreset.STANDARD).to_json()}
+    setting_file.write_text(json.dumps(content), encoding="utf-8")
+
+    assert UserPrefs().get(PrefEnum.CSV_PREFS).preset is CsvPreset.STANDARD
+
+
+@pytest.mark.regression
+def test_without_csv_prefs_the_system_preset_is_used(setting_file):
+    setting_file.write_text(json.dumps({"language": "fr"}), encoding="utf-8")
+
+    assert UserPrefs().get(PrefEnum.CSV_PREFS).preset is CsvPreset.SYSTEM
 
 
 # ================================================================================
-# UserPrefs - csv format / cache expiration
+# UserPrefs - cache expiration
 # ================================================================================
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("value", [";", "|", "\t", " ", '"', "'"])
-def test_validate_csv_char_valid(value):
-    assert CsvFormat.validate_char(value) is True
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("value", ["", ";;", "\n", "\r", None, 1])
-def test_validate_csv_char_invalid_raises_error(value):
-    with pytest.raises(ValueError, match="Invalid CSV character"):
-        CsvFormat.validate_char(value)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("delimiter", "quotechar"), [(";", '"'), ("|", "'"), ('"', "'"), ("\t", '"')])
-def test_validate_csv_dialect_valid(delimiter, quotechar):
-    assert CsvFormat.validate_dialect(delimiter, quotechar) is True
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(("delimiter", "quotechar"), [(";", ";"), ("'", "'"), ("\n", '"'), (";", "\r"), (";;", '"')])
-def test_validate_csv_dialect_invalid_raises_error(delimiter, quotechar):
-    with pytest.raises(ValueError, match="can't be used together"):
-        CsvFormat.validate_dialect(delimiter, quotechar)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "latin-1", "cp1252"])
-def test_validate_csv_encoding_valid(encoding):
-    assert CsvFormat.validate_encoding(encoding) is True
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("encoding", ["not-a-real-encoding", "", None])
-def test_validate_csv_encoding_invalid_raises_error(encoding):
-    with pytest.raises(ValueError, match="Unknown encoding"):
-        CsvFormat.validate_encoding(encoding)
 
 
 @pytest.mark.unit
@@ -791,153 +784,19 @@ def test_validate_cache_expiration_days_invalid_raises_error(days):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("language", TRANSLATED_LANGUAGES)
-def test_csv_format_and_cache_expiration_defaults(active_language, language):
-    """Date format, decimal separator and delimiter of the language active when loaded, the rest the same for all"""
-    active_language(language)
-
-    prefs = UserPrefs()
-
-    assert prefs.get(PrefEnum.CSV_DATE_FORMAT) == language.profile.csv_date_format
-    assert prefs.get(PrefEnum.CSV_DECIMAL_SEPARATOR) == language.profile.csv_decimal_separator
-    assert prefs.get(PrefEnum.CSV_DELIMITER) == language.profile.csv_delimiter
-    assert prefs.get(PrefEnum.CSV_QUOTECHAR) == DEFAULT_CSV_QUOTECHAR
-    assert prefs.get(PrefEnum.CSV_ENCODING) == DEFAULT_CSV_ENCODING
-    assert prefs.get(PrefEnum.CACHE_DAYS) == DEFAULT_CACHE_DAYS
+def test_cache_expiration_default():
+    assert UserPrefs().get(PrefEnum.CACHE_DAYS) == DEFAULT_CACHE_DAYS
 
 
 @pytest.mark.unit
-def test_csv_defaults_are_kept_once_saved(active_language):
-    """The defaults of the language are written with the rest: a later language doesn't change them"""
-    active_language(Language.FR)
-    UserPrefs().save()
-
-    active_language(Language.EN)
+def test_set_invalid_cache_expiration_raises_and_keeps_previous_value():
     prefs = UserPrefs()
-
-    assert prefs.get(PrefEnum.CSV_DATE_FORMAT) == Language.FR.profile.csv_date_format
-    assert prefs.get(PrefEnum.CSV_DECIMAL_SEPARATOR) == Language.FR.profile.csv_decimal_separator
-    assert prefs.get(PrefEnum.CSV_DELIMITER) == Language.FR.profile.csv_delimiter
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("language", TRANSLATED_LANGUAGES)
-def test_csv_defaults_of_every_language_make_a_usable_csv_format(language):
-    """Checks the profiles in i18n.py, which can't build a CsvFormat itself"""
-    profile = language.profile
-
-    CsvFormat(
-        delimiter=profile.csv_delimiter,
-        date_format=profile.csv_date_format,
-        decimal_separator=profile.csv_decimal_separator,
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("key", "value"),
-    [
-        (PrefEnum.CSV_DELIMITER, ";;"),
-        (PrefEnum.CSV_QUOTECHAR, "\n"),
-        (PrefEnum.CSV_ENCODING, "not-a-real-encoding"),
-        (PrefEnum.CACHE_DAYS, "abc"),
-    ],
-)
-def test_set_invalid_csv_format_or_cache_expiration_raises_and_keeps_previous_value(key, value):
-    prefs = UserPrefs()
-    previous = prefs.get(key)
+    previous = prefs.get(PrefEnum.CACHE_DAYS)
 
     with pytest.raises(ValueError):
-        prefs.set(key, value, save=False)
+        prefs.set(PrefEnum.CACHE_DAYS, "abc", save=False)
 
-    assert prefs.get(key) == previous
-
-
-@pytest.mark.unit
-def test_set_csv_chars_individually_allows_swapping_them():
-    """Delimiter and quote character are only checked together by CsvFormat.validate_dialect(), so they can be
-    swapped one after the other without the first set() being rejected"""
-    prefs = UserPrefs()
-
-    prefs.set(PrefEnum.CSV_DELIMITER, '"', save=False)
-    prefs.set(PrefEnum.CSV_QUOTECHAR, ";", save=False)
-
-    assert (prefs.get(PrefEnum.CSV_DELIMITER), prefs.get(PrefEnum.CSV_QUOTECHAR)) == ('"', ";")
-
-
-@pytest.mark.unit
-def test_csv_format_defaults_are_those_of_english():
-    """Fixed defaults, whatever the active language: the real formats always come from UserPrefs"""
-    csv_format = CsvFormat()
-    english = Language.EN.profile
-
-    assert csv_format == CsvFormat(
-        delimiter=english.csv_delimiter,
-        quotechar=DEFAULT_CSV_QUOTECHAR,
-        encoding=DEFAULT_CSV_ENCODING,
-        date_format=english.csv_date_format,
-        decimal_separator=english.csv_decimal_separator,
-    )
-
-
-@pytest.mark.unit
-def test_csv_format_datetime_format_adds_the_time_to_the_date():
-    assert CsvFormat(date_format="%d/%m/%Y").datetime_format == "%d/%m/%Y %H:%M:%S"
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"delimiter": "'", "quotechar": "'"},  # same character
-        {"delimiter": "\n"},
-        {"quotechar": ";;"},
-        {"encoding": "not-a-real-encoding"},
-        {"date_format": "%d/%m"},
-        {"decimal_separator": ",,"},
-    ],
-)
-def test_csv_format_rejects_unusable_values_on_creation(kwargs):
-    with pytest.raises(ValueError):
-        CsvFormat(**kwargs)
-
-
-@pytest.mark.unit
-def test_csv_format_is_frozen():
-    csv_format = CsvFormat()
-
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        setattr(csv_format, "delimiter", "|")
-
-
-@pytest.mark.unit
-def test_user_prefs_csv_format_reflects_prefs():
-    prefs = UserPrefs()
-    prefs.set(PrefEnum.CSV_DELIMITER, "|", save=False)
-    prefs.set(PrefEnum.CSV_QUOTECHAR, "'", save=False)
-    prefs.set(PrefEnum.CSV_ENCODING, "latin-1", save=False)
-    prefs.set(PrefEnum.CSV_DATE_FORMAT, "%d.%m.%Y", save=False)
-    prefs.set(PrefEnum.CSV_DECIMAL_SEPARATOR, ",", save=False)
-
-    assert prefs.csv_format == CsvFormat(
-        delimiter="|", quotechar="'", encoding="latin-1", date_format="%d.%m.%Y", decimal_separator=","
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("language", TRANSLATED_LANGUAGES)
-def test_user_prefs_csv_format_falls_back_to_the_language_defaults_on_unusable_dialect(active_language, language):
-    """Delimiter and quote character are set one at a time, so they can be momentarily unusable together -
-    csv_format must still return a usable format rather than raise"""
-    active_language(language)
-    prefs = UserPrefs()
-    prefs.set(PrefEnum.CSV_DELIMITER, '"', save=False)  # same as the default quote character
-
-    assert prefs.csv_format == CsvFormat(
-        delimiter=language.profile.csv_delimiter,
-        date_format=language.profile.csv_date_format,
-        decimal_separator=language.profile.csv_decimal_separator,
-    )
+    assert prefs.get(PrefEnum.CACHE_DAYS) == previous
 
 
 @pytest.mark.unit
@@ -950,48 +809,20 @@ def test_set_cache_expiration_days_converts_to_int():
 
 
 @pytest.mark.unit
-def test_csv_format_and_cache_expiration_saved_and_reloaded(setting_file):
-
+def test_cache_expiration_saved_and_reloaded(setting_file):
     prefs = UserPrefs()
-    prefs.set(PrefEnum.CSV_DELIMITER, "|", save=False)
-    prefs.set(PrefEnum.CSV_QUOTECHAR, "'", save=False)
-    prefs.set(PrefEnum.CSV_ENCODING, "latin-1", save=False)
     prefs.set(PrefEnum.CACHE_DAYS, "30", save=False)
     assert prefs.save() is True
 
-    data = json.loads(setting_file.read_text(encoding="utf-8"))
-    assert data["csv_delimiter"] == "|"
-    assert data["csv_quotechar"] == "'"
-    assert data["csv_encoding"] == "latin-1"
-    assert data["cache_days"] == 30
-
-    reloaded = UserPrefs()
-    assert reloaded.get(PrefEnum.CSV_DELIMITER) == "|"
-    assert reloaded.get(PrefEnum.CSV_QUOTECHAR) == "'"
-    assert reloaded.get(PrefEnum.CSV_ENCODING) == "latin-1"
-    assert reloaded.get(PrefEnum.CACHE_DAYS) == 30
+    assert json.loads(setting_file.read_text(encoding="utf-8"))["cache_days"] == 30
+    assert UserPrefs().get(PrefEnum.CACHE_DAYS) == 30
 
 
 @pytest.mark.unit
-def test_load_unusable_csv_dialect_uses_defaults(setting_file):
-    """Delimiter and quote character valid on their own but not together fall back to the defaults of the active
-    language"""
-    setting_file.write_text(json.dumps({"csv_delimiter": "'", "csv_quotechar": "'"}), encoding="utf-8")
+def test_load_invalid_cache_expiration_uses_the_default(setting_file):
+    setting_file.write_text(json.dumps({"cache_days": "abc"}), encoding="utf-8")
 
-    prefs = UserPrefs()
-
-    assert prefs.get(PrefEnum.CSV_DELIMITER) == Language.EN.profile.csv_delimiter
-    assert prefs.get(PrefEnum.CSV_QUOTECHAR) == DEFAULT_CSV_QUOTECHAR
-
-
-@pytest.mark.unit
-def test_load_invalid_csv_encoding_and_cache_expiration_use_defaults(setting_file):
-    setting_file.write_text(json.dumps({"csv_encoding": "not-a-real-encoding", "cache_days": "abc"}), encoding="utf-8")
-
-    prefs = UserPrefs()
-
-    assert prefs.get(PrefEnum.CSV_ENCODING) == DEFAULT_CSV_ENCODING
-    assert prefs.get(PrefEnum.CACHE_DAYS) == DEFAULT_CACHE_DAYS
+    assert UserPrefs().get(PrefEnum.CACHE_DAYS) == DEFAULT_CACHE_DAYS
 
 
 # ================================================================================

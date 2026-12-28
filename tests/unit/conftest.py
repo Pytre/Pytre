@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from Pytre_Core import app_folders
+from Pytre_Core.format_regional import RegionalFormat
 
 
 @dataclass(frozen=True)
@@ -36,3 +37,11 @@ def isolated_user_folders(tmp_path_factory, monkeypatch) -> UserFolders:
     monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
 
     return UserFolders(home=home, legacy=home / "Pytre", config=app_folders._platform_config_folder())
+
+
+@pytest.fixture(autouse=True)
+def unread_regional_format(monkeypatch):
+    """The System csv preset never takes the regional format of the machine running the tests: no value read, so
+    it takes the format of the regional format's language, which the tests needing it set. A test gives values by
+    patching RegionalFormat.read again."""
+    monkeypatch.setattr(RegionalFormat, "read", classmethod(lambda _cls: RegionalFormat()))

@@ -8,11 +8,11 @@ from unittest.mock import Mock
 import pytest
 
 from Pytre_Core.context import AppContext, AppMode, UserContext
+from Pytre_Core.formats import CsvFormat, DisplayFormat
 from Pytre_Core.remote_address import RemoteAddress
 from Pytre_Core.remotes import Remote, RemoteServer
 from Pytre_Core.sql_query.execute_config import RemoteExecuteCfg
 from Pytre_Core.sql_query.query import Query
-from Pytre_Core.user_prefs import DisplayFormat
 
 # ================================================================================
 # Fixtures
@@ -606,3 +606,24 @@ def test_query_get_exec_config_remote_splits_query_id_from_remote_query_id(
     assert isinstance(config, RemoteExecuteCfg)
     assert config.query_id == "TEST_QUERY"
     assert config.remote_query_id == "test_query"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("remote", [False, True], ids=["local", "remote"])
+def test_query_get_exec_config_carries_the_csv_format_given(
+    mock_app_ctx, mock_user_ctx, sample_sql_file, remote_server, remote
+):
+    query = Query(mock_app_ctx, mock_user_ctx, sample_sql_file)
+    if remote:
+        query.remote_server = remote_server
+    csv_format = CsvFormat(delimiter="|", encoding="latin-1")
+
+    assert query.get_exec_config(file_output=False, csv_format=csv_format).csv_format == csv_format
+
+
+@pytest.mark.unit
+def test_query_get_exec_config_without_csv_format_uses_the_standard_one(mock_app_ctx, mock_user_ctx, sample_sql_file):
+    """As the server asks for it, writing no csv file"""
+    query = Query(mock_app_ctx, mock_user_ctx, sample_sql_file)
+
+    assert query.get_exec_config(file_output=False).csv_format == CsvFormat()

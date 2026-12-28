@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-28 12:43+0100\n"
+"POT-Creation-Date: 2026-12-29 19:14+0100\n"
 "PO-Revision-Date: 2026-12-26 11:41+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -130,6 +130,15 @@ msgstr "CSV séparateur de champs"
 msgid "CSV file"
 msgstr "Fichier csv"
 
+msgid "CSV format"
+msgstr "Format CSV"
+
+msgid "CSV format of the extractions set to:"
+msgstr "Format CSV des extractions défini sur :"
+
+msgid "CSV format:"
+msgstr "Format CSV :"
+
 msgid "CSV text qualifier"
 msgstr "CSV identificateur de texte"
 
@@ -247,6 +256,9 @@ msgstr "Impossible de récupérer les requêtes de {server} : {detail}"
 msgid "Couldn't retrieve the servers of {remote}: {detail}"
 msgstr "Impossible de récupérer les serveurs de {remote} : {detail}"
 
+msgid "Custom"
+msgstr "Personnalisé"
+
 msgid "Database"
 msgstr "Database"
 
@@ -255,6 +267,20 @@ msgstr "Base créée"
 
 msgid "Date"
 msgstr "Date"
+
+#, python-brace-format
+msgid ""
+"Date: {date_format} (e.g. {date_example})\n"
+"Decimal separator: {decimal}\n"
+"Field separator: {delimiter}\n"
+"Text qualifier: {quotechar}\n"
+"Encoding: {encoding}"
+msgstr ""
+"Date : {date_format} (ex. : {date_example})\n"
+"Séparateur décimal : {decimal}\n"
+"Séparateur de champs : {delimiter}\n"
+"Identificateur de texte : {quotechar}\n"
+"Encodage : {encoding}"
 
 msgid "Days of cache to keep"
 msgstr "Jours de cache à conserver"
@@ -1092,6 +1118,12 @@ msgstr ""
 "Quelque chose ne s'est pas bien passé :\n"
 "{error}"
 
+msgid "Space"
+msgstr "Espace"
+
+msgid "Standard"
+msgstr "Standard"
+
 #, python-brace-format
 msgid "Start: {date}"
 msgstr "Début : {date}"
@@ -1108,12 +1140,22 @@ msgstr "Vue stats"
 msgid "Stop"
 msgstr "Interrompre"
 
+msgid "System"
+msgstr "Système"
+
 #, python-brace-format
 msgid "System ({language})"
 msgstr "Système ({language})"
 
+msgid "Tab"
+msgstr "Tabulation"
+
 msgid "Template"
 msgstr "Template"
+
+#, python-brace-format
+msgid "The CSV field separator '{delimiter}' and decimal separator '{decimal}' can't be identical"
+msgstr "Le séparateur de champs CSV '{delimiter}' et le séparateur décimal '{decimal}' ne peuvent pas être identiques"
 
 #, python-brace-format
 msgid "The CSV field separator '{delimiter}' and text qualifier '{quotechar}' can't be used together: {error}"

@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from fastapi import HTTPException
 
-from Pytre_Core.user_prefs import DisplayFormat
+from Pytre_Core.formats import DisplayFormat
 from Pytre_Server.routes.client_execution import ExecuteRequest, _apply_parameters
 
 

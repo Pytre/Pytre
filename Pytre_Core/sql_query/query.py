@@ -154,7 +154,7 @@ class Query:
         query.grp_authorized = data["grp_authorized"]
         query.servers_id = data["servers_id"]
 
-        display_format = DisplayFormat(**data["display_format"])  # format display_params were rendered with
+        display_format = DisplayFormat.from_dict(data["display_format"])  # format display_params were rendered with
         query.parameters = SqlParameters(display_format, query_user_ctx.user, query.file_content)
         query.cmd_builder = CmdBuilder(query.raw_cmd, query.parameters)
 

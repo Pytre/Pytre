@@ -29,6 +29,7 @@ from Pytre_Core.user_prefs import (
 from Pytre_Core.utils import LOGGER_ROOT_NAME
 
 TRANSLATED_LANGUAGES = [language for language in Language if language is not Language.SYSTEM]
+ENGLISH_DISPLAY = DisplayFormat(date_format="%Y-%m-%d", thousands_separator=",", decimal_separator=".")
 LEGACY_CSV_KEYS = ("csv_date_format", "csv_decimal_separator", "csv_delimiter", "csv_quotechar", "csv_encoding")
 
 
@@ -523,7 +524,9 @@ def test_display_format_is_the_one_of_the_active_language(active_language, langu
     active_language(language)
 
     assert UserPrefs().display_format == DisplayFormat(
-        date_format=language.profile.display_date_format, decimal_separator=language.profile.display_decimal_separator
+        date_format=language.profile.display_date_format,
+        thousands_separator=language.profile.display_thousands_separator,
+        decimal_separator=language.profile.display_decimal_separator,
     )
 
 
@@ -535,16 +538,17 @@ def test_display_format_ignores_the_language_chosen_until_the_next_start(active_
 
     prefs.set(PrefEnum.LANGUAGE, Language.FR, save=False)
 
-    assert prefs.display_format == DisplayFormat(date_format="%Y-%m-%d", decimal_separator=".")
+    assert prefs.display_format == ENGLISH_DISPLAY
 
 
 @pytest.mark.unit
-def test_display_format_ignores_the_csv_format():
+def test_display_format_ignores_the_csv_format(active_language):
+    active_language(Language.EN)
     prefs = UserPrefs()
 
     prefs.set(PrefEnum.CSV_PREFS, CsvPrefs(preset=Language.FR), save=False)
 
-    assert prefs.display_format == DisplayFormat()
+    assert prefs.display_format == ENGLISH_DISPLAY
 
 
 # ================================================================================

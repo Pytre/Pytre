@@ -190,6 +190,20 @@ def test_query_deserialize_uses_serialized_display_format(mock_app_ctx, mock_use
     assert query2.parameters.params["@param3"].value_cmd == "2025-03-10"
 
 
+@pytest.mark.unit
+def test_query_deserialize_keeps_the_thousands_separator_and_ignores_an_unknown_key(
+    mock_app_ctx, mock_user_ctx, sample_sql_file
+):
+    """A query sent back by a remote of a later version, its display format holding a key unknown here"""
+    mock_user_ctx.display_format = DisplayFormat(thousands_separator=" ", decimal_separator=",")
+    data = Query(mock_app_ctx, mock_user_ctx, sample_sql_file).serialize()
+    data["display_format"]["grouping"] = "3"
+
+    query = Query.deserialize(mock_app_ctx, mock_user_ctx, data)
+
+    assert query.display_format == mock_user_ctx.display_format
+
+
 # ================================================================================
 # Query.remote_server - serialize / deserialize
 # ================================================================================

@@ -10,10 +10,12 @@ import pytest
 
 from Pytre_Client.app_logs import LogsWindow
 from Pytre_Core.formats import DisplayFormat
-from Pytre_Core.logs_user import UserLogs
+from Pytre_Core.logs_user import LogStats, UserLogs
 from Pytre_Core.user_prefs import UserPrefs
 
-FRENCH_FORMAT = DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")
+NBSP = "\u00a0"  # the French thousands separator
+FRENCH_FORMAT = DisplayFormat(date_format="%d/%m/%Y", thousands_separator=NBSP, decimal_separator=",")
+ENGLISH_FORMAT = DisplayFormat(date_format="%Y-%m-%d", thousands_separator=",", decimal_separator=".")
 
 
 @pytest.fixture
@@ -35,13 +37,27 @@ def user_logs(tmp_path):
 
 
 @pytest.fixture
-def window(root, user_logs):
+def open_window(root, user_logs):
+    """Opens the extractions window on the executions of user_logs, in the display format given"""
+    windows: list[LogsWindow] = []
+
+    def open_it(display_format: DisplayFormat) -> LogsWindow:
+        user_prefs = cast(UserPrefs, SimpleNamespace(display_format=display_format))  # only its display format is read
+        win = LogsWindow(user_logs, user_prefs, parent=root)
+        win.withdraw()
+        windows.append(win)
+        return win
+
+    yield open_it
+
+    for win in windows:
+        win.destroy()
+
+
+@pytest.fixture
+def window(open_window):
     """The extractions window on the executions of user_logs, in the French display format"""
-    user_prefs = cast(UserPrefs, SimpleNamespace(display_format=FRENCH_FORMAT))  # only its display format is read
-    win = LogsWindow(user_logs, user_prefs, parent=root)
-    win.withdraw()
-    yield win
-    win.destroy()
+    return open_window(FRENCH_FORMAT)
 
 
 def _column(win: LogsWindow, col: str) -> list[str]:
@@ -79,6 +95,24 @@ def test_last_date_column_of_the_stats_view_shows_the_date_and_the_time(window):
     assert last_dates == {"Q1": "01/02/2026 at 14:05:00", "Q2": "31/01/2026 at 14:05:00"}
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("display_format", "expected"), [(FRENCH_FORMAT, f"12{NBSP}345"), (ENGLISH_FORMAT, "12,345")])
+def test_rows_show_the_thousands_separator_of_the_language(open_window, display_format, expected):
+    assert _column(open_window(display_format), "nb_rows") == ["5", expected, "999"]
+
+
+@pytest.mark.unit
+def test_number_of_runs_of_a_query_shows_the_thousands_separator_of_the_language(window, monkeypatch):
+    stats = LogStats()
+    stats.server, stats.query, stats.nb_run, stats.min_run, stats.max_run = "SRV", "Q1", 12345, 59, 65
+    stats.last_run = datetime(2026, 2, 1, 14, 5)
+    monkeypatch.setattr(window.user_logs, "get_stats", lambda query=None: [stats])
+
+    window.show_query_stats()
+
+    assert f"Number of runs: 12{NBSP}345" in window.textbox.get("1.0", "end")
+
+
 # ================================================================================
 # Sort
 # ================================================================================
@@ -89,7 +123,7 @@ def test_rows_sort_as_numbers_past_a_thousand(window):
     """Shown with a thousands separator, 12 345 used to break the sort: it sorts on the number, not its text"""
     window.tree_header_click("nb_rows")
 
-    assert _column(window, "nb_rows") == ["5", "999", "12 345"]
+    assert _column(window, "nb_rows") == ["5", "999", f"12{NBSP}345"]
 
 
 @pytest.mark.unit
@@ -97,7 +131,7 @@ def test_a_second_click_on_a_column_reverses_its_sort(window):
     window.tree_header_click("nb_rows")
     window.tree_header_click("nb_rows")
 
-    assert _column(window, "nb_rows") == ["12 345", "999", "5"]
+    assert _column(window, "nb_rows") == [f"12{NBSP}345", "999", "5"]
 
 
 @pytest.mark.unit

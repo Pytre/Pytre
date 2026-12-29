@@ -106,7 +106,9 @@ class UserPrefs:
         """Formats of the interface, those of the active language"""
         profile = self.language_profile
         return DisplayFormat(
-            date_format=profile.display_date_format, decimal_separator=profile.display_decimal_separator
+            date_format=profile.display_date_format,
+            thousands_separator=profile.display_thousands_separator,
+            decimal_separator=profile.display_decimal_separator,
         )
 
     @property

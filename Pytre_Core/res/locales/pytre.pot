@@ -553,7 +553,11 @@ msgid "Installing the version {version}..."
 msgstr ""
 
 #, python-brace-format
-msgid "Invalid CSV character: '{value}' must be a single character and not a line break"
+msgid "Invalid CSV delimiter: '{value}' must be a single character and not a line break"
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid CSV text qualifier: '{value}' must be a single character and not a line break"
 msgstr ""
 
 #, python-brace-format
@@ -565,7 +569,7 @@ msgid "Invalid days of cache to keep: '{days}' must be a whole number"
 msgstr ""
 
 #, python-brace-format
-msgid "Invalid decimal separator: '{separator}' must be a single character"
+msgid "Invalid decimal separator: '{value}' must be a single character and not a line break"
 msgstr ""
 
 msgid ""
@@ -585,6 +589,10 @@ msgstr[1] ""
 
 #, python-brace-format
 msgid "Invalid regex for {name}: {pattern}"
+msgstr ""
+
+#, python-brace-format
+msgid "Invalid thousands separator: '{value}' must be a single character and not a line break"
 msgstr ""
 
 msgid "Label"
@@ -1249,6 +1257,10 @@ msgid "The sign-in expired, please start again."
 msgstr ""
 
 msgid "The source file doesn't exist"
+msgstr ""
+
+#, python-brace-format
+msgid "The thousands '{thousands}' and decimal '{decimal}' separators can't be identical"
 msgstr ""
 
 #, python-brace-format

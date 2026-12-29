@@ -3,7 +3,7 @@ import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import Event, messagebox, ttk
-from typing import Any
+from typing import Any, cast
 
 import Pytre_Client.ui_utils as ui_utils
 from Pytre_Client.app_theme import set_menus, set_theme, theme_is_on
@@ -270,7 +270,7 @@ class LogsWindow(tk.Toplevel):
                     value = "" if nb_rows == 0 or file_exists else "\U0000274c"
                     sort_values[col] = value  # sorts on whether the file is missing, as shown
                 elif col in ("num", "nb_rows", "nb_run"):
-                    value = format(value, ",").replace(",", " ")
+                    value = self.user_prefs.display_format.number_to_str(cast(int, value))
 
                 value = value or ""
                 self.tree.set(iid, column=col, value=value)
@@ -317,8 +317,9 @@ class LogsWindow(tk.Toplevel):
         stats_lst = self.user_logs.get_stats(query)
         if stats_lst and len(stats_lst) == 1:
             stats: logs_user.LogStats = stats_lst[0]
+            nb_run = self.user_prefs.display_format.number_to_str(stats.nb_run)
             stats_lines = [
-                _("Number of runs: {count}").format(count=stats.nb_run),
+                _("Number of runs: {count}").format(count=nb_run),
                 _("Minimum duration: {duration}").format(duration=self.duration_format(stats.min_run)),
                 _("Maximum duration: {duration}").format(duration=self.duration_format(stats.max_run)),
             ]

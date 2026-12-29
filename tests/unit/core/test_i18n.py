@@ -165,11 +165,11 @@ def test_system_has_no_profile_of_its_own():
 @pytest.mark.unit
 def test_language_profiles():
     assert Language.EN.profile == LanguageProfile(
-        display_date_format="%Y-%m-%d", display_decimal_separator=".",
+        display_date_format="%Y-%m-%d", display_decimal_separator=".", display_thousands_separator=",",
         csv_date_format="%Y-%m-%d", csv_decimal_separator=".", csv_delimiter=",",
     )  # fmt: skip
     assert Language.FR.profile == LanguageProfile(
-        display_date_format="%d/%m/%Y", display_decimal_separator=",",
+        display_date_format="%d/%m/%Y", display_decimal_separator=",", display_thousands_separator="\u00a0",
         csv_date_format="%d/%m/%Y", csv_decimal_separator=",", csv_delimiter=";",
     )  # fmt: skip
 

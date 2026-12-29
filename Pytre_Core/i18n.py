@@ -44,6 +44,7 @@ class LanguageProfile:
 
     display_date_format: str
     display_decimal_separator: str
+    display_thousands_separator: str
     csv_date_format: str
     csv_decimal_separator: str
     csv_delimiter: str
@@ -56,6 +57,7 @@ class LanguageProfile:
                 return cls(
                     display_date_format="%Y-%m-%d",
                     display_decimal_separator=".",
+                    display_thousands_separator=",",
                     csv_date_format="%Y-%m-%d",
                     csv_decimal_separator=".",
                     csv_delimiter=",",
@@ -64,6 +66,7 @@ class LanguageProfile:
                 return cls(
                     display_date_format="%d/%m/%Y",
                     display_decimal_separator=",",
+                    display_thousands_separator="\u00a0",  # no-break space: never cut a number at a line's end
                     csv_date_format="%d/%m/%Y",
                     csv_decimal_separator=",",
                     csv_delimiter=";",

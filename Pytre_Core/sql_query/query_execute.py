@@ -253,7 +253,7 @@ class QueryExecute:
 
         # notify end result
         elapsed_time = int((ending_date - starting_date).total_seconds())
-        count = f"{rows_count:,}".replace(",", " ")
+        count = self.user_ctx.display_format.number_to_str(rows_count)
         summary = [
             "=" * 50,
             ngettext("Extracted row: {count}", "Extracted rows: {count}", rows_count).format(count=count),
@@ -366,7 +366,7 @@ class QueryExecute:
 
                 # flush buffer if full
                 if (row_num + 1) % buffer_max_size == 0:
-                    count = f"{row_num + 1:,}".replace(",", " ")
+                    count = self.user_ctx.display_format.number_to_str(row_num + 1)
                     self._broadcast(self._time_log() + " - " + _("Writing row: {count}...").format(count=count))
                     csv_writer.writerows(buffer)
                     buffer.clear()

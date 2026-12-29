@@ -475,6 +475,22 @@ def test_execute_end_writes_user_log_and_central_log_if_enabled(qe, exec_app_ctx
 
 
 @pytest.mark.unit
+def test_execute_end_shows_the_rows_extracted_with_the_thousands_separator_of_the_user(qe, exec_user_ctx):
+    import queue as queue_module
+
+    qe._load_exec_config("SRV1", True)
+    qe.queue = queue_module.Queue()
+    exec_user_ctx.display_format = DisplayFormat(thousands_separator="\u00a0", decimal_separator=",")
+
+    qe._execute_log_results(datetime(2026, 1, 1), datetime(2026, 1, 1, 0, 0, 1), 12345)
+
+    texts = []
+    while not qe.queue.empty():
+        texts.append(str(qe.queue.get()[1]))
+    assert any("Extracted rows: 12\u00a0345" in text for text in texts)
+
+
+@pytest.mark.unit
 def test_execute_end_skips_central_log_if_disabled(qe, exec_app_ctx, exec_user_ctx):
     import queue as queue_module
 

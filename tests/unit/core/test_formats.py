@@ -5,6 +5,7 @@ Tests for Pytre_Core/formats.py: the formats of the values in the interface (Dis
 
 import dataclasses
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -21,12 +22,22 @@ TRANSLATED_LANGUAGES = [language for language in Language if language is not Lan
 
 
 @pytest.mark.unit
-def test_display_format_defaults_are_those_of_english():
+def test_display_format_defaults_are_those_of_english_without_thousands_separator():
     """Fixed defaults, whatever the active language: the real formats always come from UserPrefs"""
     display_format = DisplayFormat()
 
     assert display_format.date_format == Language.EN.profile.display_date_format
     assert display_format.decimal_separator == Language.EN.profile.display_decimal_separator
+    assert display_format.thousands_separator == ""
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("decimal_separator", [".", ",", "'"])
+def test_display_format_without_thousands_separator_takes_any_decimal_separator(decimal_separator):
+    """As a client sends it without one, from before the thousands separator: none can't clash with the decimal one"""
+    data = {"date_format": "%d/%m/%Y", "decimal_separator": decimal_separator}
+
+    assert DisplayFormat(**data).thousands_separator == ""
 
 
 @pytest.mark.unit
@@ -60,10 +71,55 @@ def test_datetime_input_formats_add_the_time_to_each_date_input_format():
 
 @pytest.mark.unit
 def test_display_format_to_dict():
-    display_format = DisplayFormat(date_format="%Y-%m-%d", decimal_separator=".")
+    display_format = DisplayFormat(date_format="%d/%m/%Y", thousands_separator="'", decimal_separator=",")
 
-    assert display_format.to_dict() == {"date_format": "%Y-%m-%d", "decimal_separator": "."}
-    assert DisplayFormat(**display_format.to_dict()) == display_format
+    expected = {"date_format": "%d/%m/%Y", "decimal_separator": ",", "thousands_separator": "'"}
+    assert display_format.to_dict() == expected
+
+
+@pytest.mark.unit
+def test_display_format_to_dict_leaves_out_an_empty_thousands_separator():
+    """Clients older than the thousands separator rebuild the format with DisplayFormat(**data): the one they sent,
+    without it, comes back from a remote as they sent it"""
+    sent_by_an_older_client = {"date_format": "%d/%m/%Y", "decimal_separator": ","}
+
+    assert DisplayFormat(**sent_by_an_older_client).to_dict() == sent_by_an_older_client
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("thousands_separator", ["", " "])
+def test_display_format_from_dict_gives_back_to_dict(thousands_separator):
+    display_format = DisplayFormat(thousands_separator=thousands_separator, decimal_separator=",")
+
+    assert DisplayFormat.from_dict(display_format.to_dict()) == display_format
+
+
+@pytest.mark.unit
+def test_display_format_from_dict_gives_its_default_to_a_missing_value():
+    assert DisplayFormat.from_dict({"date_format": "%d/%m/%Y"}) == DisplayFormat(date_format="%d/%m/%Y")
+
+
+@pytest.mark.unit
+def test_display_format_from_dict_ignores_an_unknown_key():
+    """A format sent by a later version may hold more"""
+    data = {"date_format": "%d/%m/%Y", "decimal_separator": ",", "grouping": "3"}
+
+    assert DisplayFormat.from_dict(data) == DisplayFormat(date_format="%d/%m/%Y", decimal_separator=",")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"date_format": "%d/%m"},
+        {"decimal_separator": ",,"},
+        {"thousands_separator": ",,"},
+        {"thousands_separator": ",", "decimal_separator": ","},
+    ],
+)
+def test_display_format_from_dict_rejects_an_unusable_value(data):
+    with pytest.raises(ValueError):
+        DisplayFormat.from_dict(data)
 
 
 @pytest.mark.unit
@@ -99,15 +155,78 @@ def test_validate_date_format_invalid_raises_error(date_format):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("decimal_separator", [",", ".", "'"])
-def test_validate_decimal_separator_valid(decimal_separator):
-    assert DisplayFormat.validate_decimal_separator(decimal_separator) is True
+def test_display_format_accepts_a_decimal_separator_of_a_single_character(decimal_separator):
+    assert DisplayFormat(decimal_separator=decimal_separator).decimal_separator == decimal_separator
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("decimal_separator", ["", ",,", None, 1])
-def test_validate_decimal_separator_invalid_raises_error(decimal_separator):
+@pytest.mark.parametrize("decimal_separator", ["", ",,", "\n", None, 1])
+def test_display_format_rejects_an_invalid_decimal_separator(decimal_separator):
     with pytest.raises(ValueError, match="Invalid decimal separator"):
-        DisplayFormat.validate_decimal_separator(decimal_separator)
+        DisplayFormat(decimal_separator=decimal_separator)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("thousands_separator", ["", ",", "'", "\u00a0", "\u202f", "\u2007"])
+def test_display_format_accepts_a_thousands_separator_of_a_single_character_or_none(thousands_separator):
+    display_format = DisplayFormat(thousands_separator=thousands_separator, decimal_separator=".")
+
+    assert display_format.thousands_separator == thousands_separator
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("thousands_separator", [" ", "\t", "\u2009"], ids=["space", "tab", "thin space"])
+def test_display_format_makes_a_breakable_space_as_thousands_separator_a_no_break_one(thousands_separator):
+    """A number shown in a text area or a message is never cut at the end of a line"""
+    display_format = DisplayFormat(thousands_separator=thousands_separator, decimal_separator=",")
+
+    assert display_format.thousands_separator == "\u00a0"
+    assert display_format.number_to_str(12345) == "12\u00a0345"
+
+
+@pytest.mark.unit
+def test_display_format_with_a_space_as_thousands_separator_still_gives_back_to_dict():
+    """The no-break space is the value kept: the format sent then rebuilt is the same"""
+    display_format = DisplayFormat(thousands_separator=" ", decimal_separator=",")
+
+    assert DisplayFormat.from_dict(display_format.to_dict()) == display_format
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("language", [lang for lang in Language if lang is not Language.SYSTEM])
+def test_no_language_cuts_a_number_at_the_end_of_a_line(language):
+    """The format of every language, as UserPrefs builds it: its thousands separator is never a breakable space"""
+    profile = language.profile
+    display_format = DisplayFormat(
+        thousands_separator=profile.display_thousands_separator, decimal_separator=profile.display_decimal_separator
+    )
+
+    separator = display_format.thousands_separator
+    assert not separator.isspace() or separator in "\u00a0\u202f\u2007"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("thousands_separator", [",,", "  ", "\n", "\r", 1, None])
+def test_display_format_rejects_an_invalid_thousands_separator(thousands_separator):
+    """A line break or two spaces are refused, not made a no-break space"""
+    with pytest.raises(ValueError, match="Invalid thousands separator"):
+        DisplayFormat(thousands_separator=thousands_separator)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("separator", [",", ".", "'"])
+def test_display_format_rejects_the_same_thousands_and_decimal_separators(separator):
+    """A number would be read both ways"""
+    with pytest.raises(ValueError, match="can't be identical"):
+        DisplayFormat(thousands_separator=separator, decimal_separator=separator)
+
+
+@pytest.mark.unit
+def test_validate_separators():
+    assert DisplayFormat.validate_separators(" ", ",") is True
+    assert DisplayFormat.validate_separators("", ",") is True
+    with pytest.raises(ValueError, match="can't be identical"):
+        DisplayFormat.validate_separators(",", ",")
 
 
 @pytest.mark.unit
@@ -119,21 +238,77 @@ def test_display_format_rejects_invalid_values_on_creation():
 
 
 # ================================================================================
+# DisplayFormat - number_to_str
+# ================================================================================
+
+NBSP = "\u00a0"  # the French thousands separator: a number is never cut at the end of a line
+FRENCH_DISPLAY = DisplayFormat(date_format="%d/%m/%Y", thousands_separator=NBSP, decimal_separator=",")
+ENGLISH_DISPLAY = DisplayFormat(thousands_separator=",", decimal_separator=".")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("display_format", "value", "expected"),
+    [
+        (FRENCH_DISPLAY, 1234567, f"1{NBSP}234{NBSP}567"),
+        (ENGLISH_DISPLAY, 1234567, "1,234,567"),
+        (FRENCH_DISPLAY, 999, "999"),
+        (FRENCH_DISPLAY, 0, "0"),
+        (FRENCH_DISPLAY, -12345, f"-12{NBSP}345"),
+        (FRENCH_DISPLAY, 1234.5, f"1{NBSP}234,5"),
+        (ENGLISH_DISPLAY, 1234.5, "1,234.5"),
+        (FRENCH_DISPLAY, Decimal("1234567.125"), f"1{NBSP}234{NBSP}567,125"),
+        (DisplayFormat(thousands_separator="'", decimal_separator="."), 12345.5, "12'345.5"),
+    ],
+)
+def test_number_to_str_uses_the_separators_of_the_format(display_format, value, expected):
+    assert display_format.number_to_str(value) == expected
+
+
+@pytest.mark.unit
+def test_number_to_str_without_thousands_separator_doesnt_group_the_digits():
+    assert DisplayFormat(decimal_separator=",").number_to_str(1234567.5) == "1234567,5"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("value", "decimals", "expected"),
+    [(1234.5, 2, f"1{NBSP}234,50"), (1234.567, 1, f"1{NBSP}234,6"), (10, 2, "10,00"), (1234.5, 0, f"1{NBSP}234")],
+)
+def test_number_to_str_with_a_number_of_decimals(value, decimals, expected):
+    assert FRENCH_DISPLAY.number_to_str(value, decimals) == expected
+
+
+# ================================================================================
 # CsvFormat - validations
 # ================================================================================
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("value", [";", "|", "\t", " ", '"', "'"])
-def test_validate_csv_char_valid(value):
-    assert CsvFormat.validate_char(value) is True
+@pytest.mark.parametrize("value", [";", "|", "\t", " ", "'"])
+def test_csv_format_accepts_a_delimiter_of_a_single_character(value):
+    assert CsvFormat(delimiter=value).delimiter == value
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("value", ["", ";;", "\n", "\r", None, 1])
-def test_validate_csv_char_invalid_raises_error(value):
-    with pytest.raises(ValueError, match="Invalid CSV character"):
-        CsvFormat.validate_char(value)
+def test_csv_format_rejects_an_invalid_delimiter(value):
+    with pytest.raises(ValueError, match="Invalid CSV delimiter"):
+        CsvFormat(delimiter=value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["", '""', "\n", "\r", None, 1])
+def test_csv_format_rejects_an_invalid_text_qualifier(value):
+    with pytest.raises(ValueError, match="Invalid CSV text qualifier"):
+        CsvFormat(quotechar=value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["", ",,", "\n", None])
+def test_csv_format_rejects_an_invalid_decimal_separator(value):
+    with pytest.raises(ValueError, match="Invalid decimal separator"):
+        CsvFormat(decimal_separator=value)
 
 
 @pytest.mark.unit
@@ -224,10 +399,17 @@ def test_csv_format_rejects_unusable_values_on_creation(kwargs):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("kwargs", [{"delimiter": ";;"}, {"delimiter": "\n"}, {"quotechar": ""}])
-def test_csv_format_tells_which_character_is_invalid_on_its_own(kwargs):
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"delimiter": ";;"}, "Invalid CSV delimiter"),
+        ({"delimiter": "\n"}, "Invalid CSV delimiter"),
+        ({"quotechar": ""}, "Invalid CSV text qualifier"),
+    ],
+)
+def test_csv_format_tells_which_character_is_invalid_on_its_own(kwargs, error):
     """Rather than blame the delimiter and quote character together, with a message of Python left untranslated"""
-    with pytest.raises(ValueError, match="Invalid CSV character"):
+    with pytest.raises(ValueError, match=error):
         CsvFormat(**kwargs)
 
 

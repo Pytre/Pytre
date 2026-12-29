@@ -593,8 +593,12 @@ msgid "Installing the version {version}..."
 msgstr "Installation de la version {version}..."
 
 #, python-brace-format
-msgid "Invalid CSV character: '{value}' must be a single character and not a line break"
-msgstr "Caractère CSV invalide : '{value}' doit être un seul caractère et pas un saut de ligne"
+msgid "Invalid CSV delimiter: '{value}' must be a single character and not a line break"
+msgstr "Séparateur de champs CSV invalide : '{value}' doit être un seul caractère et pas un saut de ligne"
+
+#, python-brace-format
+msgid "Invalid CSV text qualifier: '{value}' must be a single character and not a line break"
+msgstr "Identificateur de texte CSV invalide : '{value}' doit être un seul caractère et pas un saut de ligne"
 
 #, python-brace-format
 msgid "Invalid date format: '{format}'"
@@ -605,8 +609,8 @@ msgid "Invalid days of cache to keep: '{days}' must be a whole number"
 msgstr "Jours de cache à conserver invalides : '{days}' doit être un nombre entier"
 
 #, python-brace-format
-msgid "Invalid decimal separator: '{separator}' must be a single character"
-msgstr "Séparateur décimal invalide : '{separator}' doit être un seul caractère"
+msgid "Invalid decimal separator: '{value}' must be a single character and not a line break"
+msgstr "Séparateur décimal invalide : '{value}' doit être un seul caractère et pas un saut de ligne"
 
 msgid ""
 "Invalid login or password.\n"
@@ -632,6 +636,10 @@ msgstr[1] ""
 #, python-brace-format
 msgid "Invalid regex for {name}: {pattern}"
 msgstr "Regex invalide pour {name} : {pattern}"
+
+#, python-brace-format
+msgid "Invalid thousands separator: '{value}' must be a single character and not a line break"
+msgstr "Séparateur de milliers invalide : '{value}' doit être un seul caractère et pas un saut de ligne"
 
 msgid "Label"
 msgstr "Libellé"
@@ -1341,6 +1349,10 @@ msgstr "La connexion a expiré, merci de recommencer."
 
 msgid "The source file doesn't exist"
 msgstr "Le fichier source n'existe pas"
+
+#, python-brace-format
+msgid "The thousands '{thousands}' and decimal '{decimal}' separators can't be identical"
+msgstr "Les séparateurs de milliers '{thousands}' et décimal '{decimal}' ne peuvent pas être identiques"
 
 #, python-brace-format
 msgid ""

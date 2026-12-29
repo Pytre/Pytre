@@ -10,23 +10,51 @@ from datetime import date, datetime
 
 from Pytre_Core.i18n import N_, Language, _, translatable_err
 
+NBSP: str = "\u00a0"  # default no-break space
+NO_BREAK_SPACES: str = "\u00a0\u202f\u2007"  # no-break, narrow no-break and figure spaces
+
 TIME_FORMAT: str = "%H:%M:%S"  # the same in every language, following the date
 
 DEFAULT_CSV_QUOTECHAR: str = '"'  # the same in every language: the csv standard's one (RFC 4180)
 DEFAULT_CSV_ENCODING: str = "utf-8-sig"  # the same in every language: its BOM tells Excel the file is in UTF-8
 
+INVALID_DECIMAL: str = N_("Invalid decimal separator: '{value}' must be a single character and not a line break")
+INVALID_THOUSANDS: str = N_("Invalid thousands separator: '{value}' must be a single character and not a line break")
+INVALID_DELIMITER: str = N_("Invalid CSV delimiter: '{value}' must be a single character and not a line break")
+INVALID_QUOTECHAR: str = N_("Invalid CSV text qualifier: '{value}' must be a single character and not a line break")
+
+
+def _validate_single_char(value: str, msgid_on_error: str) -> bool:
+    """Checks `value` is a single character other than a line break, if not raise a ValueError with `msgid_on_error`,
+    marked with N_() and taking the value as {value}"""
+    if not isinstance(value, str) or len(value) != 1 or value in "\r\n":
+        raise translatable_err(ValueError, msgid_on_error, value=value)
+
+    return True
+
 
 @dataclass(frozen=True)
 class DisplayFormat:
     """How an user types and reads values in the interface: used to parse and render query parameters, and to show
-    dates. Those of English by default. Raises ValueError if a format is invalid."""
+    dates. English's date format and decimal separator by default, without thousands separator.
+    A breakable space as the thousands separator becomes a no-break one: a displayed number must never be cut.
+    Raises ValueError if a format is invalid."""
 
     date_format: str = Language.EN.profile.display_date_format
+    thousands_separator: str = ""  # any other default could raise a ValueError if it matches decimal_separator
     decimal_separator: str = Language.EN.profile.display_decimal_separator
 
     def __post_init__(self) -> None:
+        # validate thousands separator before a breakable space is changed into a no-break one
+        if self.thousands_separator != "":  # can be set to none
+            _validate_single_char(self.thousands_separator, INVALID_THOUSANDS)
+            if self.thousands_separator.isspace() and self.thousands_separator not in NO_BREAK_SPACES:
+                object.__setattr__(self, "thousands_separator", NBSP)
+
+        # other validations
         self.validate_date_format(self.date_format)
-        self.validate_decimal_separator(self.decimal_separator)
+        _validate_single_char(self.decimal_separator, INVALID_DECIMAL)
+        self.validate_separators(self.thousands_separator, self.decimal_separator)
 
     @property
     def datetime_format(self) -> str:
@@ -71,16 +99,35 @@ class DisplayFormat:
         return True
 
     @staticmethod
-    def validate_decimal_separator(decimal_separator: str) -> bool:
-        """if not valid raise a ValueError"""
-        if not isinstance(decimal_separator, str) or len(decimal_separator) != 1:
-            msg = N_("Invalid decimal separator: '{separator}' must be a single character")
-            raise translatable_err(ValueError, msg, separator=decimal_separator)
+    def validate_separators(thousands: str, decimal: str) -> bool:
+        """Checks thousands and decimal separators are usable together, if not raise a ValueError"""
+        if thousands == decimal:
+            msg = N_("The thousands '{thousands}' and decimal '{decimal}' separators can't be identical")
+            raise translatable_err(ValueError, msg, thousands=thousands, decimal=decimal)
 
         return True
 
+    def number_to_str(self, value: int | float, nb_of_decimals: int | None = None) -> str:
+        """`value` with thousands and decimal separators of the format.
+        `nb_of_decimals` limits how many decimals are displayed."""
+        as_text = f"{value:_}" if nb_of_decimals is None else f"{value:_.{nb_of_decimals}f}"
+        return as_text.translate(str.maketrans({"_": self.thousands_separator, ".": self.decimal_separator}))
+
     def to_dict(self) -> dict[str, str]:
-        return {"date_format": self.date_format, "decimal_separator": self.decimal_separator}
+        """The thousands separator only when there is one. Older clients rebuild the format with
+        DisplayFormat(**data), which refuses an unknown key: a remote sends the format back with to_dict()
+        and mustn't add the key for its empty default."""
+        data = {"date_format": self.date_format, "decimal_separator": self.decimal_separator}
+        if self.thousands_separator:
+            data["thousands_separator"] = self.thousands_separator
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, str]) -> DisplayFormat:
+        """From to_dict()'s dict, a missing value taking its default, an unknown key ignored. Raises ValueError if a
+        value isn't usable."""
+        fields = ("date_format", "thousands_separator", "decimal_separator")
+        return cls(**{field: value for field, value in data.items() if field in fields})
 
 
 @dataclass(frozen=True)
@@ -96,12 +143,12 @@ class CsvFormat:
     decimal_separator: str = "."
 
     def __post_init__(self) -> None:
-        self.validate_char(self.delimiter)
-        self.validate_char(self.quotechar)
+        _validate_single_char(self.delimiter, INVALID_DELIMITER)
+        _validate_single_char(self.quotechar, INVALID_QUOTECHAR)
         self.validate_dialect(self.delimiter, self.quotechar)
         self.validate_encoding(self.encoding)
         self.validate_date_format(self.date_format)
-        self.validate_decimal_separator(self.decimal_separator)
+        _validate_single_char(self.decimal_separator, INVALID_DECIMAL)
         self.validate_separators(self.delimiter, self.decimal_separator)
 
     @property
@@ -151,27 +198,12 @@ class CsvFormat:
         return DisplayFormat.validate_date_format(date_format)
 
     @staticmethod
-    def validate_decimal_separator(decimal_separator: str) -> bool:
-        """if not valid raise a ValueError, same rules as the interface's one"""
-        return DisplayFormat.validate_decimal_separator(decimal_separator)
-
-    @staticmethod
     def validate_encoding(encoding: str) -> bool:
         """if not valid raise a ValueError"""
         try:
             codecs.lookup(encoding)
         except (LookupError, TypeError) as e:
             raise translatable_err(ValueError, N_("Unknown encoding: '{encoding}'"), encoding=encoding) from e
-
-        return True
-
-    @staticmethod
-    def validate_char(value: str) -> bool:
-        """Checks a csv delimiter or quote character on its own, if not valid raise a ValueError. CsvFormat checks
-        both, then together with validate_dialect()."""
-        if not isinstance(value, str) or len(value) != 1 or value in "\r\n":
-            msg = N_("Invalid CSV character: '{value}' must be a single character and not a line break")
-            raise translatable_err(ValueError, msg, value=value)
 
         return True
 

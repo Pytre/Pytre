@@ -5,15 +5,32 @@ In French it stands for "**Pyt**hon **Re**queteur" and it's a pun. A "pitre" in 
 
 Pytre is a query tool to allow users to run prepackaged SQL queries on a Microsoft SQL Server or PostgreSQL database. Users don't need to know any SQL.
 
-The client is available in English and French, see [Language and formats](#language-and-formats).
+The client is available in English and French, see [Language and formats](docs/client.md#language-and-formats).
 It's a personal project and development is slow: I am working on it when I have time, and as it's already good enough for what it is intended for it's not high priority!
 
 I am not looking for contributions but if you have any questions I would be happy to answer them.
+
+## Screenshots
+
+<p align="center"><a href="docs/images/client.png"><img src="docs/images/client.png" alt="The main window of the client: the queries, the parameters of the selected one and the result of its execution" width="511"></a><br><em>Client</em></p>
+
+<p align="center"><a href="docs/images/server_running_jobs.png"><img src="docs/images/server_running_jobs.png" alt="The Running Jobs page of the web administration: the executions in progress and those ended in the last 15 minutes" width="700"></a><br><em>Web admin</em></p>
+
+<details>
+<summary>More screenshots</summary>
+
+<p align="center"><a href="docs/images/server_users.png"><img src="docs/images/server_users.png" alt="The Users page of the web administration" width="700"></a><br><em>Web admin – Users</em></p>
+<p align="center"><a href="docs/images/server_query_logs.png"><img src="docs/images/server_query_logs.png" alt="The Query Logs page of the web administration" width="700"></a><br><em>Web admin – Query Logs</em></p>
+<p align="center"><a href="docs/images/server_client_sessions.png"><img src="docs/images/server_client_sessions.png" alt="The Client Sessions page of the web administration" width="700"></a><br><em>Web admin – Client Sessions</em></p>
+<p align="center"><a href="docs/images/server_logs.png"><img src="docs/images/server_logs.png" alt="The Server Logs page of the web administration" width="700"></a><br><em>Web admin – Server Logs</em></p>
+
+</details>
 
 ## Documentation
 
 To set up Pytre, start with [Getting started](docs/getting-started.md): the steps in order, each one linking to its details.
 
+- [Client](docs/client.md): main window, remotes, language and CSV formats, extraction files and logs, updates
 - [Queries](docs/queries.md): writing them, their parameters, the folder they are read from
 - [Enterprise deployment](docs/deployment.md): MSI, zip, enterprise policy, deployed remotes
 - [Server](docs/server.md): first start, reverse proxy, web administration, options
@@ -43,28 +60,6 @@ The client runs in one of two modes, detected at startup:
 | Sign-in            | Password, SSO, or the Windows session account on the server's machine | The Windows session account                     |
 | Administration     | Web administration                                    | Windows of the client                                           |
 | Client builds      | Official releases, updating themselves unless a policy turns it off | Built from source with your own key, see [Setup from source](#setup-from-source) |
-
-## Language and formats
-
-The client is in English or French. Without a choice in *Preferences > User settings...*, it follows the language of the system. A new choice applies at the next start, and the client offers to restart. The web administration of the server is in English only.
-
-The language sets the formats of the interface, to type the parameters of a query and to show the dates and numbers:
-
-|                     | English      | French         |
-|---------------------|--------------|----------------|
-| Dates               | `2026-01-31` | `31/01/2026`   |
-| Thousands separator | `,`          | no-break space |
-| Decimal separator   | `.`          | `,`            |
-
-The CSV files of the extractions have their own format, chosen in the same user settings among presets, and applied from the next extraction without restarting:
-
-- **System**, the default: the values of the system's regional settings, those Excel follows to open a CSV file: the list separator between fields (on Linux, `;` when the decimal separator is `,`, `,` otherwise), the decimal separator and the short date, its year always on 4 digits. A value that can't be read takes the one of the preset of the regional format's language, or Standard's.
-- **Standard**: `,` between fields, `.` as decimal separator and dates as `2026-01-31`, whatever the language.
-- **One per language**: English as Standard, French with `;` between fields, `,` as decimal separator and dates as `31/01/2026`.
-- **Custom**: your own field separator, text qualifier, decimal separator and date format, kept when another preset is chosen.
-
-The encoding, UTF-8 with BOM by default so that Excel reads the accents, is set apart and applies whatever the preset. Booleans are always written `1` or `0`, and numbers without thousands separator.
-The preset can also be changed from the main window: the button next to the logs one shows the code of the preset in use and shows or hides the list of the presets beside it. A preset chosen in that list is saved at once, and its values are written in the messages area.
 
 ## Download
 
@@ -120,10 +115,7 @@ python -m Pytre_Client
 
 Then put the queries and `_version_min.json` in the queries folder, see [Queries folder](docs/queries.md#queries-folder).
 
-User preferences, remotes, local logs and cache are stored in the local application data folder:
-- on Windows: `%LOCALAPPDATA%\Pytre`,
-- on Linux: `~/.local/share/Pytre` (or `$XDG_DATA_HOME/Pytre`),
-- on macOS: `~/Library/Application Support/Pytre`.
+User preferences, remotes, local logs and the cache of the extractions are stored in the local application data folder, see [User data](docs/client.md#user-data).
 
 ### Server
 

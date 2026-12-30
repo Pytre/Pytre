@@ -2,6 +2,10 @@
 
 Pytre_Server runs the queries on behalf of the clients and serves the web administration. How it protects sign-ins, client sessions and the queries it runs is described in [Server security](server-security.md).
 
+<p align="center"><a href="images/server_running_jobs.png"><img src="images/server_running_jobs.png" alt="The Running Jobs page of the web administration: the executions in progress and those ended in the last 15 minutes" width="700"></a></p>
+
+More screenshots in the [README](../README.md#screenshots).
+
 ## First start
 
 On first start the master password of the settings database is asked in the terminal and stored in the system keyring (see [Server options](#server-options) to manage it afterwards, and [Running as a service](#running-as-a-service) when there's no terminal). The web administration is available at `/admin`; the first admin account can only be created from the server itself (localhost). Behind a reverse proxy, see [Network and reverse proxy](#network-and-reverse-proxy).

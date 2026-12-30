@@ -42,7 +42,7 @@ The header is the first comment block of the file. Its opening `/*` and closing 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Code` | the file name | Name of the query in the list |
+| `Code` | the file name | Name of the query in the list, and start of the name of its extraction files, see [Extraction files](client.md#extraction-files) |
 | `Description` | empty | Description shown next to the name |
 | `Hide` | `0` | Who sees the query: `0` everyone allowed, `1` admins only, `2` nobody |
 | `Grp_Authorized` | everyone | Comma-separated groups allowed to run the query |

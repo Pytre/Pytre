@@ -4,7 +4,7 @@ the interface of Pytre_Core/sql_query/parameters.py"""
 import tkinter as tk
 from dataclasses import dataclass
 from tkinter import Event as tkEvent, ttk
-from typing import Protocol
+from typing import Protocol, cast
 
 from Pytre_Core.i18n import N_, _, translated_msg
 from Pytre_Core.sql_query.parameters import SqlParam
@@ -12,6 +12,11 @@ from Pytre_Core.sql_query.query import Query
 
 DEFAULT_TITLE = N_("Parameters input")
 NO_PARAM_KEY = "no_param"  # key of the message shown for a query without any parameter to enter
+
+ENTRY_MIN_CHARS: int = 15  # entries and lists never narrower: the labels wrap first
+CELL_PADX: int = 2  # padding on both sides of each cell of a row
+LABEL_MIN_WIDTH: int = 80  # pixels a label keeps in a very narrow area, the row overflowing then
+LABEL_MARGIN: int = 10  # at least the padding and border a label adds to its wrapped text
 
 
 class ParamsOutput(Protocol):
@@ -182,7 +187,7 @@ class ParamsFrame(ttk.LabelFrame):
                 entry_var.trace_add("write", self._on_var_write)
 
             elif params[key].ui_control == "list":
-                widget_entry = ttk.Combobox(self._inner, textvariable=entry_var)
+                widget_entry = ttk.Combobox(self._inner, textvariable=entry_var, width=ENTRY_MIN_CHARS)
                 entry = widget_entry
                 entry["state"] = "readonly"
                 entry["values"] = tuple(params[key].authorized_values.values())
@@ -190,7 +195,7 @@ class ParamsFrame(ttk.LabelFrame):
                 entry.bind("<FocusOut>", lambda event: event.widget.selection_clear())
 
             else:
-                entry = ttk.Entry(self._inner, textvariable=entry_var)
+                entry = ttk.Entry(self._inner, textvariable=entry_var, width=ENTRY_MIN_CHARS)
                 entry.bind("<FocusIn>", self._on_focus_in)
                 entry.bind("<FocusOut>", self._on_input)
                 entry.bind("<Return>", self._on_input)
@@ -198,9 +203,9 @@ class ParamsFrame(ttk.LabelFrame):
 
             check = ttk.Label(self._inner, text="", width=3, relief="groove", justify=tk.LEFT, background="red")
 
-            label.grid(row=i, column=0, padx=2, pady=2, sticky="nswe")
-            entry.grid(row=i, column=1, padx=2, pady=2, sticky="nswe")
-            check.grid(row=i, column=2, padx=2, pady=2, sticky="nswe")
+            label.grid(row=i, column=0, padx=CELL_PADX, pady=2, sticky="nswe")
+            entry.grid(row=i, column=1, padx=CELL_PADX, pady=2, sticky="we")
+            check.grid(row=i, column=2, padx=CELL_PADX, pady=2, sticky="we")
 
             self._param_rows[key] = ParamRow(label=label, entry_var=entry_var, entry=entry, check=check)
 
@@ -302,9 +307,10 @@ class ParamsFrame(ttk.LabelFrame):
             param_row.check["background"] = color
 
     # ------------------------------------------------------------------------------------------
-    # scrolling
+    # resizing and scrolling
     # ------------------------------------------------------------------------------------------
     def _resize(self, _: tkEvent | None = None) -> None:
+        self._wrap_labels()
         self.update_idletasks()
 
         size_width = max(self._canvas.winfo_width(), self._inner.winfo_reqwidth())
@@ -312,6 +318,25 @@ class ParamsFrame(ttk.LabelFrame):
         self._canvas.itemconfig(self._windows, width=size_width, height=size_height)
 
         self._canvas.configure(scrollregion=self._canvas.bbox("all"))
+
+    def _wrap_labels(self) -> None:
+        """Gives the labels the width left by the entries at their minimum and the checks: a label wraps only when
+        it would make the entries narrower"""
+        rows = [row for key, row in self._param_rows.items() if key != NO_PARAM_KEY and row.entry and row.check]
+        if not rows:
+            return
+
+        entry_width = max(cast(ttk.Widget, row.entry).winfo_reqwidth() for row in rows)
+        check_width = max(cast(ttk.Widget, row.check).winfo_reqwidth() for row in rows)
+        paddings = 3 * (CELL_PADX * 2)  # padx of 2 on both sides of the 3 cells of a row
+
+        label_width = max(
+            LABEL_MIN_WIDTH,
+            self._canvas.winfo_width() - entry_width - check_width - paddings - LABEL_MARGIN,
+        )
+
+        for row in rows:
+            row.label["wraplength"] = label_width
 
     def _scroll(self, event: tkEvent) -> None:
         self._canvas.yview_scroll(int(-1 * event.delta / 120), "units")

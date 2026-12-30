@@ -67,7 +67,7 @@ class _WindowsRegional:
         import ctypes  # Windows only for WinDLL
 
         if sys.platform != "win32":
-            raise RuntimeError("Running windows dll on another platform is not possible")
+            raise RuntimeError("Reading the Windows regional format on another platform is not possible")
 
         buffer = ctypes.create_unicode_buffer(_LOCALE_MAX_CHARS)
         if not ctypes.WinDLL("kernel32").GetLocaleInfoEx(_LOCALE_NAME_USER_DEFAULT, lc_type, buffer, len(buffer)):
@@ -101,6 +101,9 @@ class _PosixRegional:
 
     @classmethod
     def _read(cls) -> RegionalFormat:
+        if sys.platform == "win32":
+            raise RuntimeError("Reading the POSIX regional format on Windows is not possible")
+
         decimal = _single_char(cls._value(locale.LC_NUMERIC, lambda: locale.localeconv()["decimal_point"]))
         date_format = cls._value(locale.LC_TIME, lambda: locale.nl_langinfo(locale.D_FMT))
         return RegionalFormat(

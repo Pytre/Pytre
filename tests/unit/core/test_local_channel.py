@@ -55,7 +55,7 @@ def serving(port: int, handler: Callable[[str], dict[str, Any]] = tokens_of) -> 
 
 
 @contextmanager
-def raw_client(port: int) -> Generator[Callable[[bytes], None]]:
+def raw_client(port: int) -> Generator[Callable[[bytes], object]]:
     """A client of the channel of `port` sending what the test wants, through `send`, or nothing at all"""
     if IS_WINDOWS:
         with open(rf"\\.\pipe\{channel_name(port)}", "r+b", buffering=0) as pipe:

@@ -143,7 +143,8 @@ def posix_locale(monkeypatch):
         )
         monkeypatch.setattr(
             locale, "nl_langinfo", lambda _item: POSIX_LOCALES[current[locale.LC_TIME]][1], raising=False
-        )  # missing on Windows
+        )  # missing on Windows, as D_FMT
+        monkeypatch.setattr(locale, "D_FMT", getattr(locale, "D_FMT", 0), raising=False)
         return current
 
     return set_environment

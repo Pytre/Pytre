@@ -19,6 +19,7 @@ from Pytre_Core import utils
 from Pytre_Core.about import CLIENT_BASENAME, AppVersion, full_version
 from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.policy import UpdatePolicy
+from Pytre_Core.system_errors import file_error
 from Pytre_Core.updater import Release, UpdateError, Updater, UpdateStartError
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 
@@ -274,4 +275,4 @@ def install_update(new_exe: Path, restart: bool):
         except OSError as e:
             log(f"Restart after update failed: {e}", logging.ERROR)
             msg = _("The update has been installed but the restart failed:\n{error}")
-            show_msg_alone(msg.format(error=translated_msg(e)))
+            show_msg_alone(msg.format(error=translated_msg(file_error(e))))

@@ -3,6 +3,7 @@ Tests for Pytre_Client/app_users.py - the keys of the custom attributes, apart f
 deletion of users, without any window
 """
 
+import errno
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
@@ -62,15 +63,23 @@ def test_a_user_failing_to_be_deleted_doesnt_stop_the_others(showinfo):
     assert kwargs["message"] == expected
 
 
-@pytest.mark.parametrize("error", [DbNotOpenedError(), OSError("disk full"), LookupError("User not found")], ids=type)
-def test_no_user_deleted_tells_why(showinfo, error):
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        (DbNotOpenedError(), str(DbNotOpenedError())),
+        (OSError(errno.ENOSPC, "disk full"), "no space left on the disk"),  # the app's own text, not the system's
+        (LookupError("User not found"), "User not found"),
+    ],
+    ids=["DbNotOpenedError", "OSError", "LookupError"],
+)
+def test_no_user_deleted_tells_why(showinfo, error, shown):
     window = _users_window({"u1": "jdupont"}, failures={"u1": error})
 
     UsersWindow.user_delete(_as_window(window))
 
     window.tree.delete.assert_not_called()
     _, kwargs = showinfo.call_args
-    assert kwargs["message"] == f"No user could be deleted:\njdupont: {error}"
+    assert kwargs["message"] == f"No user could be deleted:\njdupont: {shown}"
 
 
 def test_the_failures_of_a_deletion_are_shown_translated(monkeypatch, showinfo):

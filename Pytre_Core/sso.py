@@ -22,6 +22,7 @@ from Pytre_Core.i18n import N_, _, translatable_err
 from Pytre_Core.oidc_client import new_token
 from Pytre_Core.remote_http import HTTPS_REQUIRED_MSG, https_required_error
 from Pytre_Core.remote_protocol import SsoErrorCode
+from Pytre_Core.system_errors import connection_error
 
 
 class SsoLoginError(Exception):
@@ -216,7 +217,7 @@ def _check_https_not_required(server_url: str, url: str) -> None:
         response = httpx2.get(url=url, timeout=10)
     except httpx2.RequestError as e:
         msg = N_("Couldn't reach {remote}: {detail}")
-        raise translatable_err(SsoLoginError, msg, remote=server_url, detail=e) from e
+        raise translatable_err(SsoLoginError, msg, remote=server_url, detail=connection_error(e)) from e
 
     if https_required_error(server_url, response) is not None:
         raise translatable_err(SsoLoginError, HTTPS_REQUIRED_MSG, remote=server_url)

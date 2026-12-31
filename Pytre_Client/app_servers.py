@@ -12,6 +12,7 @@ from Pytre_Core.about import APP_NAME
 from Pytre_Core.i18n import _, translated_msg
 from Pytre_Core.kee import Kee
 from Pytre_Core.servers import Server, Servers, ServerType
+from Pytre_Core.system_errors import file_error
 
 
 @dataclass(frozen=True)
@@ -451,7 +452,8 @@ class ServersWindow(tk.Toplevel):
         try:
             self.server.delete()
         except (OSError, RuntimeError, LookupError) as e:
-            msg = _("Problem while deleting:\n{error}").format(error=translated_msg(e))
+            error = file_error(e) if isinstance(e, OSError) else e
+            msg = _("Problem while deleting:\n{error}").format(error=translated_msg(error))
             messagebox.showerror(title=_("Server deletion"), message=msg, parent=self)
             return
 

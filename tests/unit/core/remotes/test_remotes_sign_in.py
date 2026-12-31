@@ -10,6 +10,7 @@ import httpx2
 import pytest
 
 from Pytre_Core import remotes as remotes_module
+from Pytre_Core.i18n import translated_msg
 from Pytre_Core.local_channel_protocol import LocalChannelUnavailableError, LocalSignInRefusedError, SessionTokens
 from Pytre_Core.policy import PlainHttpRemotesPolicy
 from Pytre_Core.remote_address import REMOTES_CIPHER, RemoteAddress
@@ -297,6 +298,28 @@ def test_login_raises_remote_request_error_and_clears_tokens_on_request_error(ad
     assert address.access_token == ""
     assert address.refresh_token == ""
     assert isinstance(remote.last_error, RemoteRequestError)
+
+
+@pytest.mark.unit
+def test_login_on_a_connection_error_shows_its_own_text_not_the_systems(address, remotes, monkeypatch):
+    """The text of an error of the system is in the language of the system: the client shows its own instead, and
+    logs the type and code of the system's error"""
+    system_text = "Aucune connexion n'a pu être établie car l'ordinateur cible l'a expressément refusée"
+
+    def fake_post(**kwargs):
+        raise httpx2.ConnectError(system_text) from ConnectionRefusedError(111, system_text)
+
+    monkeypatch.setattr(httpx2, "post", fake_post)
+
+    remote = Remote(remotes, address)
+    with pytest.raises(RemoteRequestError):
+        remote.login()
+
+    assert remote.last_error is not None
+    shown = translated_msg(remote.last_error)
+    assert system_text not in shown
+    assert shown.endswith("failed: connection refused, the server may not be running")
+    assert str(remote.last_error).endswith("(ConnectionRefusedError 111)")
 
 
 @pytest.mark.unit

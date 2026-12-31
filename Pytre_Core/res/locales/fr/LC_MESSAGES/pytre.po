@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-29 19:14+0100\n"
+"POT-Creation-Date: 2026-12-31 11:58+0100\n"
 "PO-Revision-Date: 2026-12-26 11:41+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -1642,13 +1642,49 @@ msgstr ""
 "\n"
 "Merci d'utiliser une version à jour"
 
+msgid "access denied"
+msgstr "accès refusé"
+
+msgid "connection closed by the server"
+msgstr "connexion fermée par le serveur"
+
+msgid "connection refused, the server may not be running"
+msgstr "connexion refusée, le serveur n'est peut-être pas démarré"
+
 #, python-brace-format
 msgid "couldn't decode the file with {encodings}"
 msgstr "impossible de décoder le fichier avec {encodings}"
 
+msgid "file in use by another program"
+msgstr "fichier utilisé par un autre programme"
+
+msgid "file or folder already exists"
+msgstr "fichier ou dossier déjà existant"
+
+msgid "file or folder not found"
+msgstr "fichier ou dossier introuvable"
+
+msgid "network error"
+msgstr "erreur réseau"
+
+msgid "no answer in time"
+msgstr "délai de réponse dépassé"
+
+msgid "no space left on the disk"
+msgstr "espace disque insuffisant"
+
 #, python-brace-format
 msgid "required parameter for {name}"
 msgstr "paramètre obligatoire pour {name}"
+
+msgid "system error"
+msgstr "erreur système"
+
+msgid "unable to connect"
+msgstr "impossible de se connecter"
+
+msgid "unknown host name"
+msgstr "nom d'hôte inconnu"
 
 #, python-brace-format
 msgid ""

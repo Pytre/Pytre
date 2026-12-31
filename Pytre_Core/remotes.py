@@ -41,6 +41,7 @@ from Pytre_Core.remote_http import (
 )
 from Pytre_Core.remote_job import RemoteCursor, RemoteJob
 from Pytre_Core.remote_protocol import JOB_MAX_DURATION
+from Pytre_Core.system_errors import connection_error
 from Pytre_Core.users import AuthType, Users
 from Pytre_Core.utils import detect_encoding, log as _log
 
@@ -441,7 +442,7 @@ class Remote:
             raise self.last_error from e
         except httpx2.RequestError as e:
             msg = N_("The remote {remote} is unreachable: {error}")
-            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=connection_error(e))
             log(self.last_error, logging.WARNING)
             raise self.last_error from e
 
@@ -605,7 +606,7 @@ class Remote:
         except httpx2.RequestError as e:
             msg = N_("Signing in to {remote} failed: {error}")
             self.address.refresh_token, self.address.access_token = "", ""
-            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=connection_error(e))
             log(self.last_error, logging.WARNING)
             raise self.last_error from e
 
@@ -678,7 +679,7 @@ class Remote:
             return self.servers
         except httpx2.RequestError as e:
             msg = N_("The remote {remote} is unreachable, retrieving its servers failed: {error}")
-            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=e)
+            self.last_error = translatable_err(RemoteRequestError, msg, remote=self.id, error=connection_error(e))
             log(self.last_error, logging.WARNING)
             return self.servers
         except httpx2.HTTPStatusError as e:
@@ -821,7 +822,9 @@ class RemoteServer:
             return self.serialized_queries
         except httpx2.RequestError as e:
             msg = N_("The remote {server} is unreachable, retrieving its queries failed: {error}")
-            self.last_error = translatable_err(RemoteRequestError, msg, server=id_for_error_msg, error=e)
+            self.last_error = translatable_err(
+                RemoteRequestError, msg, server=id_for_error_msg, error=connection_error(e)
+            )
             log(self.last_error, logging.WARNING)
             return self.serialized_queries
         except httpx2.HTTPStatusError as e:

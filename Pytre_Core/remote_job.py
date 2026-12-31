@@ -25,6 +25,7 @@ from Pytre_Core.remote_http import (
     https_required_error,
 )
 from Pytre_Core.remote_protocol import JOB_ABANDON_SECS, JOB_MAX_DURATION, JOB_WAIT_SECS, Batch, JobKey, JobStatus
+from Pytre_Core.system_errors import connection_error
 from Pytre_Core.utils import log as _log
 
 if TYPE_CHECKING:
@@ -191,7 +192,9 @@ class RemoteJob:
             except httpx2.RequestError as e:
                 if not retry or time.monotonic() + delay > deadline:
                     msg = N_("Connection to {remote} lost during the execution: {error}")
-                    error = translatable_err(RemoteRequestError, msg, remote=self._remote.id, error=e)
+                    error = translatable_err(
+                        RemoteRequestError, msg, remote=self._remote.id, error=connection_error(e)
+                    )
                     log(error, logging.WARNING)
                     raise error from e
 

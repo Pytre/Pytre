@@ -133,6 +133,21 @@ async def test_discover_raises_on_a_network_error(install_transport):
 
 
 @pytest.mark.anyio
+async def test_discover_network_error_has_no_text_of_the_system(install_transport):
+    """The server logs it: its text stays in English whatever the language of the system"""
+    system_text = "Aucune connexion n'a pu être établie car l'ordinateur cible l'a expressément refusée"
+    error = httpx2.ConnectError(system_text)
+    error.__cause__ = ConnectionRefusedError(111, system_text)
+    install_transport(_raiser(error))
+
+    with pytest.raises(OidcDiscoveryError) as raised:
+        await OidcClient().discover(ISSUER)
+
+    assert system_text not in str(raised.value)
+    assert str(raised.value).endswith("connection refused, the server may not be running (ConnectionRefusedError 111)")
+
+
+@pytest.mark.anyio
 async def test_discover_raises_on_invalid_json(install_transport):
     install_transport(_responder(200, text="not json"))
 

@@ -17,6 +17,7 @@ from Pytre_Core import utils
 from Pytre_Core.about import APP_NAME
 from Pytre_Core.i18n import _, ngettext, translated_msg
 from Pytre_Core.kee import Kee
+from Pytre_Core.system_errors import file_error
 from Pytre_Core.users import AuthType, User, UserField, Users
 
 CUSTOM_ATTR_PREFIX = "attrib__"  # key of a custom attribute in the columns and the form, apart from the User's fields
@@ -403,7 +404,8 @@ class UsersWindow(tk.Toplevel):
                 nb_ok += 1
             except (OSError, RuntimeError, LookupError) as e:
                 username = self.tree.item(item, "values")[username_pos]
-                errors.append(_("{description}: {error}").format(description=username, error=translated_msg(e)))
+                error = file_error(e) if isinstance(e, OSError) else e
+                errors.append(_("{description}: {error}").format(description=username, error=translated_msg(error)))
 
         self._delete_after_msg(nb_ok, errors)
 

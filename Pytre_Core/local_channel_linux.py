@@ -22,6 +22,7 @@ from Pytre_Core.local_channel_protocol import (
     LocalChannelUnavailableError,
     LocalSignInError,
 )
+from Pytre_Core.system_errors import connection_error
 
 if not sys.platform.startswith("linux"):
     raise ImportError("Linux only")
@@ -130,7 +131,7 @@ def exchange(name: str, request: bytes, timeout: float) -> bytes:
         except (FileNotFoundError, ConnectionRefusedError) as e:
             raise LocalChannelUnavailableError("No server with local sign-in enabled on this port") from e
         except OSError as e:
-            raise LocalChannelUnavailableError(f"Couldn't reach the server: {e}") from e
+            raise LocalChannelUnavailableError(f"Couldn't reach the server: {connection_error(e)}") from e
 
         try:
             sock.sendall(request)
@@ -138,7 +139,7 @@ def exchange(name: str, request: bytes, timeout: float) -> bytes:
         except TimeoutError as e:
             raise LocalChannelUnavailableError("The server didn't answer in time") from e
         except OSError as e:
-            raise LocalChannelUnavailableError(f"Exchange with the server failed: {e}") from e
+            raise LocalChannelUnavailableError(f"Exchange with the server failed: {connection_error(e)}") from e
 
     if len(answer) > MAX_MESSAGE_BYTES:
         raise LocalSignInError("Answer of the server too large")

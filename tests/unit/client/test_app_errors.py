@@ -43,7 +43,9 @@ def test_ensure_admin_exists_removes_the_admin_right_if_it_cant_be_saved():
 
     assert app.user_ctx.user.admin is False
     messagebox.showerror.assert_called_once()
-    assert "Failed to save" in messagebox.showerror.call_args.kwargs["message"]
+    message = messagebox.showerror.call_args.kwargs["message"]
+    assert "system error" in message  # the app's own text, not the system's
+    assert "Failed to save" not in message
 
 
 @pytest.mark.unit

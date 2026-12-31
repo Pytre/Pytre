@@ -16,6 +16,7 @@ import httpx2
 from Pytre_Core.about import REPO, AppStage, AppVersion
 from Pytre_Core.credentials import secret_key_available
 from Pytre_Core.i18n import N_, translatable_err
+from Pytre_Core.system_errors import file_error
 from Pytre_Core.utils import log as _log
 
 CHECKSUMS_ASSET: str = "SHA256SUMS.txt"  # published with every release by the build workflow
@@ -254,7 +255,7 @@ class Updater:
             current_exe.rename(old_file)
         except OSError as e:
             msg = N_("Renaming {file} failed: {error}")
-            raise translatable_err(UpdateError, msg, file=current_exe.name, error=e) from e
+            raise translatable_err(UpdateError, msg, file=current_exe.name, error=file_error(e)) from e
 
         try:
             new_exe.rename(current_exe)
@@ -325,7 +326,8 @@ class Updater:
             if isinstance(e, UpdateError):
                 log(f"{e}", logging.DEBUG)
                 raise
-            error = translatable_err(UpdateError, N_("Extracting the update failed: {error}"), error=e)
+            cause = file_error(e) if isinstance(e, OSError) else e
+            error = translatable_err(UpdateError, N_("Extracting the update failed: {error}"), error=cause)
             log(error, logging.DEBUG)
             raise error from e
 
@@ -354,7 +356,7 @@ class Updater:
             raise error from e
         except OSError as e:
             msg = N_("{file} couldn't be started: {error}")
-            error = translatable_err(UpdateStartError, msg, file=exe_path.name, error=e)
+            error = translatable_err(UpdateStartError, msg, file=exe_path.name, error=file_error(e))
             log(error, logging.DEBUG)
             raise error from e
 

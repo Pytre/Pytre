@@ -53,6 +53,7 @@ from Pytre_Core.sql_query.loader import (
     orphan_queries,
 )
 from Pytre_Core.sql_query.query import Query
+from Pytre_Core.system_errors import file_error
 from Pytre_Core.updater import Updater
 from Pytre_Core.user_prefs import PrefEnum, UserPrefs
 from Pytre_Core.users import AuthType
@@ -185,7 +186,7 @@ class App(tk.Toplevel):
                 self.user_ctx.user.save()
             except OSError as e:
                 self.user_ctx.user.admin = False
-                msg = _("Adding the administrator failed:\n{error}").format(error=translated_msg(e))
+                msg = _("Adding the administrator failed:\n{error}").format(error=translated_msg(file_error(e)))
                 messagebox.showerror(title=title, message=msg)
 
     def check_user_access(self) -> None:
@@ -890,7 +891,8 @@ class App(tk.Toplevel):
                 utils.showfile(folder)
         except (OSError, ValueError) as e:
             log(f"Couldn't open {folder}: {e}", logging.WARNING)
-            msg = _("Unable to open:\n{folder}\n\n{error}").format(folder=folder, error=translated_msg(e))
+            error = file_error(e) if isinstance(e, OSError) else e
+            msg = _("Unable to open:\n{folder}\n\n{error}").format(folder=folder, error=translated_msg(error))
             messagebox.showerror(_("Opening the folder"), msg, parent=self)
 
     def orphan_queries(self) -> None:
@@ -1133,7 +1135,7 @@ def start_new_instance() -> None:
     except OSError as e:
         log(f"Restart failed: {e}", logging.ERROR)
         msg = _("{app} couldn't be restarted automatically:\n{error}\n\nPlease start the application again yourself.")
-        show_msg_alone(msg.format(app=APP_NAME, error=translated_msg(e)))
+        show_msg_alone(msg.format(app=APP_NAME, error=translated_msg(file_error(e))))
 
 
 if __name__ == "__main__":

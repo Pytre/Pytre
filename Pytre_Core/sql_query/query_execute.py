@@ -19,6 +19,7 @@ from Pytre_Core.sql_query.execution_msg import ExecResultMsg
 from Pytre_Core.sql_query.log_utils import _STANDALONE_BROADCAST_LOGGER
 from Pytre_Core.sql_query.query import Query
 from Pytre_Core.sql_query.query_drivers_client import DriverErrors, LocalCursor, ServerConnectionError, get_connection
+from Pytre_Core.system_errors import file_error
 
 Cursor = RemoteCursor | LocalCursor
 
@@ -297,9 +298,8 @@ class QueryExecute:
             msg = _("Writing refused for: {file}").format(file=self.config.extract_file)
             self._broadcast(self._time_log() + " - " + msg)
         except (FileNotFoundError, OSError) as e:
-            error_msg = str(e).split("]")[1].strip() if "]" in str(e) else str(e)
             msg = _("Error opening: {file}\nDetail: {error}").format(
-                file=self.config.extract_file.name, error=error_msg
+                file=self.config.extract_file.name, error=translated_msg(file_error(e))
             )
             self._broadcast(self._time_log() + " - " + msg)
 

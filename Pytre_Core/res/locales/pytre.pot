@@ -1512,12 +1512,48 @@ msgid ""
 "Please use an up to date version"
 msgstr ""
 
+msgid "access denied"
+msgstr ""
+
+msgid "connection closed by the server"
+msgstr ""
+
+msgid "connection refused, the server may not be running"
+msgstr ""
+
 #, python-brace-format
 msgid "couldn't decode the file with {encodings}"
 msgstr ""
 
+msgid "file in use by another program"
+msgstr ""
+
+msgid "file or folder already exists"
+msgstr ""
+
+msgid "file or folder not found"
+msgstr ""
+
+msgid "network error"
+msgstr ""
+
+msgid "no answer in time"
+msgstr ""
+
+msgid "no space left on the disk"
+msgstr ""
+
 #, python-brace-format
 msgid "required parameter for {name}"
+msgstr ""
+
+msgid "system error"
+msgstr ""
+
+msgid "unable to connect"
+msgstr ""
+
+msgid "unknown host name"
 msgstr ""
 
 #, python-brace-format

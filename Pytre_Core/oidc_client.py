@@ -14,6 +14,8 @@ from dataclasses import dataclass
 import httpx2
 import jwt
 
+from Pytre_Core.system_errors import connection_error
+
 _DISCOVERY_CACHE_SECS = 60 * 60  # discovery documents change essentially never
 _JWKS_CACHE_SECS = 60 * 10  # signing keys rotate occasionally
 
@@ -167,7 +169,7 @@ class OidcClient:
         except httpx2.HTTPStatusError as e:
             raise error_cls(f"Request to {url} failed: HTTP {e.response.status_code}") from e
         except httpx2.RequestError as e:
-            raise error_cls(f"Request to {url} failed: {e}") from e
+            raise error_cls(f"Request to {url} failed: {connection_error(e)}") from e
         except ValueError as e:  # invalid JSON
             raise error_cls(f"Response from {url} isn't valid JSON") from e
 

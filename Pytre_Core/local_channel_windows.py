@@ -25,6 +25,7 @@ from Pytre_Core.local_channel_protocol import (
     LocalChannelUnavailableError,
     LocalSignInError,
 )
+from Pytre_Core.system_errors import connection_error
 
 if sys.platform != "win32":
     raise ImportError("Windows only")
@@ -447,7 +448,7 @@ def exchange(name: str, request: bytes, timeout: float) -> bytes:
         except OSError as e:
             if getattr(e, "winerror", None) == ERROR_MORE_DATA:
                 raise LocalSignInError("Answer of the server too large") from e
-            raise LocalChannelUnavailableError(f"Exchange with the server failed: {e}") from e
+            raise LocalChannelUnavailableError(f"Exchange with the server failed: {connection_error(e)}") from e
         finally:
             kernel32.CloseHandle(event)
     finally:
@@ -478,6 +479,6 @@ def _open_client(path: str, timeout: float) -> int:
             raise LocalChannelUnavailableError("The server is busy, try again")
         if error == ERROR_ACCESS_DENIED:
             raise LocalSignInError("Access to the local sign-in channel denied")
-        raise LocalChannelUnavailableError(f"Couldn't reach the server: {ctypes.FormatError(error).strip()}")
+        raise LocalChannelUnavailableError(f"Couldn't reach the server: {connection_error(ctypes.WinError(error))}")
 
     raise LocalChannelUnavailableError("The server is busy, try again")

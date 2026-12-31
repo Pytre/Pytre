@@ -3,6 +3,7 @@ Tests for Pytre_Core/updater.py - finding, downloading, extracting (onedir build
 network: httpx2.get / httpx2.stream are replaced by fakes returning real httpx2.Response objects
 """
 
+import errno
 import hashlib
 import re
 import shutil
@@ -410,7 +411,7 @@ def test_check_starts_runs_the_executable_for_its_startup_check_only(running_exe
 @pytest.mark.parametrize(
     "outcome, message",
     [
-        (PermissionError("Access is denied"), "Access is denied"),
+        (PermissionError("Access is denied"), "access denied"),  # the app's own text, not the system's
         (subprocess.TimeoutExpired("Pytre.exe", 60), "didn't pass the startup check"),
         (Mock(returncode=1), "exit code 1"),
     ],
@@ -554,12 +555,12 @@ def test_extract_onedir_failing_on_the_executable_removes_the_new_contents_folde
 
     def copy(source, dest, *args, **kwargs):
         if str(dest.name).endswith(NEW_SUFFIX):
-            raise OSError("disk full")
+            raise OSError(errno.ENOSPC, "disk full")
         return real_copy(source, dest, *args, **kwargs)
 
     monkeypatch.setattr(updater_module.shutil, "copyfileobj", copy)
 
-    with pytest.raises(UpdateError, match="disk full"):
+    with pytest.raises(UpdateError, match="no space left on the disk"):
         Updater.extract_onedir(zip_file, onedir_exe, CLIENT_BASENAME, NEW_VERSION)
     assert_nothing_extracted(onedir_exe)
 

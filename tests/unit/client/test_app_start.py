@@ -273,7 +273,7 @@ def test_install_update_failing_to_restart_shows_an_error(mock_updater):
 
     mock_updater.install.assert_called_once_with(CURRENT_EXE, NEW_EXE)
     mock_show.assert_called_once()
-    assert "Access is denied" in mock_show.call_args.args[0]
+    assert "access denied" in mock_show.call_args.args[0]  # the app's own text, not the system's
 
 
 @pytest.mark.unit
@@ -417,13 +417,13 @@ def test_start_new_instance_failing_tells_it(monkeypatch):
     monkeypatch.delattr("sys.frozen", raising=False)
 
     with (
-        patch("Pytre_Client.app.subprocess.Popen", side_effect=OSError("Access is denied")),
+        patch("Pytre_Client.app.subprocess.Popen", side_effect=PermissionError("Access is denied")),
         patch("Pytre_Client.app.show_msg_alone") as mock_show,
     ):
         start_new_instance()  # must not raise
 
     mock_show.assert_called_once()
-    assert "Access is denied" in mock_show.call_args.args[0]
+    assert "access denied" in mock_show.call_args.args[0]  # the app's own text, not the system's
 
 
 # ================================================================================

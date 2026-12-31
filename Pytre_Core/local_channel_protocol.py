@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
+from Pytre_Core.i18n import N_, translatable_err
+
 PROTOCOL_VERSION: int = 1
 MAX_MESSAGE_BYTES: int = 64 * 1024  # bytes of a request or an answer
 IO_TIMEOUT_SECS: float = 5.0  # secs the server waits on a client: a stalled one can't hold the channel
@@ -103,10 +105,14 @@ class SessionTokens:
             raise LocalSignInError("Invalid answer of the server")
 
         if "error" in answer:
-            detail = str(answer.get("detail") or "")
+            detail = str(answer.get("detail") or "")  # the server's own text, in English as all of its texts
             if answer["error"] == SignInErrorCode.REFUSED:
-                raise LocalSignInRefusedError(detail or "Sign-in refused by the server")
-            raise LocalSignInError(detail or "Server error")
+                if detail:
+                    raise LocalSignInRefusedError(detail)
+                raise translatable_err(LocalSignInRefusedError, N_("Sign-in refused by the server"))
+            if detail:
+                raise LocalSignInError(detail)
+            raise translatable_err(LocalSignInError, N_("Server error"))
 
         refresh_token = answer.get("refresh_token")
         access_token = answer.get("access_token")

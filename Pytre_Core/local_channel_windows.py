@@ -16,6 +16,7 @@ import sys
 from ctypes import POINTER
 from ctypes.wintypes import BOOL, DWORD, HANDLE, HLOCAL, INT, LPCVOID, LPCWSTR, LPVOID, LPWSTR, PULONG, ULONG
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.local_channel_protocol import (
     IO_TIMEOUT_SECS,
     MAX_MESSAGE_BYTES,
@@ -444,11 +445,12 @@ def exchange(name: str, request: bytes, timeout: float) -> bytes:
             _write(pipe, event, None, timeout, request)
             return _read(pipe, event, None, timeout)
         except TimeoutError as e:
-            raise LocalChannelUnavailableError("The server didn't answer in time") from e
+            raise translatable_err(LocalChannelUnavailableError, N_("The server didn't answer in time")) from e
         except OSError as e:
             if getattr(e, "winerror", None) == ERROR_MORE_DATA:
                 raise LocalSignInError("Answer of the server too large") from e
-            raise LocalChannelUnavailableError(f"Exchange with the server failed: {connection_error(e)}") from e
+            msg = N_("Exchange with the server failed: {error}")
+            raise translatable_err(LocalChannelUnavailableError, msg, error=connection_error(e)) from e
         finally:
             kernel32.CloseHandle(event)
     finally:
@@ -472,13 +474,15 @@ def _open_client(path: str, timeout: float) -> int:
 
         error = ctypes.get_last_error()
         if error == ERROR_FILE_NOT_FOUND:
-            raise LocalChannelUnavailableError("No server with local sign-in enabled on this port")
+            msg = N_("No server with local sign-in enabled on this port")
+            raise translatable_err(LocalChannelUnavailableError, msg)
         if error == ERROR_PIPE_BUSY and attempt == 0:
             if kernel32.WaitNamedPipeW(path, _ms(timeout)):
                 continue  # free again: another client may still take it first, then busy below
-            raise LocalChannelUnavailableError("The server is busy, try again")
+            raise translatable_err(LocalChannelUnavailableError, N_("The server is busy, try again"))
         if error == ERROR_ACCESS_DENIED:
-            raise LocalSignInError("Access to the local sign-in channel denied")
-        raise LocalChannelUnavailableError(f"Couldn't reach the server: {connection_error(ctypes.WinError(error))}")
+            raise translatable_err(LocalSignInError, N_("Access to the local sign-in channel denied"))
+        msg = N_("Couldn't reach the server: {error}")
+        raise translatable_err(LocalChannelUnavailableError, msg, error=connection_error(ctypes.WinError(error)))
 
-    raise LocalChannelUnavailableError("The server is busy, try again")
+    raise translatable_err(LocalChannelUnavailableError, N_("The server is busy, try again"))

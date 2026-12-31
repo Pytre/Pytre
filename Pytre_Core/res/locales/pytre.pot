@@ -20,6 +20,9 @@ msgid ""
 "The application will close, please open it again."
 msgstr ""
 
+msgid "Access to the local sign-in channel denied"
+msgstr ""
+
 msgid "Add"
 msgstr ""
 
@@ -212,6 +215,10 @@ msgid "Couldn't install the new version, the current one was put back: {error}"
 msgstr ""
 
 #, python-brace-format
+msgid "Couldn't reach the server: {error}"
+msgstr ""
+
+#, python-brace-format
 msgid "Couldn't reach {remote}: {detail}"
 msgstr ""
 
@@ -381,6 +388,10 @@ msgstr ""
 
 #, python-brace-format
 msgid "Error: the folder {folder} wasn't found or isn't accessible!"
+msgstr ""
+
+#, python-brace-format
+msgid "Exchange with the server failed: {error}"
 msgstr ""
 
 msgid "Execute"
@@ -621,6 +632,10 @@ msgid "Loading the users..."
 msgstr ""
 
 #, python-brace-format
+msgid "Local sign-in isn't supported on {platform}"
+msgstr ""
+
+#, python-brace-format
 msgid "Local sign-in to {remote} failed: {error}"
 msgstr ""
 
@@ -756,6 +771,9 @@ msgid "No remote could be deleted:"
 msgstr ""
 
 msgid "No remote, add one: Preferences -> Remotes..."
+msgstr ""
+
+msgid "No server with local sign-in enabled on this port"
 msgstr ""
 
 msgid "No size declared for the CHAR variable"
@@ -1002,6 +1020,9 @@ msgstr ""
 msgid "Server deletion"
 msgstr ""
 
+msgid "Server error"
+msgstr ""
+
 msgid "Server update"
 msgstr ""
 
@@ -1034,6 +1055,9 @@ msgid "Show"
 msgstr ""
 
 msgid "Show all"
+msgstr ""
+
+msgid "Sign-in refused by the server"
 msgstr ""
 
 #, python-brace-format
@@ -1229,6 +1253,12 @@ msgstr ""
 
 #, python-brace-format
 msgid "The remotes file is busy, signing in to {remote} failed: {error}"
+msgstr ""
+
+msgid "The server didn't answer in time"
+msgstr ""
+
+msgid "The server is busy, try again"
 msgstr ""
 
 msgid ""

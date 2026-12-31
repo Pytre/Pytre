@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 11:58+0100\n"
+"POT-Creation-Date: 2026-12-31 12:41+0100\n"
 "PO-Revision-Date: 2026-12-26 11:41+0100\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -39,6 +39,9 @@ msgid ""
 msgstr ""
 "Accès restauré.\n"
 "L'application va fermer, merci de la réouvrir."
+
+msgid "Access to the local sign-in channel denied"
+msgstr "Accès au canal de connexion locale refusé"
 
 msgid "Add"
 msgstr "Ajouter"
@@ -241,6 +244,10 @@ msgid "Couldn't install the new version, the current one was put back: {error}"
 msgstr "Impossible d'installer la nouvelle version, la version actuelle a été remise en place : {error}"
 
 #, python-brace-format
+msgid "Couldn't reach the server: {error}"
+msgstr "Impossible de joindre le serveur : {error}"
+
+#, python-brace-format
 msgid "Couldn't reach {remote}: {detail}"
 msgstr "Impossible de joindre {remote} : {detail}"
 
@@ -418,6 +425,10 @@ msgstr "Erreur, licence indisponible : {error}"
 #, python-brace-format
 msgid "Error: the folder {folder} wasn't found or isn't accessible!"
 msgstr "Erreur : le répertoire {folder} n'a pas été trouvé ou n'est pas accessible !"
+
+#, python-brace-format
+msgid "Exchange with the server failed: {error}"
+msgstr "L'échange avec le serveur a échoué : {error}"
 
 msgid "Execute"
 msgstr "Exécuter"
@@ -667,6 +678,10 @@ msgid "Loading the users..."
 msgstr "Chargement des utilisateurs..."
 
 #, python-brace-format
+msgid "Local sign-in isn't supported on {platform}"
+msgstr "La connexion locale n'est pas prise en charge sur {platform}"
+
+#, python-brace-format
 msgid "Local sign-in to {remote} failed: {error}"
 msgstr "La connexion locale à {remote} a échoué : {error}"
 
@@ -810,6 +825,9 @@ msgstr "Aucune remote n'a pu être supprimée :"
 
 msgid "No remote, add one: Preferences -> Remotes..."
 msgstr "Aucune remote, ajoutez-en une : Préférences -> Remotes..."
+
+msgid "No server with local sign-in enabled on this port"
+msgstr "Aucun serveur avec la connexion locale activée sur ce port"
 
 msgid "No size declared for the CHAR variable"
 msgstr "Taille non déclarée pour la variable CHAR"
@@ -1066,6 +1084,9 @@ msgstr "Suppression du serveur réussie"
 msgid "Server deletion"
 msgstr "Suppression infos serveur"
 
+msgid "Server error"
+msgstr "Erreur du serveur"
+
 msgid "Server update"
 msgstr "Mise à jour infos serveur"
 
@@ -1099,6 +1120,9 @@ msgstr "Voir"
 
 msgid "Show all"
 msgstr "Afficher tout"
+
+msgid "Sign-in refused by the server"
+msgstr "Connexion refusée par le serveur"
 
 #, python-brace-format
 msgid "Signing in to a non-local remote isn't allowed over plain HTTP: {remote}"
@@ -1312,6 +1336,12 @@ msgstr "La remote {server} est injoignable, la récupération de ses requêtes a
 #, python-brace-format
 msgid "The remotes file is busy, signing in to {remote} failed: {error}"
 msgstr "Le fichier des remotes est occupé, la connexion à {remote} a échoué : {error}"
+
+msgid "The server didn't answer in time"
+msgstr "Le serveur n'a pas répondu à temps"
+
+msgid "The server is busy, try again"
+msgstr "Le serveur est occupé, réessayez"
 
 msgid ""
 "The settings can't be opened!\n"

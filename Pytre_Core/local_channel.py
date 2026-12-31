@@ -17,6 +17,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.local_channel_protocol import (
     CLIENT_TIMEOUT_SECS,
     ChannelListener,
@@ -43,7 +44,7 @@ def log(msg: str | object, level: int = logging.INFO, sublogger: str = __name__)
 # ------------------------------------------------------------------------------------------
 def _unsupported_exchange(name: str, request: bytes, timeout: float) -> bytes:
     """Client side of a platform without local sign-in"""
-    raise LocalSignInError(f"Local sign-in isn't supported on {sys.platform}")
+    raise translatable_err(LocalSignInError, N_("Local sign-in isn't supported on {platform}"), platform=sys.platform)
 
 
 def _unsupported_listener(name: str) -> ChannelListener:

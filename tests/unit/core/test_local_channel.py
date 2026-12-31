@@ -15,6 +15,8 @@ from typing import Any
 import pytest
 
 import Pytre_Core.local_channel as local_channel_module
+from Pytre_Core import i18n
+from Pytre_Core.i18n import Language, activate_language, translated_msg
 from Pytre_Core.local_channel import LocalChannelServer, request_local_session
 from Pytre_Core.local_channel_protocol import (
     MAX_MESSAGE_BYTES,
@@ -126,6 +128,19 @@ def test_handler_error_is_a_server_error_and_the_channel_goes_on(channel_port):
 def test_no_server_on_the_port(channel_port):
     with pytest.raises(LocalChannelUnavailableError):
         request_local_session(channel_port)
+
+
+@channel_supported
+def test_no_server_on_the_port_is_told_in_the_language_of_the_user(channel_port, monkeypatch):
+    monkeypatch.setattr(i18n, "_translator", i18n._translator)  # activate_language() changes the state of i18n
+    monkeypatch.setattr(i18n, "_active", i18n._active)
+    activate_language(Language.FR)
+
+    with pytest.raises(LocalChannelUnavailableError) as raised:
+        request_local_session(channel_port)
+
+    assert translated_msg(raised.value) == "Aucun serveur avec la connexion locale activée sur ce port"
+    assert str(raised.value) == "No server with local sign-in enabled on this port"  # the logs stay in English
 
 
 # ================================================================================

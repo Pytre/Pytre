@@ -14,6 +14,7 @@ import struct
 import sys
 import threading
 
+from Pytre_Core.i18n import N_, translatable_err
 from Pytre_Core.local_channel_protocol import (
     IO_TIMEOUT_SECS,
     MAX_MESSAGE_BYTES,
@@ -129,17 +130,20 @@ def exchange(name: str, request: bytes, timeout: float) -> bytes:
         try:
             sock.connect(_address(name))
         except (FileNotFoundError, ConnectionRefusedError) as e:
-            raise LocalChannelUnavailableError("No server with local sign-in enabled on this port") from e
+            msg = N_("No server with local sign-in enabled on this port")
+            raise translatable_err(LocalChannelUnavailableError, msg) from e
         except OSError as e:
-            raise LocalChannelUnavailableError(f"Couldn't reach the server: {connection_error(e)}") from e
+            msg = N_("Couldn't reach the server: {error}")
+            raise translatable_err(LocalChannelUnavailableError, msg, error=connection_error(e)) from e
 
         try:
             sock.sendall(request)
             answer = sock.recv(MAX_MESSAGE_BYTES + 1)
         except TimeoutError as e:
-            raise LocalChannelUnavailableError("The server didn't answer in time") from e
+            raise translatable_err(LocalChannelUnavailableError, N_("The server didn't answer in time")) from e
         except OSError as e:
-            raise LocalChannelUnavailableError(f"Exchange with the server failed: {connection_error(e)}") from e
+            msg = N_("Exchange with the server failed: {error}")
+            raise translatable_err(LocalChannelUnavailableError, msg, error=connection_error(e)) from e
 
     if len(answer) > MAX_MESSAGE_BYTES:
         raise LocalSignInError("Answer of the server too large")
